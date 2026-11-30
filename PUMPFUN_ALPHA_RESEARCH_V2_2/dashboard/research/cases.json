@@ -1,0 +1,64 @@
+{
+  "updated": "2026-12-01",
+  "note": "Recznie przeanalizowane przypadki (dane on-chain z publicznego RPC i GeckoTerminal, 29.11-30.11.2026). Tylko obserwacja.",
+  "cases": [
+    {
+      "name": "Sakura Inu (SI)", "mint": "FmnrghRKA5LhRVbtsnjzEPcse86S5d2mHqY6ph6qpump", "chain": "solana",
+      "pattern": "bundel + rozsylanie + rug",
+      "facts": [
+        "30.11 20:05: tworca kupil 3,47%; w tym samym slocie 3 tx z 9 portfeli kupily ok. 40% podazy (jedna tx podpisana przez 6 portfeli)",
+        "slot +1/+2: kazdy z 9 portfeli rozeslal tokeny na 4-9 nowych adresow (ok. 70 adresow po 0,2-0,8%) - lista holderow wyglada na rozproszona",
+        "portfele 20-29 h, 11-42 tx, rozni fundatorzy (bez wspolnego zrodla w 1 skoku)",
+        "graduacja po ok. 1,5 min; MC $30k -> szczyt ok. $226k o 20:36 -> $1,7k o 20:39 (-99% w 3 min)"
+      ]
+    },
+    {
+      "name": "Muziktiger", "mint": "9Jr7Rb2QLiXCK1oZB9F7jvFp9XgCwcN1ToCJVk4dpump", "chain": "solana",
+      "pattern": "seryjny launcher, bundel z wlasnych portfeli",
+      "facts": [
+        "tworca BtMBMPkoNbnLF9Xn552guQq528KKXcsNBNNBre3oaQtr: portfel z 29.11 14:51, zasilony 1,47 SOL z hubu DCtKtV...",
+        "4 z 8 kupujacych w slocie create (9X94VP, DXYo85, 6dC4Rv, 5UjWTN) zasilal sam tworca, po ok. 2 SOL 10-11 razy - te same portfele w kolejnych launchach",
+        "w 30 h ponad 30 tokenow pump.fun, czesto kopie modnych nazw (po 2x 'horse in an air vent', 'ILY', 'HugeWIN', 'n00bcoin')",
+        "zysk wyplywa do BJRmZ5... (44,7 SOL) i przez wysokoobrotowe adresy uslug (7uTT8X..., F7p3dF...)"
+      ]
+    },
+    {
+      "name": "geeg", "mint": "FFGYqqDdULAQfjg1uUm1usfE8fJSLyKnVBpqZsPGpump", "chain": "solana",
+      "pattern": "zacieranie sladu przez stake, dev sprzedal po 6 s",
+      "facts": [
+        "lancuch zasilenia: hub/gielda 8DfHuY... -> 66BsVF... -> konto stakingowe -> PYRVX... -> tworca EMffif... (kazdy portfel swiezy, minuty przed create)",
+        "dev kupil za 2 SOL i 6 s pozniej sprzedal za 4,96 SOL",
+        "pompa przyszla pozniej i bez niego: MC $5k -> ok. $234k o 22:49; pump.fun: bundlerzy 3,4%, top 10 22%"
+      ]
+    },
+    {
+      "name": "Winstoncoin (WINSTON)", "mint": "7Y2CVbnqZRvR5RUvEJ9RQ73fZEfv7ybNcysytAepump", "chain": "solana",
+      "pattern": "wybicie martwego tokena, narracja z Reddita",
+      "facts": [
+        "utworzony 27.11, szczyt ok. $285k, potem 3 dni martwy (MC ok. $4k, obrot ~0)",
+        "30.11 w godzinie 21:00: szczyt ok. $809k, wolumen ok. $1,9M w 1 h",
+        "tworca 8QnWt1Epy5ErL9xJbzbKAfhQCxxMsHZ8if35TfQp26BE wypuszcza kolejne coiny pod wiralowe posty z Reddita ('George', 'Fionacoin' z opisem 'I'M THE $WINSTON DEV') i wychodzi po minutach (+15,2 SOL na Fiona)",
+        "kto skupowal przed wybiciem - nieustalone (pula > 349 tys. tx, poza zasiegiem darmowego RPC)"
+      ]
+    },
+    {
+      "name": "🟢", "mint": "G4wWqsmXAaadNr1WaQrbjCxhnfmix8ngFTTHg6NEak7E", "chain": "solana",
+      "pattern": "wybicie martwego tokena przez jednego wieloryba",
+      "facts": [
+        "launch 29.11 20:15 na stonk.fun (j7tracker, Token-2022, podatek 1%): tworca + 2 jego portfele wspolpodpisujace wziely ok. 22% w slocie create",
+        "27 h martwy na ok. $2k",
+        "30.11 23:33:36: portfel 73vzYmGE5zV92mxEt3csQiNEijGA2W2z3JRmH4viARpu kupil 65% podazy za 39,3 SOL (x14 ceny); boty kopiujace (identyczne 0,837 SOL) weszly w 2-3 s",
+        "wieloryb sprzedal calosc w 57 s w ok. 20 transzach i przelal 70 SOL dalej; zasilony 264,5 SOL z hubu DQ5JWb... (gielda)"
+      ]
+    },
+    {
+      "name": "ICE / Iceberg (Elysium)", "mint": "0x49c08C6Bb912f512A467a2973FB93Cb2c91436dE", "chain": "elysium",
+      "pattern": "atomowy bundel EIP-7702",
+      "facts": [
+        "create + zakupy w jednej transakcji typu 4 (EIP-7702): 65,1% podazy na 14 adresow",
+        "wszystkie 14 sprzedaly w 18-46 s; tworca trzymal dalej 10,09%",
+        "srodki: bridge z Arbitrum (Relay/LI.FI) z portfeli custodialnych - slad konczy sie na gieldzie"
+      ]
+    }
+  ]
+}

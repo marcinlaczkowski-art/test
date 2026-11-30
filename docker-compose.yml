@@ -51,6 +51,25 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
+  # Forensics: bundled launches (create-slot bundle, token dispersal, funding) + dead-token revivals (observation only)
+  forensics:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/forensics_monitor.py", "--dir", "/data/paper"]
+    restart: unless-stopped
+    environment:
+      - SOLANA_RPC_URL=${SOLANA_RPC_URL:-https://api.mainnet-beta.solana.com}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 256m
+    cpus: 0.3
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
   web:
     image: nginx:1.27-alpine
     restart: unless-stopped
