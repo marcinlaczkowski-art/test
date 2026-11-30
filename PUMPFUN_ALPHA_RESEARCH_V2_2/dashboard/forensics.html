@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PUMPFUN Forensics</title>
+<style>
+  :root { --bg:#090d16; --panel:#111827; --border:#1f2937; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#10b981; --warn:#f59e0b; --bad:#ef4444; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text); padding:16px; line-height:1.45; }
+  header { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:12px; margin-bottom:14px; }
+  h1 { font-size:1.2rem; } h2 { font-size:1rem; margin:4px 0 8px; } h3 { font-size:.9rem; margin:14px 0 6px; color:#cbd5e1; }
+  a { color:#58a6ff; }
+  .sub { font-size:.8rem; color:var(--muted); margin-bottom:10px; }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
+  .tbtn { background:var(--panel); color:var(--muted); border:1px solid var(--border); padding:8px 12px; border-radius:6px; cursor:pointer; font-weight:600; font-size:.82rem; }
+  .tbtn.active { background:#1e293b; color:var(--accent); border-color:var(--accent); }
+  .panel { display:none; background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:14px; margin-bottom:16px; }
+  .panel.active { display:block; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin-bottom:10px; }
+  .kpi { border:1px solid var(--border); border-radius:6px; padding:8px 10px; }
+  .kpi .k { font-size:.7rem; color:var(--muted); text-transform:uppercase; } .kpi .v { font-size:1.05rem; font-weight:700; margin-top:2px; }
+  .wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:.78rem; margin-bottom:10px; }
+  th, td { padding:6px 8px; border-bottom:1px solid var(--border); text-align:left; white-space:nowrap; }
+  td.why { white-space:normal; min-width:260px; }
+  th { background:#0f172a; color:#cbd5e1; }
+  .pos { color:var(--ok); } .neg { color:var(--bad); } .mut { color:var(--muted); } .hi { color:var(--bad); font-weight:700; } .mid { color:var(--warn); font-weight:700; }
+  .warn { color:var(--warn); font-size:.8rem; }
+  .case { border:1px solid var(--border); border-radius:6px; padding:10px 12px; margin-bottom:10px; }
+  .case .tag { display:inline-block; font-size:.7rem; color:var(--accent); border:1px solid var(--border); border-radius:4px; padding:1px 6px; margin-left:6px; }
+  .case ul, .md ul { margin:6px 0 0 18px; font-size:.82rem; } .case li, .md li { margin:2px 0; }
+  .md h1 { font-size:1rem; margin:14px 0 6px; } .md h2 { font-size:.92rem; margin:12px 0 6px; color:#cbd5e1; } .md p { font-size:.82rem; margin:6px 0; }
+  .md table { width:auto; }
+  select { background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 8px; margin-bottom:10px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>PUMPFUN — Forensics (ustawione launche, wybicia, statystyki)</h1>
+    <div class="sub">Tylko obserwacja, bez transakcji • odświeżanie co 15 s • <a href="index.html">← dashboard V2.2</a> • <a href="live.html">live paper</a></div>
+  </div>
+  <div class="sub" id="clock"></div>
+</header>
+
+<div class="tabs">
+  <button class="tbtn active" data-tab="launch">A. Ustawione launche (live)</button>
+  <button class="tbtn" data-tab="revival">B. Wybicia martwych tokenów (live)</button>
+  <button class="tbtn" data-tab="cases">C. Przeanalizowane przypadki</button>
+  <button class="tbtn" data-tab="stats">D. Statystyki rynku</button>
+</div>
+
+<div class="panel active" id="p-launch">
+  <div class="sub" id="l-rule"></div>
+  <div class="kpis" id="l-kpis"></div>
+  <h3>Oflagowane (wynik ≥ progu)</h3><div class="wrap"><table id="l-flag"></table></div>
+  <h3>Ostatnie launche z bundlem w slocie create</h3><div class="wrap"><table id="l-recent"></table></div>
+  <h3>Alerty</h3><div class="wrap"><table id="l-alerts"></table></div>
+</div>
+
+<div class="panel" id="p-revival">
+  <div class="sub" id="r-rule"></div>
+  <div class="wrap"><table id="r-list"></table></div>
+  <div class="sub">Wybicie z „zera” zwykle wywołuje jeden duży zakup (np. 🟢: 65% podaży jedną transakcją), za nim wchodzą boty i listy „trending”, a pierwszy kupujący sprzedaje im w ciągu minuty.</div>
+</div>
+
+<div class="panel" id="p-cases"><div class="sub" id="c-note"></div><div id="c-list"></div></div>
+
+<div class="panel" id="p-stats">
+  <select id="s-pick">
+    <option value="research/graduation.md">Po graduacji: kiedy tokeny padają, szczyt, okna warunkowe</option>
+    <option value="research/tpsl.md">TP/SL po graduacji (z kosztami)</option>
+    <option value="research/curve.md">Wejście na krzywej → wyjście przy 35% boosta</option>
+  </select>
+  <div class="md" id="s-body"></div>
+</div>
+
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const coin = (mint, label, chain) => mint ? `<a href="https://pump.fun/coin/${encodeURIComponent(mint)}${chain === 'elysium' ? '?chain=eip155:99901' : ''}" target="_blank" rel="noopener noreferrer">${esc(label || mint.slice(0,8)+'…')}</a>` : '–';
+const dex = mint => mint ? `<a href="https://dexscreener.com/solana/${encodeURIComponent(mint)}" target="_blank" rel="noopener noreferrer">chart</a>` : '';
+const wal = w => w ? `<a href="https://solscan.io/account/${encodeURIComponent(w)}" target="_blank" rel="noopener noreferrer">${esc(w.slice(0,6))}…</a>` : '–';
+const t = s => s ? new Date(s > 1e12 ? s : s*1000).toLocaleString('pl-PL') : '–';
+const ago = ms => ms ? Math.round((Date.now() - ms)/1000) + ' s temu' : '–';
+const linkify = s => esc(s).replace(/https:\/\/pump\.fun\/coin\/([1-9A-HJ-NP-Za-km-z]{32,48})/g, (m, id) => `<a href="https://pump.fun/coin/${id}" target="_blank" rel="noopener noreferrer">pump.fun/${id.slice(0,8)}…</a>`);
+const sc = n => `<span class="${n >= 6 ? 'hi' : n >= 3 ? 'mid' : 'mut'}">${n}</span>`;
+function table(id, head, rows) {
+  document.getElementById(id).innerHTML = `<thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${
+    rows.length ? rows.map(r=>`<tr>${r.map((c,i)=>`<td${head[i]==='powody'?' class="why"':''}>${c}</td>`).join('')}</tr>`).join('') : `<tr><td class="mut" colspan="${head.length}">brak</td></tr>`}</tbody>`;
+}
+function kpis(id, items) {
+  document.getElementById(id).innerHTML = items.map(([k,v]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+}
+async function getJson(u, live) {
+  try { const r = await fetch(u + (live ? '?t=' + Date.now() : ''), {cache: live ? 'no-store' : 'default'}); return r.ok ? await r.json() : null; } catch { return null; }
+}
+const fundCell = f => !f ? '<span class="mut">nie sprawdzano</span>' :
+  [f.creator_funder ? `twórca ← ${wal(f.creator_funder)}${f.creator_funder_hub ? ' <span class="mid">hub</span>' : ''}` : '',
+   f.creator_age_h != null ? `twórca ${f.creator_age_h} h` : '',
+   f.funded_by_creator ? `<span class="hi">${f.funded_by_creator} zasilił twórca</span>` : '',
+   f.shared_funder_n ? `<span class="mid">wspólny fundator ×${f.shared_funder_n}</span>` : '',
+   f.fresh_n ? `${f.fresh_n} świeżych` : ''].filter(Boolean).join(' • ');
+const launchRow = L => [t(L.ts), coin(L.mint), dex(L.mint), wal(L.creator), sc(L.score), L.dev_pct + '%',
+  `${L.bundle_pct}% / ${L.bundle_n} portf.`, L.dispersal_recipients_n ? `<span class="hi">${L.dispersed_pct}% → ${L.dispersal_recipients_n} adr.</span>` : '–',
+  fundCell(L.funding), esc((L.why || []).join('; '))];
+const launchHead = ['czas','coin','wykres','twórca','wynik','dev','bundel (slot create)','rozsyłanie','zasilenie','powody'];
+
+async function refreshLive() {
+  document.getElementById('clock').textContent = new Date().toLocaleString('pl-PL');
+  const f = await getJson('live/forensics_summary.json', true);
+  if (!f) {
+    document.getElementById('l-rule').innerHTML = '<span class="warn">Brak danych — usługa forensics jeszcze nie działa.</span>';
+    document.getElementById('r-rule').innerHTML = '<span class="warn">Brak danych — usługa forensics jeszcze nie działa.</span>';
+    return;
+  }
+  const R = f.rule, C = f.counts;
+  document.getElementById('l-rule').innerHTML = `Analiza ${R.window_s} s po create • bundel = ≥ 2 tx minta w slocie create • fundatorzy sprawdzani od ${R.fund_check_pct}% bundla • alert od ${R.alert_score} pkt • aktualizacja ${ago(f.updated_at_ms)}${Date.now()-f.updated_at_ms > 120000 ? ' <span class="warn">(usługa chyba stoi)</span>' : ''}`;
+  kpis('l-kpis', [['sprawdzone launche', C.scanned], ['z bundlem', C.bundle], ['pogłębione (zasilenie)', C.deep],
+    ['oflagowane', `<span class="hi">${C.flagged}</span>`], ['kolejka', f.queue], ['wybicia martwych', C.revivals]]);
+  table('l-flag', launchHead, f.launches.filter(L => L.score >= R.alert_score).slice(0, 50).map(launchRow));
+  table('l-recent', launchHead, f.launches.slice(0, 60).map(launchRow));
+  table('l-alerts', ['czas','typ','treść'], f.alerts.map(a => [t(a.ts), esc(a.kind), linkify(a.text)]));
+  document.getElementById('r-rule').innerHTML = `Reguła: pula starsza niż ${R.dead_hours} h, wzrost ≥ ${R.revival_pct}% w 1 h, wcześniej mediana obrotu ≤ $${R.dead_vol_usd}/h (źródło: trending pools GeckoTerminal).`;
+  table('r-list', ['wykryto','token','wykres','DEX','wiek puli','zmiana 1 h','MC','obrót 1 h','obrót wcześniej (mediana/h)'],
+    f.revivals.map(r => [t(r.ts), coin(r.mint, r.name), dex(r.mint), esc(r.dex), (r.age_h/24).toFixed(1) + ' d',
+      `<span class="pos">+${Math.round(r.change_h1)}%</span>`, '$' + Math.round(r.mc_usd).toLocaleString('pl-PL'),
+      '$' + Math.round(r.vol_h1).toLocaleString('pl-PL'), '$' + r.dead_median_vol]));
+}
+
+async function loadCases() {
+  const c = await getJson('research/cases.json');
+  if (!c) return;
+  document.getElementById('c-note').textContent = `${c.note} Stan na ${c.updated}.`;
+  document.getElementById('c-list').innerHTML = c.cases.map(k => `<div class="case"><b>${coin(k.mint, k.name, k.chain)}</b><span class="tag">${esc(k.pattern)}</span>
+    <ul>${k.facts.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('');
+}
+
+// minimalny renderer markdown (nagłówki, listy, tabele, akapity) - treść z repo, i tak escapowana
+function md(src) {
+  const out = []; let tbl = null, list = false;
+  const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<code>$1</code>');
+  const flush = () => { if (tbl) { out.push(`<div class="wrap"><table><thead><tr>${tbl[0].map(h=>`<th>${inline(h)}</th>`).join('')}</tr></thead><tbody>${tbl.slice(1).map(r=>`<tr>${r.map(c=>`<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`); tbl = null; } if (list) { out.push('</ul>'); list = false; } };
+  for (const line of src.split('\n')) {
+    const l = line.trim();
+    if (l.startsWith('|')) { const cells = l.slice(1, l.endsWith('|') ? -1 : undefined).split('|').map(s => s.trim()); if (cells.every(c => /^:?-+:?$/.test(c))) continue; if (list) { out.push('</ul>'); list = false; } (tbl = tbl || []).push(cells); continue; }
+    if (tbl) flush();
+    if (/^#{1,3} /.test(l)) { flush(); const n = l.match(/^#+/)[0].length; out.push(`<h${n}>${inline(l.replace(/^#+ /, ''))}</h${n}>`); }
+    else if (/^[-*] /.test(l)) { if (!list) { out.push('<ul>'); list = true; } out.push(`<li>${inline(l.slice(2))}</li>`); }
+    else if (l) { flush(); out.push(`<p>${inline(l)}</p>`); }
+    else flush();
+  }
+  flush(); return out.join('');
+}
+async function loadStat() {
+  const u = document.getElementById('s-pick').value;
+  try { const r = await fetch(u); document.getElementById('s-body').innerHTML = r.ok ? md(await r.text()) : '<span class="warn">brak raportu</span>'; }
+  catch { document.getElementById('s-body').innerHTML = '<span class="warn">brak raportu</span>'; }
+}
+
+document.querySelectorAll('.tbtn').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.tbtn').forEach(x => x.classList.toggle('active', x === b));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'p-' + b.dataset.tab));
+}));
+document.getElementById('s-pick').addEventListener('change', loadStat);
+refreshLive(); setInterval(refreshLive, 15000); loadCases(); loadStat();
+</script>
+</body>
+</html>
