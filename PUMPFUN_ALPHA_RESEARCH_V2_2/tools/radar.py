@@ -431,7 +431,7 @@ def parser():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default=os.environ.get("V2_2_PAPER_DIR", str(ROOT / "paper_trading")))
     ap.add_argument("--interval", type=float, default=5.0)
-    ap.add_argument("--calls-per-cycle", type=int, default=10, help="maks. zapytan /tokens/v1 na cykl (po 30 tokenow)")
+    ap.add_argument("--calls-per-cycle", type=int, default=30, help="maks. zapytan /tokens/v1 na cykl (po 30 tokenow)")
     ap.add_argument("--gecko-interval", type=int, default=60)
     ap.add_argument("--rise-m5", type=float, default=40.0, help="wzrost %% w 5 min uznawany za ruch")
     ap.add_argument("--rise-h1", type=float, default=150.0, help="wzrost %% w 1 h uznawany za ruch")
