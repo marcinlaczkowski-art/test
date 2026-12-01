@@ -143,9 +143,15 @@ def classify(s, age_h, dead_vol_h, hist, now, c):
     return ev
 
 
+JUMP_WARNING = ("pogon za skokiem: w danych radaru po SKOKU 5 MIN mediana MC po 1 h to x0,36, "
+                "a 65% tokenow traci polowe - to zwykle szczyt")
+
+
 def signal(tok, s, ev):
     """Swiatlo dla zdarzenia: red / yel / grn + powody (na podstawie tego, co wiemy w tej chwili)."""
     red, yel = [], []
+    if ev.get("type") == "SKOK 5 MIN":
+        red.append(JUMP_WARNING)
     fr = tok.get("forensics") or {}
     if fr.get("score", 0) >= 6:
         red.append(f"ustawiony launch (forensics {fr['score']} pkt)")
@@ -213,14 +219,14 @@ class Radar:
             except json.JSONDecodeError:
                 pass
         self.st.setdefault("hold", {})
-        self.due, self.ev_by_mint = {}, {}
+        self.due, self.ev_by_mint, self.dropped = {}, {}, {}
         self.gecko_budget = 4
         self.cfg = {k: getattr(a, k) for k in ("rise_m5", "rise_h1", "crowd_h1", "crowd_m5", "dead_h", "dead_vol_h",
                                                 "revival_vol_h1", "young_h", "pump_mc", "jump_m5", "jump_vol_m5")}
 
     # --- kandydaci
     def add(self, mint, src, **extra):
-        if not mint:
+        if not mint or (src == "pump.fun" and mint in self.dropped):  # martwy launch nie wraca z listy launchy
             return None
         t = self.st["tokens"].get(mint)
         if t is None:
@@ -313,12 +319,16 @@ class Radar:
         return t["age_h"]
 
     # --- ceny i zdarzenia
-    def interval(self, t, now):
+    def priority(self, t, now):
+        """0 = gorace (zdarzenie < 2 h), 1 = swieze z ruchem (MC >= small_mc), 2 = swieze male, 3 = reszta."""
         if any(now - e["ts"] < 2 * 3600 for e in self.ev_by_mint.get(t["mint"], [])):
-            return 30
+            return 0
         if now - t["added"] < 3600:
-            return 60
-        return 300
+            return 1 if t["max_mc"] >= self.a.small_mc else 2
+        return 3
+
+    def interval(self, t, now):
+        return (30, 60, 180, 300)[self.priority(t, now)]
 
     def poll(self, max_calls):
         now = time.time()
@@ -326,7 +336,8 @@ class Radar:
         for e in self.st["events"]:
             if now - e["ts"] < 24 * 3600:
                 self.ev_by_mint.setdefault(e["mint"], []).append(e)
-        due = sorted((m for m, ts in self.due.items() if ts <= now and m in self.st["tokens"]), key=lambda m: self.due[m])
+        due = sorted((m for m, ts in self.due.items() if ts <= now and m in self.st["tokens"]),
+                     key=lambda m: (self.priority(self.st["tokens"][m], now), self.due[m]))
         for i in range(0, min(len(due), max_calls * 30), 30):
             batch = due[i:i + 30]
             j = self.http.get("dexscreener", f"{DS}/tokens/v1/solana/{','.join(batch)}", 0.25)
@@ -396,10 +407,14 @@ class Radar:
             proven = t["max_mc"] >= self.a.proven_mc
             if m in recent:
                 continue
-            drop = (not t.get("last") and age_in > 1800) or (not proven and age_in > 2 * 3600) or (proven and age_in > keep_s)
+            small = t["max_mc"] < self.a.small_mc and not t["promo"]
+            drop = ((not t.get("last") and age_in > 1800) or (small and age_in > 1200) or (not proven and age_in > 2 * 3600)
+                    or (proven and age_in > keep_s))
             if drop:
                 self.st["tokens"].pop(m, None)
                 self.due.pop(m, None)
+                self.dropped[m] = now
+        self.dropped = {m: ts for m, ts in self.dropped.items() if now - ts < 3600}
         for m in self.st["tokens"]:
             self.due.setdefault(m, now)
         for m, c in list(self.st["hold"].items()):  # kandydaci TRZYMA SIE: 7 dni, martwe szybciej
@@ -562,6 +577,7 @@ def parser():
     ap.add_argument("--jump-vol-m5", type=float, default=20000.0)
     ap.add_argument("--proven-mc", type=float, default=25000.0, help="token, ktory mial taki MC, jest pamietany do wybudzenia")
     ap.add_argument("--keep-days", type=float, default=7.0)
+    ap.add_argument("--small-mc", type=float, default=10000.0, help="swiezy token ponizej takiego MC po 20 min wypada z obserwacji")
     ap.add_argument("--hold-per-cycle", type=int, default=15, help="ile tokenow na cykl sprawdzac testem wytrzymalosci")
     return ap
 

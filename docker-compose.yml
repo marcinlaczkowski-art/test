@@ -1,56 +1,10 @@
-# PUMPFUN ALPHA RESEARCH V2.2 on the VPS.
-# - paper: read-only 30-day paper-trading daemon (no keys, no real transactions).
-#   State lives in the host dir /opt/pumpfun-data (NOT in git): sudo mkdir -p /opt/pumpfun-data && sudo chown 10001 /opt/pumpfun-data
+# PUMPFUN radar on the VPS (observation only: no keys, no real transactions).
+# - forensics: every new pump.fun launch (bundle, dispersal, funding) - also the launch feed for the radar.
+# - radar: coins rising / holding right now (Solana + Elysium) - the site root.
+# State lives in the host dir /opt/pumpfun-data (NOT in git): sudo mkdir -p /opt/pumpfun-data && sudo chown 10001 /opt/pumpfun-data
+# Removed in December 2026 (no edge in live paper results or inactive): paper (30-day V2.2 model), velocity scanner, operator tracker.
 # - web: static dashboards behind the existing Traefik (project n8n, network n8n_default).
 services:
-  paper:
-    build:
-      context: .
-      dockerfile: Dockerfile.paper
-    restart: unless-stopped
-    volumes:
-      - /opt/pumpfun-data:/data
-    mem_limit: 768m
-    cpus: 0.5
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
-  # Velocity scanner: >=40 buyers in first 60 s -> paper entry (read-only, no keys)
-  velocity:
-    build:
-      context: .
-      dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/paper_trading/velocity_scanner.py", "--dir", "/data/paper"]
-    restart: unless-stopped
-    volumes:
-      - /opt/pumpfun-data:/data
-    mem_limit: 256m
-    cpus: 0.3
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
-  # Operator tracker: follows the burner-wallet chain, observation + paper entries only
-  optracker:
-    build:
-      context: .
-      dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/operator_tracker.py", "--dir", "/data/paper",
-              "--seed", "24msJny8MUFNbRXYDVFtTULAVxz44aWi2SNddgRTvfh1"]
-    restart: unless-stopped
-    environment:
-      - SOLANA_RPC_URL=${SOLANA_RPC_URL:-https://api.mainnet-beta.solana.com}
-      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
-      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
-    volumes:
-      - /opt/pumpfun-data:/data
-    mem_limit: 256m
-    cpus: 0.3
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
   # Forensics: bundled launches (create-slot bundle, token dispersal, funding) + dead-token revivals (observation only)
   forensics:
     build:

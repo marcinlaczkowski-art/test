@@ -146,3 +146,35 @@ def test_forensics_feed_marks_bundled_launch_red(tmp_path):
     s = snapshot(_pair("Bxpump", 50000, pc_m5=60, buys_m5=200), time.time())
     assert signal(t, s, {"max_mc": 50000})[0] == "red"
     assert types.SimpleNamespace  # uzycie importu
+
+
+def test_jump_is_always_a_warning():
+    s = snapshot(_pair("J", 100000, pc_m5=80, buys_m5=300, sells_m5=50), NOW)
+    lvl, why = signal({"promo": []}, s, {"type": "SKOK 5 MIN", "max_mc": 100000})
+    assert lvl == "red" and "szczyt" in why[0]
+
+
+def test_dead_launches_are_pruned_and_not_readded(tmp_path):
+    a = parser().parse_args(["--dir", str(tmp_path)])
+    r = Radar(tmp_path, a, http=FakeHttp({}), alerts=FakeAlerts())
+    now = time.time()
+    t = r.add("DEADpump", "pump.fun")
+    t["added"], t["last"], t["max_mc"] = now - 1300, {"mc": 4000}, 4000
+    live = r.add("LIVEpump", "pump.fun")
+    live["added"], live["last"], live["max_mc"] = now - 1300, {"mc": 40000}, 40000
+    r.prune(now)
+    assert "DEADpump" not in r.st["tokens"] and "LIVEpump" in r.st["tokens"]
+    assert r.add("DEADpump", "pump.fun") is None            # lista launchy go nie przywraca
+    assert r.add("DEADpump", "gecko trending 5m") is not None  # ale ruch z innego zrodla tak
+
+
+def test_hot_tokens_are_polled_first(tmp_path):
+    a = parser().parse_args(["--dir", str(tmp_path)])
+    r = Radar(tmp_path, a, http=FakeHttp({}), alerts=FakeAlerts())
+    now = time.time()
+    small = r.add("SMALL", "pump.fun"); small["max_mc"] = 3000
+    big = r.add("BIG", "pump.fun"); big["max_mc"] = 50000
+    r.ev_by_mint = {"HOT": [{"ts": now - 60}]}
+    hot = r.add("HOT", "gecko trending 5m")
+    assert [r.priority(x, now) for x in (hot, big, small)] == [0, 1, 2]
+    assert [r.interval(x, now) for x in (hot, big, small)] == [30, 60, 180]
