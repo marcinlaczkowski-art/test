@@ -104,3 +104,11 @@ def test_radar_elysium_feed_and_hold_event(tmp_path, monkeypatch):
 def test_abi_string():
     ice = "0x" + "0" * 62 + "20" + "0" * 63 + "3" + "494345" + "0" * 58
     assert abi_string(ice) == "ICE" and abi_string(None) is None and abi_string("0x") is None
+
+
+def test_old_big_tokens_without_visible_takeoff_are_skipped():
+    """Token, ktory od poczatku danych ma MC >= 30k (np. stary, duzy memecoin), to nie wzorzec TRZYMA SIE."""
+    candles = [{"openTimeMs": (1_000_000 + 900 * i) * 1000, "open": 5e-4, "high": 5.2e-4, "low": 4.9e-4, "close": 5e-4 * (1 + 0.2 * (i % 3 == 0)),
+                "volumeUsd": 20000} for i in range(60)]
+    s = slots_from_candles(candles, 1_000_000 + 900 * 60, 1e9)
+    assert assess(s, True) is None

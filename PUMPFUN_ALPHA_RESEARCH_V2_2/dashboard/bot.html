@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PUMPFUN Bot</title>
+<style>
+  :root { --bg:#090d16; --panel:#111827; --border:#1f2937; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#10b981; --warn:#f59e0b; --bad:#ef4444; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text); padding:16px; line-height:1.45; }
+  header { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:12px; margin-bottom:12px; }
+  h1 { font-size:1.25rem; } h3 { font-size:.9rem; margin:14px 0 6px; color:#cbd5e1; }
+  a { color:#58a6ff; }
+  nav { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+  nav a { background:var(--panel); color:var(--muted); border:1px solid var(--border); padding:7px 12px; border-radius:6px; font-weight:600; font-size:.82rem; text-decoration:none; }
+  nav a.active { color:var(--accent); border-color:var(--accent); background:#1e293b; }
+  .sub { font-size:.8rem; color:var(--muted); margin-bottom:10px; }
+  .badge { display:inline-block; font-size:.72rem; font-weight:700; border:1px solid var(--warn); color:var(--warn); border-radius:4px; padding:1px 7px; margin-left:6px; vertical-align:middle; }
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:14px; margin-bottom:14px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin-bottom:10px; }
+  .kpi { border:1px solid var(--border); border-radius:6px; padding:8px 10px; }
+  .kpi .k { font-size:.7rem; color:var(--muted); text-transform:uppercase; } .kpi .v { font-size:1.05rem; font-weight:700; margin-top:2px; }
+  .wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:.78rem; }
+  th, td { padding:6px 8px; border-bottom:1px solid var(--border); text-align:left; white-space:nowrap; }
+  th { background:#0f172a; color:#cbd5e1; }
+  .pos { color:var(--ok); } .neg { color:var(--bad); } .mut { color:var(--muted); } .warn { color:var(--warn); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Bot TRZYMA SIĘ <span class="badge">PAPIER — bez prawdziwych transakcji</span></h1>
+    <div class="sub" id="rules"></div>
+  </div>
+  <div class="sub" id="clock"></div>
+</header>
+<nav>
+  <a href="/">Radar wzrostów</a>
+  <a class="active" href="bot.html">Bot (papier)</a>
+  <a href="forensics.html#paper">Ręczny papier</a>
+  <a href="forensics.html#launch">Ustawione launche</a>
+  <a href="forensics.html#cases">Przypadki</a>
+  <a href="forensics.html#stats">Statystyki rynku</a>
+  <a href="index.html">Badania V2.2</a>
+</nav>
+
+<div class="panel">
+  <div class="kpis" id="kpis"></div>
+  <div class="sub">Wynik zrealizowany = sprzedane pozycje. Niezrealizowany = otwarte pozycje wycenione po ostatniej transakcji (gdyby sprzedać teraz, po kosztach). Bot nie ma stop-lossa: pozycje na minusie czekają, aż odrobią do +10%.</div>
+</div>
+
+<div class="panel">
+  <h3 style="margin-top:0">Otwarte pozycje (od najgorszej)</h3>
+  <div class="wrap"><table id="open"></table></div>
+</div>
+<div class="panel">
+  <h3 style="margin-top:0">Zamknięte pozycje</h3>
+  <div class="wrap"><table id="closed"></table></div>
+</div>
+
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct = v => v == null || !isFinite(v) ? '–' : `<span class="${v >= 0 ? 'pos' : 'neg'}">${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%</span>`;
+const usd = v => v == null ? '–' : `<span class="${v >= 0 ? 'pos' : 'neg'}">${v >= 0 ? '+' : ''}$${Math.abs(v) < 1000 ? v.toFixed(2) : Math.round(v)}</span>`;
+const px = v => v == null ? '–' : Number(v).toPrecision(4);
+const dur = s => s < 5400 ? Math.round(s / 60) + ' min' : s < 172800 ? (s / 3600).toFixed(1) + ' h' : (s / 86400).toFixed(1) + ' d';
+const tm = s => new Date(s * 1000).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const ELY = 'eip155:99901';
+const tok = p => `<a href="https://pump.fun/coin/${encodeURIComponent(p.mint)}${p.chain === ELY ? '?chain=eip155:99901' : ''}" target="_blank" rel="noopener noreferrer">${esc(p.symbol || p.mint.slice(0, 8) + '…')}</a>${p.chain === ELY ? ' <span class="mut">Elysium</span>' : ''}${p.reentry ? ' <span class="mut">(ponowne)</span>' : ''}`;
+function table(id, head, rows, empty) {
+  document.getElementById(id).innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.length ? rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('') : `<tr><td class="mut" colspan="${head.length}">${empty}</td></tr>`}</tbody>`;
+}
+async function refresh() {
+  document.getElementById('clock').textContent = new Date().toLocaleString('pl-PL');
+  let d; try { const r = await fetch('live/holdbot_summary.json?t=' + Date.now(), { cache: 'no-store' }); d = r.ok ? await r.json() : null; } catch { d = null; }
+  if (!d) { document.getElementById('rules').innerHTML = '<span class="warn">Brak danych — usługa holdbot jeszcze nie działa.</span>'; return; }
+  const R = d.rules, S = d.stats, now = Date.now() / 1000;
+  document.getElementById('rules').innerHTML = `Wejście: każdy nowy sygnał TRZYMA SIĘ z radaru • wyjście: +${Math.round(R.take_profit * 100)}% po kosztach • spadek: trzymamy (bez stop-lossa)${R.max_hold_h ? ` • maks. ${R.max_hold_h} h` : ''}${R.reentry_drop ? ` • ponowne wejście po spadku ${Math.round(R.reentry_drop * 100)}%` : ''} • stawka $${R.stake_usd} • koszt ${Math.round(R.cost_per_side * 100)}%/stronę • działa od ${tm(d.started)} • aktualizacja ${Math.round(now - d.updated_at_ms / 1000)} s temu`;
+  document.getElementById('kpis').innerHTML = [['zamknięte', S.closed], ['trafność', S.win_rate == null ? '–' : Math.round(S.win_rate * 100) + '%'],
+    ['zysk zrealizowany', usd(S.realized_usd)], ['otwarte pozycje', S.open], ['wartość otwartych (niezreal.)', usd(S.unrealized_usd)],
+    ['wynik łączny', usd(S.equity_usd)], ['zamrożony kapitał', '$' + S.capital_in_use_usd], ['otwarte na minusie', S.open_underwater],
+    ['najgorsza otwarta', pct(S.worst_open)], ['mediana czasu do +10%', S.median_hold_h == null ? '–' : S.median_hold_h + ' h']]
+    .map(([k, v]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+  table('open', ['moneta', 'wejście', 'w pozycji', 'cena wejścia', 'cena teraz', 'cel (+10% po kosztach)', 'wynik teraz', 'najniżej', 'najwyżej'],
+    d.open.map(p => [tok(p), tm(p.entry_ts), dur(now - p.entry_ts), px(p.entry), px(p.last), px(p.target), pct(p.unreal),
+      pct(p.min / p.entry - 1), pct(p.max / p.entry - 1)]), 'brak — bot czeka na sygnał TRZYMA SIĘ');
+  table('closed', ['moneta', 'wejście', 'wyjście', 'czas', 'cena wejścia', 'cena wyjścia', 'wynik', 'najniżej w trakcie', 'powód'],
+    d.closed.map(p => [tok(p), tm(p.entry_ts), tm(p.exit_ts), dur(p.exit_ts - p.entry_ts), px(p.entry), px(p.exit), pct(p.result), pct(p.min / p.entry - 1), esc(p.reason)]),
+    'brak zamkniętych pozycji');
+}
+refresh(); setInterval(refresh, 15000);
+</script>
+</body>
+</html>

@@ -1,6 +1,7 @@
 # PUMPFUN radar on the VPS (observation only: no keys, no real transactions).
 # - forensics: every new pump.fun launch (bundle, dispersal, funding) - also the launch feed for the radar.
 # - radar: coins rising / holding right now (Solana + Elysium) - the site root.
+# - holdbot: paper trading on "TRZYMA SIE" signals (+10% after costs, holds on drops).
 # State lives in the host dir /opt/pumpfun-data (NOT in git): sudo mkdir -p /opt/pumpfun-data && sudo chown 10001 /opt/pumpfun-data
 # Removed in December 2026 (no edge in live paper results or inactive): paper (30-day V2.2 model), velocity scanner, operator tracker.
 # - web: static dashboards behind the existing Traefik (project n8n, network n8n_default).
@@ -35,6 +36,24 @@ services:
       - /opt/pumpfun-data:/data
     mem_limit: 256m
     cpus: 0.3
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Hold bot: PAPER trading on radar "TRZYMA SIE" signals (+10% after costs, no stop-loss) - no keys, no real transactions
+  holdbot:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/hold_bot.py", "--dir", "/data/paper"]
+    restart: unless-stopped
+    environment:
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 128m
+    cpus: 0.2
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
