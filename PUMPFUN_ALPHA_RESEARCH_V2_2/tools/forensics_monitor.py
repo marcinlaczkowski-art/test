@@ -43,6 +43,7 @@ DISPERSAL_SLOTS = 5           # rozsylanie liczymy w tylu slotach po create
 HUB_TX_PER_DAY = 1000         # >= tyle tx w < 24 h = hub (gielda / bridge / bot)
 FRESH_H = 48                  # portfel mlodszy niz tyle godzin = swiezy
 MIN_FUND_SOL = 0.05
+LAUNCHES_KEPT = 600            # ostatnie launche w podsumowaniu (ok. 20 min przy ~30/min) - kandydaci dla recznego papieru
 
 
 # ---------------------------------------------------------------- analiza transakcji (czyste funkcje, testowane)
@@ -202,7 +203,7 @@ class Forensics:
                 "rule": {"window_s": a.window, "alert_score": a.alert_score, "fund_check_pct": a.fund_check_pct,
                          "dead_hours": a.dead_hours, "revival_pct": a.revival_pct, "dead_vol_usd": a.dead_vol_usd},
                 "counts": self.st["counts"], "queue": len(self.queue),
-                "launches": self.st["launches"][:150], "revivals": self.st["revivals"][:100],
+                "launches": self.st["launches"][:LAUNCHES_KEPT], "revivals": self.st["revivals"][:100],
                 "alerts": self.alerts.recent[:60]}
         p = self.dir / "forensics_summary.json"
         p.with_suffix(".tmp").write_text(json.dumps(summ), encoding="utf-8")
@@ -249,7 +250,12 @@ class Forensics:
         oldest = [s for s in reversed(msigs) if not s.get("err") and s["signature"] != sig]
         in_slot = [s for s in oldest if s.get("slot") == launch["slot"]]
         if len(in_slot) < self.a.min_slot_tx:
-            return  # brak bundla - koniec (1 zapytanie na token)
+            # brak bundla - koniec (1 zapytanie na token); zapis do listy kandydatow dla trybu recznego papieru
+            rec = {**launch, "bundle_pct": 0.0, "bundle_n": 0, "co_signed_tx": 0, "dispersal_from_n": 0,
+                   "dispersal_recipients_n": 0, "dispersed_pct": 0.0, "bundle_wallets": [], "funding": None,
+                   "score": 0, "why": [], "checked_ts": int(time.time())}
+            self.st["launches"] = ([rec] + self.st["launches"])[:LAUNCHES_KEPT]
+            return
         c["bundle"] += 1
         early_sigs = [s for s in oldest if s.get("slot", 0) - launch["slot"] <= DISPERSAL_SLOTS][:self.a.early_tx]
         txs = [self.rpc.tx(s["signature"]) for s in early_sigs]
@@ -262,7 +268,7 @@ class Forensics:
         rec = {**launch, **{k: v for k, v in early.items() if k != "bundle_wallets"},
                "bundle_wallets": early["bundle_wallets"][:12], "funding": funding, "score": pts, "why": why,
                "checked_ts": int(time.time())}
-        self.st["launches"] = ([rec] + self.st["launches"])[:300]
+        self.st["launches"] = ([rec] + self.st["launches"])[:LAUNCHES_KEPT]
         if pts >= self.a.alert_score:
             c["flagged"] += 1
             self.alerts.send("USTAWIONY LAUNCH", f"{launch['mint']} wynik {pts}: {'; '.join(why)}  "
