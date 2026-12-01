@@ -58,7 +58,8 @@ def assess(slots, mc_known=True, rule=RULE):
         return None
     if mc_known:
         k0 = next((k for k, r in enumerate(slots) if r[4] >= TAKEOFF_MC), None)
-        if k0 is None:
+        # wybicie musi byc widoczne w danych (start ponizej polowy progu) - stare, duze tokeny to nie ten wzorzec
+        if k0 is None or k0 == 0 or slots[0][4] > 0.5 * TAKEOFF_MC:
             return None
     else:
         k0 = 0
