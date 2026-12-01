@@ -56,12 +56,27 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/forensics_monitor.py", "--dir", "/data/paper"]
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/forensics_monitor.py", "--dir", "/data/paper", "--no-revivals"]
     restart: unless-stopped
     environment:
       - SOLANA_RPC_URL=${SOLANA_RPC_URL:-https://api.mainnet-beta.solana.com}
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 256m
+    cpus: 0.3
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Radar: coins rising right now (dead-token revivals, launch pumps, 5-min jumps) from several sources (observation only)
+  radar:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/radar.py", "--dir", "/data/paper"]
+    restart: unless-stopped
     volumes:
       - /opt/pumpfun-data:/data
     mem_limit: 256m

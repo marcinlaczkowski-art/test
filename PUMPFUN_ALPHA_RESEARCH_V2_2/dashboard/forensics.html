@@ -48,21 +48,21 @@
 <body>
 <header>
   <div>
-    <h1>PUMPFUN — Forensics (ustawione launche, wybicia, statystyki)</h1>
-    <div class="sub">Tylko obserwacja, bez transakcji • odświeżanie co 15 s • <a href="index.html">← dashboard V2.2</a> • <a href="live.html">live paper</a></div>
+    <h1>PUMPFUN — Forensics (papier, ustawione launche, statystyki)</h1>
+    <div class="sub">Tylko obserwacja, bez transakcji • odświeżanie co 15 s • <a href="/">← radar wzrostów</a> • <a href="index.html">badania V2.2</a> • <a href="live.html">live paper</a></div>
   </div>
   <div class="sub" id="clock"></div>
 </header>
 
 <div class="tabs">
-  <button class="tbtn active" data-tab="launch">A. Ustawione launche (live)</button>
-  <button class="tbtn" data-tab="revival">B. Wybicia martwych tokenów (live)</button>
+  <button class="tbtn active" data-tab="paper">A. Ręczny papier (sygnały)</button>
+  <button class="tbtn" data-tab="launch">B. Ustawione launche (live)</button>
   <button class="tbtn" data-tab="cases">C. Przeanalizowane przypadki</button>
   <button class="tbtn" data-tab="stats">D. Statystyki rynku</button>
-  <button class="tbtn" data-tab="paper">E. Ręczny papier (sygnały)</button>
+  <a class="tbtn" href="/" style="text-decoration:none">Wybicia i wzrosty → radar</a>
 </div>
 
-<div class="panel active" id="p-launch">
+<div class="panel" id="p-launch">
   <div class="sub" id="l-rule"></div>
   <div class="kpis" id="l-kpis"></div>
   <h3>Oflagowane (wynik ≥ progu)</h3><div class="wrap"><table id="l-flag"></table></div>
@@ -70,15 +70,9 @@
   <h3>Alerty</h3><div class="wrap"><table id="l-alerts"></table></div>
 </div>
 
-<div class="panel" id="p-revival">
-  <div class="sub" id="r-rule"></div>
-  <div class="wrap"><table id="r-list"></table></div>
-  <div class="sub">Wybicie z „zera” zwykle wywołuje jeden duży zakup (np. 🟢: 65% podaży jedną transakcją), za nim wchodzą boty i listy „trending”, a pierwszy kupujący sprzedaje im w ciągu minuty.</div>
-</div>
-
 <div class="panel" id="p-cases"><div class="sub" id="c-note"></div><div id="c-list"></div></div>
 
-<div class="panel" id="p-paper">
+<div class="panel active" id="p-paper">
   <div class="sub">Symulacja: klikasz „Wchodzę” i „Wychodzę”, kiedy chcesz. Cena liczona na żywo z krzywej pump.fun (z wpływem Twojej stawki na cenę) plus koszt na stronę. Nic nie jest kupowane naprawdę. Historia zapisuje się tylko w tej przeglądarce.</div>
   <div class="legend">
     <div><span class="sig sig-grn">OK</span> <b>brak znanych pułapek</b> — nie wykryto bundla, rozsyłania, wspólnego źródła pieniędzy ani zrzutu. To <u>nie</u> jest sygnał kupna: większość „czystych” tokenów i tak spada.</div>
@@ -145,7 +139,6 @@ async function refreshLive() {
   const f = await getJson('live/forensics_summary.json', true);
   if (!f) {
     document.getElementById('l-rule').innerHTML = '<span class="warn">Brak danych — usługa forensics jeszcze nie działa.</span>';
-    document.getElementById('r-rule').innerHTML = '<span class="warn">Brak danych — usługa forensics jeszcze nie działa.</span>';
     return;
   }
   const R = f.rule, C = f.counts;
@@ -155,12 +148,6 @@ async function refreshLive() {
   table('l-flag', launchHead, f.launches.filter(L => L.score >= R.alert_score).slice(0, 50).map(launchRow));
   table('l-recent', launchHead, f.launches.filter(L => L.bundle_n > 0).slice(0, 60).map(launchRow));
   table('l-alerts', ['czas','typ','treść'], f.alerts.map(a => [t(a.ts), esc(a.kind), linkify(a.text)]));
-  document.getElementById('r-rule').innerHTML = `Dwa sygnały (GeckoTerminal): <b>wybicie</b> — token (najstarsza pula) starszy niż ${R.dead_hours} h, wzrost ≥ ${R.revival_pct}% w 1 h (trending pools); <b>nowa pula starego tokena</b> — nowa pula Raydium/Meteora/Orca dla takiego tokena (sprawdzane co ${R.new_pool_interval || 60} s). W obu wcześniej mediana obrotu ≤ $${R.dead_vol_usd}/h.`;
-  const tokLink = r => r.mint && r.mint.endsWith('pump') ? coin(r.mint, r.name) : `<a href="https://dexscreener.com/solana/${encodeURIComponent(r.pool)}" target="_blank" rel="noopener noreferrer">${esc(r.name || r.mint.slice(0,8)+'…')}</a>`;
-  table('r-list', ['wykryto','typ','token','DEX','wiek tokena','zmiana 1 h','MC','obrót 1 h','obrót wcześniej (mediana/h)'],
-    f.revivals.map(r => [t(r.ts), esc(r.kind === 'NOWA PULA STAREGO TOKENA' ? 'nowa pula' : 'wybicie'), tokLink(r), esc(r.dex), (r.age_h/24).toFixed(1) + ' d',
-      r.change_h1 == null ? '–' : `<span class="pos">+${Math.round(r.change_h1)}%</span>`, '$' + Math.round(r.mc_usd).toLocaleString('pl-PL'),
-      '$' + Math.round(r.vol_h1).toLocaleString('pl-PL'), r.dead_median_vol == null ? '–' : '$' + r.dead_median_vol]));
 }
 
 async function loadCases() {
@@ -193,10 +180,13 @@ async function loadStat() {
   catch { document.getElementById('s-body').innerHTML = '<span class="warn">brak raportu</span>'; }
 }
 
-document.querySelectorAll('.tbtn').forEach(b => b.addEventListener('click', () => {
-  document.querySelectorAll('.tbtn').forEach(x => x.classList.toggle('active', x === b));
-  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'p-' + b.dataset.tab));
-}));
+function openTab(name) {
+  if (!document.getElementById('p-' + name)) return;
+  document.querySelectorAll('.tbtn[data-tab]').forEach(x => x.classList.toggle('active', x.dataset.tab === name));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'p-' + name));
+}
+document.querySelectorAll('.tbtn[data-tab]').forEach(b => b.addEventListener('click', () => { openTab(b.dataset.tab); history.replaceState(null, '', '#' + b.dataset.tab); }));
+if (location.hash) openTab(location.hash.slice(1));
 document.getElementById('s-pick').addEventListener('change', loadStat);
 refreshLive(); setInterval(refreshLive, 15000); loadCases(); loadStat();
 </script>

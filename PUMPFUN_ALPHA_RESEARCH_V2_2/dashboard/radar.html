@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PUMPFUN Radar</title>
+<style>
+  :root { --bg:#090d16; --panel:#111827; --border:#1f2937; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#10b981; --warn:#f59e0b; --bad:#ef4444; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text); padding:16px; line-height:1.45; }
+  header { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:12px; margin-bottom:12px; }
+  h1 { font-size:1.25rem; } h3 { font-size:.9rem; margin:14px 0 6px; color:#cbd5e1; }
+  a { color:#58a6ff; }
+  nav { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+  nav a { background:var(--panel); color:var(--muted); border:1px solid var(--border); padding:7px 12px; border-radius:6px; font-weight:600; font-size:.82rem; text-decoration:none; }
+  nav a.active { color:var(--accent); border-color:var(--accent); background:#1e293b; }
+  .sub { font-size:.8rem; color:var(--muted); margin-bottom:10px; }
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:14px; margin-bottom:14px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin-bottom:10px; }
+  .kpi { border:1px solid var(--border); border-radius:6px; padding:8px 10px; }
+  .kpi .k { font-size:.7rem; color:var(--muted); text-transform:uppercase; } .kpi .v { font-size:1.05rem; font-weight:700; margin-top:2px; }
+  .health { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; font-size:.75rem; }
+  .health span { border:1px solid var(--border); border-radius:12px; padding:2px 9px; }
+  .h-ok { color:var(--ok); border-color:var(--ok)!important; } .h-bad { color:var(--bad); border-color:var(--bad)!important; } .h-warn { color:var(--warn); border-color:var(--warn)!important; }
+  .filters { display:flex; gap:10px; flex-wrap:wrap; align-items:center; font-size:.8rem; margin-bottom:10px; }
+  .fbtn { background:#0f172a; color:var(--muted); border:1px solid var(--border); border-radius:5px; padding:4px 10px; cursor:pointer; font-size:.78rem; font-weight:600; }
+  .fbtn.active { color:var(--accent); border-color:var(--accent); }
+  select { background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:5px; padding:4px 6px; }
+  .wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:.78rem; }
+  th, td { padding:6px 8px; border-bottom:1px solid var(--border); text-align:left; white-space:nowrap; }
+  td.why { white-space:normal; min-width:240px; color:#cbd5e1; }
+  th { background:#0f172a; color:#cbd5e1; position:sticky; top:0; }
+  tr.fresh td { background:rgba(56,189,248,.06); }
+  .pos { color:var(--ok); } .neg { color:var(--bad); } .mut { color:var(--muted); } .warn { color:var(--warn); }
+  .sig { display:inline-block; font-size:.7rem; font-weight:700; border-radius:4px; padding:2px 7px; cursor:help; }
+  .sig-grn { background:rgba(16,185,129,.15); color:var(--ok); border:1px solid var(--ok); }
+  .sig-yel { background:rgba(245,158,11,.15); color:var(--warn); border:1px solid var(--warn); }
+  .sig-red { background:rgba(239,68,68,.15); color:var(--bad); border:1px solid var(--bad); }
+  .type { display:inline-block; font-size:.7rem; font-weight:700; border-radius:4px; padding:2px 7px; border:1px solid var(--border); }
+  .t-rev { color:#c084fc; border-color:#c084fc; } .t-pump { color:var(--accent); border-color:var(--accent); } .t-jump { color:#f472b6; border-color:#f472b6; }
+  .legend { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:8px; font-size:.8rem; }
+  .legend > div { border:1px solid var(--border); border-radius:6px; padding:8px 10px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>PUMPFUN RADAR — monety, które właśnie rosną</h1>
+    <div class="sub">Wybicia martwych tokenów, pompy zaraz po starcie i nagłe skoki — pump.fun i inne launchpady na Solanie. Tylko obserwacja, nie porada inwestycyjna. Odświeżanie co 10 s.</div>
+  </div>
+  <div class="sub" id="clock"></div>
+</header>
+<nav>
+  <a class="active" href="/">Radar wzrostów</a>
+  <a href="forensics.html#paper">Ręczny papier</a>
+  <a href="forensics.html#launch">Ustawione launche</a>
+  <a href="forensics.html#cases">Przypadki</a>
+  <a href="forensics.html#stats">Statystyki rynku</a>
+  <a href="live.html">Live paper</a>
+  <a href="index.html">Badania V2.2</a>
+</nav>
+
+<div class="panel">
+  <div class="health" id="health"></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="filters">
+    <span>typ:</span>
+    <button class="fbtn active" data-type="">wszystkie</button>
+    <button class="fbtn" data-type="WYBICIE MARTWEGO">wybicia martwych</button>
+    <button class="fbtn" data-type="PUMP PO STARCIE">pompy po starcie</button>
+    <button class="fbtn" data-type="SKOK 5 MIN">skoki 5 min</button>
+    <label>okres <select id="hours"><option value="1">1 h</option><option value="6" selected>6 h</option><option value="24">24 h</option></select></label>
+    <label><input type="checkbox" id="hidered"> ukryj UNIKAJ</label>
+  </div>
+  <div class="wrap"><table id="list"></table></div>
+  <div class="sub" id="note" style="margin-top:8px"></div>
+</div>
+
+<div class="panel">
+  <h3 style="margin-top:0">Skuteczność wykrywania (zdarzenia starsze niż 1 h)</h3>
+  <div class="sub">Co działo się z monetą po wykryciu: mediana MC po 15 i 60 min względem MC w chwili wykrycia, jak często MC doszło do ×1,5 i ×2, a jak często po godzinie było ≤ połowy.</div>
+  <div class="wrap"><table id="eff"></table></div>
+</div>
+
+<div class="panel">
+  <h3 style="margin-top:0">Jak czytać</h3>
+  <div class="legend">
+    <div><span class="type t-rev">WYBICIE MARTWEGO</span> token ma co najmniej pół dnia, wcześniej prawie nikt nim nie handlował, a teraz cena i obrót gwałtownie rosną (jak 🟢 czy Winston). Zwykle zaczyna jeden duży kupujący.</div>
+    <div><span class="type t-pump">PUMP PO STARCIE</span> młody token (do 3 h) z kapitalizacją od $30k, szybkim wzrostem i tłumem kupujących (jak geeg czy SLOP).</div>
+    <div><span class="type t-jump">SKOK 5 MIN</span> dowolny token: ≥ 60% w 5 minut przy obrocie ≥ $20k.</div>
+    <div><span class="sig sig-grn">OK</span> nie znaleziono znanych pułapek. To <u>nie</u> jest sygnał kupna.</div>
+    <div><span class="sig sig-yel">UWAGA</span> np. płytka płynność, płatna promocja, 20–40% pod szczytem, przewaga sprzedaży, już +1000% w godzinę (późno), token młodszy niż 10 min.</div>
+    <div><span class="sig sig-red">UNIKAJ</span> ustawiony launch (bundel, rozsyłanie), ≥ 40% pod szczytem od wykrycia, trwająca wyprzedaż albo bardzo płytka płynność.</div>
+  </div>
+  <div class="sub" style="margin-top:10px">„Przy wykryciu +X% w 1 h” mówi, jak późno radar zobaczył ruch: im więcej, tym większa część wzrostu już minęła. Pierwszego zakupu, który zaczyna wybicie, nie da się zobaczyć wcześniej niż w chwili, gdy się wydarzy — radar łapie ruch w ciągu ok. 1–2 minut.</div>
+</div>
+
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const usd = v => v == null || !isFinite(v) ? '–' : '$' + (v >= 1e6 ? (v/1e6).toFixed(2) + 'M' : v >= 1000 ? (v/1000).toFixed(1) + 'k' : Math.round(v));
+const pct = v => v == null || !isFinite(v) ? '–' : `<span class="${v >= 0 ? 'pos' : 'neg'}">${v >= 0 ? '+' : ''}${Math.round(v)}%</span>`;
+const xx = v => v == null || !isFinite(v) ? '–' : `<span class="${v >= 1 ? 'pos' : 'neg'}">×${v.toFixed(2)}</span>`;
+const ago = s => { const d = Date.now()/1000 - s; return d < 90 ? Math.round(d) + ' s' : d < 5400 ? Math.round(d/60) + ' min' : (d/3600).toFixed(1) + ' h'; };
+const age = h => h == null ? '–' : h < 1 ? Math.round(h*60) + ' min' : h < 48 ? h.toFixed(1) + ' h' : (h/24).toFixed(1) + ' d';
+const tok = e => {
+  const name = esc(e.symbol || e.mint.slice(0, 8) + '…');
+  const pf = e.mint.endsWith('pump') ? `<a href="https://pump.fun/coin/${encodeURIComponent(e.mint)}" target="_blank" rel="noopener noreferrer">${name}</a>` : `<b>${name}</b>`;
+  return `${pf} <a class="mut" href="https://dexscreener.com/solana/${encodeURIComponent(e.pair || e.mint)}" target="_blank" rel="noopener noreferrer">wykres</a>`;
+};
+const typ = t => `<span class="type ${t === 'WYBICIE MARTWEGO' ? 't-rev' : t === 'PUMP PO STARCIE' ? 't-pump' : 't-jump'}">${esc(t)}</span>`;
+const sig = e => `<span class="sig sig-${e.sig}" title="${esc((e.why || []).join('\n'))}">${e.sig === 'red' ? 'UNIKAJ' : e.sig === 'yel' ? 'UWAGA' : 'OK'}</span>`;
+const SRC_NAMES = { dexscreener: 'DexScreener (ceny)', 'dexscreener-promo': 'DexScreener (promocje)', geckoterminal: 'GeckoTerminal', forensics: 'launche pump.fun' };
+let filt = { type: '', hours: 6, hideRed: false }, data = null;
+try { Object.assign(filt, JSON.parse(localStorage.getItem('radar_filt') || '{}')); } catch {}
+
+function render() {
+  if (!data) return;
+  const now = Date.now() / 1000;
+  const ev = data.events.filter(e => now - e.ts <= filt.hours * 3600 && (!filt.type || e.type === filt.type) && !(filt.hideRed && e.sig === 'red'));
+  document.getElementById('list').innerHTML = `<thead><tr>${['wykryto','typ','sygnał','moneta','wiek','MC przy wykryciu','przy wykryciu w 1 h','MC teraz','najwyżej po wykryciu','5 min teraz','kupno / sprzedaż 5 min','płynność','źródła','powód / ostrzeżenia'].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${
+    ev.length ? ev.map(e => `<tr class="${now - e.ts < 300 ? 'fresh' : ''}"><td>${ago(e.ts)} temu<br><span class="mut">${new Date(e.ts*1000).toLocaleTimeString('pl-PL')}</span></td><td>${typ(e.type)}</td><td>${sig(e)}</td><td>${tok(e)}<br><span class="mut">${esc(e.dex || '')}</span></td><td>${age(e.age_h)}</td>
+      <td>${usd(e.mc0)}</td><td>${pct(e.pc_h1_at)}</td><td>${usd(e.mc_now)} ${xx(e.mc_now / e.mc0)}</td><td>${xx(e.max_mc / e.mc0)}</td><td>${pct(e.last?.pc_m5)}</td>
+      <td>${e.last ? `${e.last.buys_m5} / ${e.last.sells_m5}` : '–'}</td><td>${usd(e.last?.liq)}</td><td class="mut">${esc((e.src || []).join(', '))}</td>
+      <td class="why">${esc(e.reason)}${e.sig !== 'grn' ? `<br><span class="${e.sig === 'red' ? 'neg' : 'warn'}">${esc((e.why || []).join('; '))}</span>` : ''}</td></tr>`).join('')
+    : `<tr><td class="mut" colspan="14">brak zdarzeń w wybranym okresie — radar pracuje, sprawdź zdrowie źródeł powyżej</td></tr>`}</tbody>`;
+  document.getElementById('note').textContent = `${ev.length} zdarzeń • najedź na etykietę sygnału, żeby zobaczyć powody`;
+}
+
+async function refresh() {
+  document.getElementById('clock').textContent = new Date().toLocaleString('pl-PL');
+  try { const r = await fetch('live/radar_summary.json?t=' + Date.now(), { cache: 'no-store' }); data = r.ok ? await r.json() : null; } catch { data = null; }
+  if (!data) {
+    document.getElementById('health').innerHTML = '<span class="h-bad">brak danych — usługa radar jeszcze nie działa</span>';
+    return;
+  }
+  const now = Date.now() / 1000;
+  const stale = now - data.updated_at_ms / 1000 > 120;
+  document.getElementById('health').innerHTML = `<span class="${stale ? 'h-bad' : 'h-ok'}">radar: aktualizacja ${ago(data.updated_at_ms/1000)} temu</span>` +
+    Object.entries(data.sources || {}).map(([k, h]) => {
+      const okAge = h.last_ok ? now - h.last_ok : 1e9, bad = okAge > 300, warn = h.last_err && now - h.last_err < 120;
+      return `<span class="${bad ? 'h-bad' : warn ? 'h-warn' : 'h-ok'}" title="${esc(`ok: ${h.ok || 0}, błędy: ${h.err || 0}${h.last_err_msg ? ', ostatni błąd: ' + h.last_err_msg : ''}`)}">${esc(SRC_NAMES[k] || k)}: ${h.last_ok ? ago(h.last_ok) + ' temu' : 'brak'}</span>`;
+    }).join('');
+  const C = data.counts, d24 = data.events.filter(e => now - e.ts < 86400);
+  const n = t => d24.filter(e => e.type === t).length;
+  document.getElementById('kpis').innerHTML = [['śledzone monety', C.tracked], ['pamiętane (kandydaci do wybudzenia)', C.proven],
+    ['wybicia martwych 24 h', n('WYBICIE MARTWEGO')], ['pompy po starcie 24 h', n('PUMP PO STARCIE')], ['skoki 5 min 24 h', n('SKOK 5 MIN')],
+    ['w kolejce do sprawdzenia', C.due_now]].map(([k, v]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+  const E = data.effectiveness || {};
+  const r = v => v == null ? '–' : (v * 100).toFixed(0) + '%';
+  document.getElementById('eff').innerHTML = `<thead><tr><th>typ</th><th>zdarzeń</th><th>MC po 15 min (mediana)</th><th>MC po 60 min (mediana)</th><th>doszło do ×1,5</th><th>doszło do ×2</th><th>po 60 min ≤ połowy</th></tr></thead><tbody>${
+    Object.keys(E).length ? Object.entries(E).map(([t, s]) => `<tr><td>${typ(t)}</td><td>${s.n}</td><td>${xx(s.med_15)}</td><td>${xx(s.med_60)}</td><td>${r(s.peak_ge_1_5)}</td><td>${r(s.peak_ge_2)}</td><td>${r(s.down_50_at_60)}</td></tr>`).join('')
+    : '<tr><td class="mut" colspan="7">jeszcze za mało danych (pierwsze wyniki godzinę po pierwszych zdarzeniach)</td></tr>'}</tbody>`;
+  render();
+}
+document.querySelectorAll('.fbtn').forEach(b => {
+  b.classList.toggle('active', b.dataset.type === filt.type);
+  b.addEventListener('click', () => { filt.type = b.dataset.type; document.querySelectorAll('.fbtn').forEach(x => x.classList.toggle('active', x === b)); save(); render(); });
+});
+const hs = document.getElementById('hours'), hr = document.getElementById('hidered');
+hs.value = String(filt.hours); hr.checked = filt.hideRed;
+hs.onchange = () => { filt.hours = +hs.value; save(); render(); };
+hr.onchange = () => { filt.hideRed = hr.checked; save(); render(); };
+function save() { try { localStorage.setItem('radar_filt', JSON.stringify(filt)); } catch {} }
+refresh(); setInterval(refresh, 10000);
+</script>
+</body>
+</html>
