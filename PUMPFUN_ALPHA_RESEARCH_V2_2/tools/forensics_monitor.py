@@ -493,7 +493,8 @@ class Forensics:
             time.sleep(self.a.new_pool_interval)
 
     def run(self):
-        threading.Thread(target=self.revival_loop, daemon=True).start()
+        if self.a.revivals:
+            threading.Thread(target=self.revival_loop, daemon=True).start()
         while True:
             try:
                 self.poll_creates()
@@ -519,6 +520,7 @@ def main():
     ap.add_argument("--max-queue", type=int, default=300)
     ap.add_argument("--revival-interval", type=int, default=180, help="co ile s trending pools")
     ap.add_argument("--new-pool-interval", type=int, default=60, help="co ile s nowe pule (nowa pula starego tokena)")
+    ap.add_argument("--no-revivals", dest="revivals", action="store_false", help="bez wybic (robi je usluga radar)")
     ap.add_argument("--dead-hours", type=float, default=12.0)
     ap.add_argument("--revival-pct", type=float, default=300.0)
     ap.add_argument("--dead-vol-usd", type=float, default=200.0)
