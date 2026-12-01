@@ -32,6 +32,16 @@
   .case ul, .md ul { margin:6px 0 0 18px; font-size:.82rem; } .case li, .md li { margin:2px 0; }
   .md h1 { font-size:1rem; margin:14px 0 6px; } .md h2 { font-size:.92rem; margin:12px 0 6px; color:#cbd5e1; } .md p { font-size:.82rem; margin:6px 0; }
   .md table { width:auto; }
+  .sig { display:inline-block; font-size:.7rem; font-weight:700; border-radius:4px; padding:2px 7px; cursor:help; }
+  .sig-grn { background:rgba(16,185,129,.15); color:var(--ok); border:1px solid var(--ok); }
+  .sig-yel { background:rgba(245,158,11,.15); color:var(--warn); border:1px solid var(--warn); }
+  .sig-red { background:rgba(239,68,68,.15); color:var(--bad); border:1px solid var(--bad); }
+  .btn { background:#1e293b; color:var(--accent); border:1px solid var(--accent); border-radius:5px; padding:4px 9px; cursor:pointer; font-size:.75rem; font-weight:600; }
+  .btn.gray { color:var(--muted); border-color:var(--border); }
+  .settings { display:flex; gap:14px; flex-wrap:wrap; align-items:center; font-size:.8rem; margin-bottom:10px; }
+  .settings input[type=number] { width:80px; background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:5px; padding:4px 6px; }
+  .legend { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:8px; margin-bottom:12px; font-size:.8rem; }
+  .legend > div { border:1px solid var(--border); border-radius:6px; padding:8px 10px; }
   select { background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 8px; margin-bottom:10px; }
 </style>
 </head>
@@ -49,6 +59,7 @@
   <button class="tbtn" data-tab="revival">B. Wybicia martwych tokenów (live)</button>
   <button class="tbtn" data-tab="cases">C. Przeanalizowane przypadki</button>
   <button class="tbtn" data-tab="stats">D. Statystyki rynku</button>
+  <button class="tbtn" data-tab="paper">E. Ręczny papier (sygnały)</button>
 </div>
 
 <div class="panel active" id="p-launch">
@@ -66,6 +77,29 @@
 </div>
 
 <div class="panel" id="p-cases"><div class="sub" id="c-note"></div><div id="c-list"></div></div>
+
+<div class="panel" id="p-paper">
+  <div class="sub">Symulacja: klikasz „Wchodzę” i „Wychodzę”, kiedy chcesz. Cena liczona na żywo z krzywej pump.fun (z wpływem Twojej stawki na cenę) plus koszt na stronę. Nic nie jest kupowane naprawdę. Historia zapisuje się tylko w tej przeglądarce.</div>
+  <div class="legend">
+    <div><span class="sig sig-grn">OK</span> <b>brak znanych pułapek</b> — nie wykryto bundla, rozsyłania, wspólnego źródła pieniędzy ani zrzutu. To <u>nie</u> jest sygnał kupna: większość „czystych” tokenów i tak spada.</div>
+    <div><span class="sig sig-yel">UWAGA</span> <b>podwyższone ryzyko</b> — np. 10–30% monet wykupione na starcie, świeże portfele, seryjny twórca, krzywa blisko graduacji, brak nowych zakupów, cena 20–40% pod szczytem, token młodszy niż 60 s.</div>
+    <div><span class="sig sig-red">UNIKAJ</span> <b>znany schemat oszustwa</b> — ≥30% wykupione na starcie, rozsyłanie tokenów (jak SI), kupujący zasileni przez twórcę lub z jednego źródła, wynik forensics ≥6, cena ≥40% pod szczytem.</div>
+  </div>
+  <div class="settings">
+    <label>stawka <input type="number" id="pp-stake" step="0.01" min="0.001"> SOL</label>
+    <label>koszt na stronę <input type="number" id="pp-cost" step="0.5" min="0"> %</label>
+    <label>min. postęp krzywej <input type="number" id="pp-minprog" step="1" min="0"> %</label>
+    <label><input type="checkbox" id="pp-hidered"> ukryj UNIKAJ</label>
+    <button class="btn gray" id="pp-csv">Eksport CSV</button>
+    <button class="btn gray" id="pp-reset">Wyczyść historię</button>
+  </div>
+  <div class="kpis" id="pp-kpis"></div>
+  <h3>Otwarte pozycje (papier)</h3><div class="wrap"><table id="pp-open"></table></div>
+  <h3>Kandydaci (launche z ostatnich 20 min)</h3><div class="sub" id="pp-cand-n"></div><div class="wrap"><table id="pp-cand"></table></div>
+  <h3>Zamknięte (ostatnie 100)</h3><div class="wrap"><table id="pp-closed"></table></div>
+  <div class="sub" id="pp-status"></div>
+  <div class="sub">Najedź na etykietę sygnału, żeby zobaczyć powody. Wynik = wartość sprzedaży po krzywej minus koszt ÷ stawka − 1. Po graduacji cena pochodzi z GeckoTerminal. To narzędzie do nauki, nie porada inwestycyjna.</div>
+</div>
 
 <div class="panel" id="p-stats">
   <select id="s-pick">
@@ -119,7 +153,7 @@ async function refreshLive() {
   kpis('l-kpis', [['sprawdzone launche', C.scanned], ['z bundlem', C.bundle], ['pogłębione (zasilenie)', C.deep],
     ['oflagowane', `<span class="hi">${C.flagged}</span>`], ['kolejka', f.queue], ['wybicia martwych', C.revivals]]);
   table('l-flag', launchHead, f.launches.filter(L => L.score >= R.alert_score).slice(0, 50).map(launchRow));
-  table('l-recent', launchHead, f.launches.slice(0, 60).map(launchRow));
+  table('l-recent', launchHead, f.launches.filter(L => L.bundle_n > 0).slice(0, 60).map(launchRow));
   table('l-alerts', ['czas','typ','treść'], f.alerts.map(a => [t(a.ts), esc(a.kind), linkify(a.text)]));
   document.getElementById('r-rule').innerHTML = `Reguła: pula starsza niż ${R.dead_hours} h, wzrost ≥ ${R.revival_pct}% w 1 h, wcześniej mediana obrotu ≤ $${R.dead_vol_usd}/h (źródło: trending pools GeckoTerminal).`;
   table('r-list', ['wykryto','token','wykres','DEX','wiek puli','zmiana 1 h','MC','obrót 1 h','obrót wcześniej (mediana/h)'],
@@ -165,5 +199,6 @@ document.querySelectorAll('.tbtn').forEach(b => b.addEventListener('click', () =
 document.getElementById('s-pick').addEventListener('change', loadStat);
 refreshLive(); setInterval(refreshLive, 15000); loadCases(); loadStat();
 </script>
+<script src="paper.js"></script>
 </body>
 </html>
