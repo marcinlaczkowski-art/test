@@ -38,7 +38,7 @@
   .sig-yel { background:rgba(245,158,11,.15); color:var(--warn); border:1px solid var(--warn); }
   .sig-red { background:rgba(239,68,68,.15); color:var(--bad); border:1px solid var(--bad); }
   .type { display:inline-block; font-size:.7rem; font-weight:700; border-radius:4px; padding:2px 7px; border:1px solid var(--border); }
-  .t-rev { color:#c084fc; border-color:#c084fc; } .t-pump { color:var(--accent); border-color:var(--accent); } .t-jump { color:#f472b6; border-color:#f472b6; }
+  .t-rev { color:#c084fc; border-color:#c084fc; } .t-hold { color:var(--ok); border-color:var(--ok); } .t-pump { color:var(--accent); border-color:var(--accent); } .t-jump { color:#f472b6; border-color:#f472b6; }
   .legend { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:8px; font-size:.8rem; }
   .legend > div { border:1px solid var(--border); border-radius:6px; padding:8px 10px; }
 </style>
@@ -47,7 +47,7 @@
 <header>
   <div>
     <h1>PUMPFUN RADAR — monety, które właśnie rosną</h1>
-    <div class="sub">Wybicia martwych tokenów, pompy zaraz po starcie i nagłe skoki — pump.fun i inne launchpady na Solanie. Tylko obserwacja, nie porada inwestycyjna. Odświeżanie co 10 s.</div>
+    <div class="sub">Tokeny, które utrzymują się i falują godzinami, wybicia martwych tokenów, pompy po starcie i nagłe skoki — pump.fun, inne launchpady na Solanie i Elysium. Tylko obserwacja, nie porada inwestycyjna. Odświeżanie co 10 s.</div>
   </div>
   <div class="sub" id="clock"></div>
 </header>
@@ -67,6 +67,7 @@
   <div class="filters">
     <span>typ:</span>
     <button class="fbtn active" data-type="">wszystkie</button>
+    <button class="fbtn" data-type="TRZYMA SIĘ">trzyma się (godzinami)</button>
     <button class="fbtn" data-type="WYBICIE MARTWEGO">wybicia martwych</button>
     <button class="fbtn" data-type="PUMP PO STARCIE">pompy po starcie</button>
     <button class="fbtn" data-type="SKOK 5 MIN">skoki 5 min</button>
@@ -78,6 +79,12 @@
 </div>
 
 <div class="panel">
+  <h3 style="margin-top:0">Na obserwacji — test wytrzymałości</h3>
+  <div class="sub">Tokeny po wybiciu (MC ≥ $30k) i nowe tokeny z Elysium, sprawdzane co 15 min. Sygnał „TRZYMA SIĘ” pojawia się, gdy spełnione są wszystkie warunki: ≥ 6 h od wybicia, handel w ≥ 90% kwadransów z ostatnich 2 h, obrót ≥ $3k/h, cena ≥ 15% szczytu, MC ≥ $25k (Solana) i co najmniej jedno odbicie po spadku.</div>
+  <div class="wrap"><table id="watch"></table></div>
+</div>
+
+<div class="panel">
   <h3 style="margin-top:0">Skuteczność wykrywania (zdarzenia starsze niż 1 h)</h3>
   <div class="sub">Co działo się z monetą po wykryciu: mediana MC po 15 i 60 min względem MC w chwili wykrycia, jak często MC doszło do ×1,5 i ×2, a jak często po godzinie było ≤ połowy.</div>
   <div class="wrap"><table id="eff"></table></div>
@@ -86,6 +93,7 @@
 <div class="panel">
   <h3 style="margin-top:0">Jak czytać</h3>
   <div class="legend">
+    <div><span class="type t-hold">TRZYMA SIĘ</span> token po wybiciu przetrwał ≥ 6 h z nieprzerwanym handlem i odbiciami (jak geeg, 🟢, SLOP, ICE, QUOTIENT). W badaniu z 29.11–1.12 (16 takich sygnałów): w kolejnych 12 h połowa dalej falowała i rosła (bazowo ok. 17%), ¼ się załamała, mediana maksimum ×1,6. Zakres z ostatnich 6 h pokazuje dół i górę wahań. Próba mała — skuteczność na żywo w tabeli poniżej.</div>
     <div><span class="type t-rev">WYBICIE MARTWEGO</span> token ma co najmniej pół dnia, wcześniej prawie nikt nim nie handlował, a teraz cena i obrót gwałtownie rosną (jak 🟢 czy Winston). Zwykle zaczyna jeden duży kupujący.</div>
     <div><span class="type t-pump">PUMP PO STARCIE</span> młody token (do 3 h) z kapitalizacją od $30k, szybkim wzrostem i tłumem kupujących (jak geeg czy SLOP).</div>
     <div><span class="type t-jump">SKOK 5 MIN</span> dowolny token: ≥ 60% w 5 minut przy obrocie ≥ $20k.</div>
@@ -103,12 +111,14 @@ const pct = v => v == null || !isFinite(v) ? '–' : `<span class="${v >= 0 ? 'p
 const xx = v => v == null || !isFinite(v) ? '–' : `<span class="${v >= 1 ? 'pos' : 'neg'}">×${v.toFixed(2)}</span>`;
 const ago = s => { const d = Date.now()/1000 - s; return d < 90 ? Math.round(d) + ' s' : d < 5400 ? Math.round(d/60) + ' min' : (d/3600).toFixed(1) + ' h'; };
 const age = h => h == null ? '–' : h < 1 ? Math.round(h*60) + ' min' : h < 48 ? h.toFixed(1) + ' h' : (h/24).toFixed(1) + ' d';
+const ELY = 'eip155:99901';
 const tok = e => {
   const name = esc(e.symbol || e.mint.slice(0, 8) + '…');
-  const pf = e.mint.endsWith('pump') ? `<a href="https://pump.fun/coin/${encodeURIComponent(e.mint)}" target="_blank" rel="noopener noreferrer">${name}</a>` : `<b>${name}</b>`;
-  return `${pf} <a class="mut" href="https://dexscreener.com/solana/${encodeURIComponent(e.pair || e.mint)}" target="_blank" rel="noopener noreferrer">wykres</a>`;
+  if (e.chain === ELY) return `<a href="https://pump.fun/coin/${encodeURIComponent(e.mint)}?chain=eip155:99901" target="_blank" rel="noopener noreferrer">${name}</a> <span class="mut">Elysium</span>`;
+  return `<a href="https://pump.fun/coin/${encodeURIComponent(e.mint)}" target="_blank" rel="noopener noreferrer">${name}</a> <a class="mut" href="https://dexscreener.com/solana/${encodeURIComponent(e.pair || e.mint)}" target="_blank" rel="noopener noreferrer">wykres</a>`;
 };
-const typ = t => `<span class="type ${t === 'WYBICIE MARTWEGO' ? 't-rev' : t === 'PUMP PO STARCIE' ? 't-pump' : 't-jump'}">${esc(t)}</span>`;
+const val = (e, v) => e.unit === 'cena' ? (v == null ? '–' : Number(v).toPrecision(4) + ' USD') : usd(v);
+const typ = t => `<span class="type ${t === 'TRZYMA SIĘ' ? 't-hold' : t === 'WYBICIE MARTWEGO' ? 't-rev' : t === 'PUMP PO STARCIE' ? 't-pump' : 't-jump'}">${esc(t)}</span>`;
 const sig = e => `<span class="sig sig-${e.sig}" title="${esc((e.why || []).join('\n'))}">${e.sig === 'red' ? 'UNIKAJ' : e.sig === 'yel' ? 'UWAGA' : 'OK'}</span>`;
 const SRC_NAMES = { dexscreener: 'DexScreener (ceny)', 'dexscreener-promo': 'DexScreener (promocje)', geckoterminal: 'GeckoTerminal', forensics: 'launche pump.fun' };
 let filt = { type: '', hours: 6, hideRed: false }, data = null;
@@ -118,10 +128,10 @@ function render() {
   if (!data) return;
   const now = Date.now() / 1000;
   const ev = data.events.filter(e => now - e.ts <= filt.hours * 3600 && (!filt.type || e.type === filt.type) && !(filt.hideRed && e.sig === 'red'));
-  document.getElementById('list').innerHTML = `<thead><tr>${['wykryto','typ','sygnał','moneta','wiek','MC przy wykryciu','przy wykryciu w 1 h','MC teraz','najwyżej po wykryciu','5 min teraz','kupno / sprzedaż 5 min','płynność','źródła','powód / ostrzeżenia'].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${
+  document.getElementById('list').innerHTML = `<thead><tr>${['wykryto','typ','sygnał','moneta','wiek / od wybicia','MC (cena) przy wykryciu','przy wykryciu w 1 h','teraz','najwyżej po wykryciu','5 min teraz','kupno / sprzedaż 5 min','płynność','źródła','powód / ostrzeżenia'].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${
     ev.length ? ev.map(e => `<tr class="${now - e.ts < 300 ? 'fresh' : ''}"><td>${ago(e.ts)} temu<br><span class="mut">${new Date(e.ts*1000).toLocaleTimeString('pl-PL')}</span></td><td>${typ(e.type)}</td><td>${sig(e)}</td><td>${tok(e)}<br><span class="mut">${esc(e.dex || '')}</span></td><td>${age(e.age_h)}</td>
-      <td>${usd(e.mc0)}</td><td>${pct(e.pc_h1_at)}</td><td>${usd(e.mc_now)} ${xx(e.mc_now / e.mc0)}</td><td>${xx(e.max_mc / e.mc0)}</td><td>${pct(e.last?.pc_m5)}</td>
-      <td>${e.last ? `${e.last.buys_m5} / ${e.last.sells_m5}` : '–'}</td><td>${usd(e.last?.liq)}</td><td class="mut">${esc((e.src || []).join(', '))}</td>
+      <td>${val(e, e.mc0)}</td><td>${pct(e.pc_h1_at)}</td><td>${val(e, e.mc_now)} ${xx(e.mc_now / e.mc0)}</td><td>${xx(e.max_mc / e.mc0)}</td><td>${pct(e.last?.pc_m5)}</td>
+      <td>${e.last && e.last.buys_m5 != null ? `${e.last.buys_m5} / ${e.last.sells_m5}` : '–'}</td><td>${usd(e.last?.liq)}</td><td class="mut">${esc((e.src || []).join(', '))}</td>
       <td class="why">${esc(e.reason)}${e.sig !== 'grn' ? `<br><span class="${e.sig === 'red' ? 'neg' : 'warn'}">${esc((e.why || []).join('; '))}</span>` : ''}</td></tr>`).join('')
     : `<tr><td class="mut" colspan="14">brak zdarzeń w wybranym okresie — radar pracuje, sprawdź zdrowie źródeł powyżej</td></tr>`}</tbody>`;
   document.getElementById('note').textContent = `${ev.length} zdarzeń • najedź na etykietę sygnału, żeby zobaczyć powody`;
@@ -144,13 +154,20 @@ async function refresh() {
   const C = data.counts, d24 = data.events.filter(e => now - e.ts < 86400);
   const n = t => d24.filter(e => e.type === t).length;
   document.getElementById('kpis').innerHTML = [['śledzone monety', C.tracked], ['pamiętane (kandydaci do wybudzenia)', C.proven],
-    ['wybicia martwych 24 h', n('WYBICIE MARTWEGO')], ['pompy po starcie 24 h', n('PUMP PO STARCIE')], ['skoki 5 min 24 h', n('SKOK 5 MIN')],
+    ['wybicia martwych 24 h', n('WYBICIE MARTWEGO')], ['pompy po starcie 24 h', n('PUMP PO STARCIE')], ['skoki 5 min 24 h', n('SKOK 5 MIN')], ['trzyma się 24 h', n('TRZYMA SIĘ')],
     ['w kolejce do sprawdzenia', C.due_now]].map(([k, v]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
   const E = data.effectiveness || {};
   const r = v => v == null ? '–' : (v * 100).toFixed(0) + '%';
   document.getElementById('eff').innerHTML = `<thead><tr><th>typ</th><th>zdarzeń</th><th>MC po 15 min (mediana)</th><th>MC po 60 min (mediana)</th><th>doszło do ×1,5</th><th>doszło do ×2</th><th>po 60 min ≤ połowy</th></tr></thead><tbody>${
     Object.keys(E).length ? Object.entries(E).map(([t, s]) => `<tr><td>${typ(t)}</td><td>${s.n}</td><td>${xx(s.med_15)}</td><td>${xx(s.med_60)}</td><td>${r(s.peak_ge_1_5)}</td><td>${r(s.peak_ge_2)}</td><td>${r(s.down_50_at_60)}</td></tr>`).join('')
     : '<tr><td class="mut" colspan="7">jeszcze za mało danych (pierwsze wyniki godzinę po pierwszych zdarzeniach)</td></tr>'}</tbody>`;
+  const W = data.holding_watch || [];
+  document.getElementById('watch').innerHTML = `<thead><tr>${['moneta','od wybicia','handel 2 h','obrót / h','cena vs szczyt','odbicia','zakres 6 h','status'].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${
+    W.length ? W.slice(0, 40).map(w => { const e = { ...w, unit: w.chain === ELY ? 'cena' : 'MC' };
+      return `<tr><td>${tok(e)}</td><td>${w.since_takeoff_h != null ? w.since_takeoff_h.toFixed(1) + ' h' : '–'}</td><td>${Math.round((w.active2h || 0) * 100)}%</td><td>${usd(w.vol_h)}</td>
+      <td>${Math.round((w.retain || 0) * 100)}%</td><td>${w.swings ?? '–'}</td><td>${val(e, w.low6h)} – ${val(e, w.high6h)}</td>
+      <td class="why">${w.holding ? '<span class="pos">spełnia — TRZYMA SIĘ</span>' : '<span class="mut">' + esc((w.why_not || []).join('; ')) + '</span>'}</td></tr>`; }).join('')
+    : '<tr><td class="mut" colspan="8">brak kandydatów (pojawią się po pierwszych wybiciach)</td></tr>'}</tbody>`;
   render();
 }
 document.querySelectorAll('.fbtn').forEach(b => {
