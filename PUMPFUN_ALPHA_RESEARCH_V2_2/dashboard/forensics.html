@@ -155,11 +155,12 @@ async function refreshLive() {
   table('l-flag', launchHead, f.launches.filter(L => L.score >= R.alert_score).slice(0, 50).map(launchRow));
   table('l-recent', launchHead, f.launches.filter(L => L.bundle_n > 0).slice(0, 60).map(launchRow));
   table('l-alerts', ['czas','typ','treść'], f.alerts.map(a => [t(a.ts), esc(a.kind), linkify(a.text)]));
-  document.getElementById('r-rule').innerHTML = `Reguła: pula starsza niż ${R.dead_hours} h, wzrost ≥ ${R.revival_pct}% w 1 h, wcześniej mediana obrotu ≤ $${R.dead_vol_usd}/h (źródło: trending pools GeckoTerminal).`;
-  table('r-list', ['wykryto','token','wykres','DEX','wiek puli','zmiana 1 h','MC','obrót 1 h','obrót wcześniej (mediana/h)'],
-    f.revivals.map(r => [t(r.ts), coin(r.mint, r.name), dex(r.mint), esc(r.dex), (r.age_h/24).toFixed(1) + ' d',
-      `<span class="pos">+${Math.round(r.change_h1)}%</span>`, '$' + Math.round(r.mc_usd).toLocaleString('pl-PL'),
-      '$' + Math.round(r.vol_h1).toLocaleString('pl-PL'), '$' + r.dead_median_vol]));
+  document.getElementById('r-rule').innerHTML = `Dwa sygnały (GeckoTerminal): <b>wybicie</b> — token (najstarsza pula) starszy niż ${R.dead_hours} h, wzrost ≥ ${R.revival_pct}% w 1 h (trending pools); <b>nowa pula starego tokena</b> — nowa pula Raydium/Meteora/Orca dla takiego tokena (sprawdzane co ${R.new_pool_interval || 60} s). W obu wcześniej mediana obrotu ≤ $${R.dead_vol_usd}/h.`;
+  const tokLink = r => r.mint && r.mint.endsWith('pump') ? coin(r.mint, r.name) : `<a href="https://dexscreener.com/solana/${encodeURIComponent(r.pool)}" target="_blank" rel="noopener noreferrer">${esc(r.name || r.mint.slice(0,8)+'…')}</a>`;
+  table('r-list', ['wykryto','typ','token','DEX','wiek tokena','zmiana 1 h','MC','obrót 1 h','obrót wcześniej (mediana/h)'],
+    f.revivals.map(r => [t(r.ts), esc(r.kind === 'NOWA PULA STAREGO TOKENA' ? 'nowa pula' : 'wybicie'), tokLink(r), esc(r.dex), (r.age_h/24).toFixed(1) + ' d',
+      r.change_h1 == null ? '–' : `<span class="pos">+${Math.round(r.change_h1)}%</span>`, '$' + Math.round(r.mc_usd).toLocaleString('pl-PL'),
+      '$' + Math.round(r.vol_h1).toLocaleString('pl-PL'), r.dead_median_vol == null ? '–' : '$' + r.dead_median_vol]));
 }
 
 async function loadCases() {

@@ -11,8 +11,11 @@ Dwa detektory, wynik w forensics_summary.json (dla dashboardu /forensics.html) +
      hub (gielda/bridge), swiezosc portfeli.
    Ocena punktowa -> alert USTAWIONY LAUNCH przy >= --alert-score.
 
-2. WYBICIE MARTWEGO TOKENA - co --revival-interval s lista trending pools z GeckoTerminal; alert, gdy pula ma > --dead-hours h,
-   w ostatniej godzinie cena wzrosla >= --revival-pct %, a wczesniej przez kilka godzin obrot byl prawie zerowy.
+2. WYBICIE MARTWEGO TOKENA (osobny watek, GeckoTerminal):
+   * co --revival-interval s trending pools: TOKEN (najstarsza pula) starszy niz --dead-hours h, wzrost >= --revival-pct %
+     w 1 h, a wczesniej mediana godzinowego obrotu <= --dead-vol-usd,
+   * co --new-pool-interval s nowe pule: nowa pula (Raydium/Meteora/Orca...) dla starego, martwego tokena - pomija pule
+     launchpadow i graduacje; rozpoznaje odwrocone pary (np. STONK / token).
 
   python tools/forensics_monitor.py --dir paper_trading
 """
@@ -22,7 +25,9 @@ import json
 import os
 import statistics
 import sys
+import threading
 import time
+import urllib.error
 import urllib.request
 from collections import deque
 from pathlib import Path
@@ -183,17 +188,56 @@ def is_revival(pool_age_h, change_h1_pct, hourly_vol_before, dead_hours, revival
     return statistics.median(hourly_vol_before) <= dead_vol_usd
 
 
+MAJOR_SYMBOLS = {"SOL", "WSOL", "USDC", "USDT", "USD1", "USDS", "PYUSD"}
+# pule tworzone przy narodzinach tokena (krzywe launchpadow) i przy graduacji pump.fun - nie sa sygnalem wybicia
+LAUNCH_DEXES = {"pump-fun", "pumpswap", "raydium-launchlab", "meteora-dbc", "moonshot", "boop-fun", "believe", "stonkfun"}
+
+
+def parse_ts(s):
+    return calendar.timegm(time.strptime(s[:19], "%Y-%m-%dT%H:%M:%S"))
+
+
+def subject_token(pool):
+    """Token, o ktory chodzi w puli (nie SOL/USDC). -> (mint, symbol, odwrocona_para) albo (None, None, None).
+    Odwrocona para = badany token jest po stronie 'quote' (np. GeckoTerminal opisuje pule jako 'STONK / zielony')."""
+    rel = pool.get("relationships") or {}
+    ids = [((rel.get(k) or {}).get("data") or {}).get("id", "") for k in ("base_token", "quote_token")]
+    mints = [i.split("_", 1)[-1] if i else None for i in ids]
+    syms = [x.strip() for x in ((pool.get("attributes") or {}).get("name") or "").split("/")] + ["", ""]
+    syms = [x.split(" ")[0] for x in syms[:2]]
+    if not (syms[0].upper() in MAJOR_SYMBOLS or mints[0] == WSOL):
+        return mints[0], syms[0], False
+    if syms[1].upper() in MAJOR_SYMBOLS or mints[1] == WSOL:
+        return None, None, None
+    return mints[1], syms[1], True
+
+
+def token_age_h(pools, now):
+    """Wiek tokena = wiek jego najstarszej puli (h). pools: lista z /tokens/{mint}/pools."""
+    ts = []
+    for p in pools:
+        try:
+            ts.append(parse_ts((p.get("attributes") or {})["pool_created_at"]))
+        except (KeyError, TypeError, ValueError):
+            pass
+    return (now - min(ts)) / 3600 if ts else None
+
+
 # ---------------------------------------------------------------- usluga
 class Forensics:
     def __init__(self, d, rpc, alerts, a):
         self.dir, self.rpc, self.alerts, self.a = d, rpc, alerts, a
         self.state_path = d / "forensics_state.json"
         self.st = {"last_sig": None, "counts": {"scanned": 0, "bundle": 0, "deep": 0, "flagged": 0, "revivals": 0},
-                   "launches": [], "revivals": [], "seen_pools": {}}
+                   "launches": [], "revivals": [], "seen_tokens": {}}
         if self.state_path.exists():
             self.st.update(json.loads(self.state_path.read_text(encoding="utf-8")))
         self.queue = deque()
-        self.hub_cache, self.last_revival_check = {}, 0.0
+        self.st.setdefault("seen_tokens", {})
+        self.st.pop("seen_pools", None)
+        self.hub_cache, self.token_cache, self.seen_new = {}, {}, set()
+        self.last_gecko = 0.0
+        self.lock = threading.Lock()
 
     # --- zapis
     def save(self):
@@ -201,7 +245,8 @@ class Forensics:
         a = self.a
         summ = {"updated_at_ms": int(time.time() * 1000),
                 "rule": {"window_s": a.window, "alert_score": a.alert_score, "fund_check_pct": a.fund_check_pct,
-                         "dead_hours": a.dead_hours, "revival_pct": a.revival_pct, "dead_vol_usd": a.dead_vol_usd},
+                         "dead_hours": a.dead_hours, "revival_pct": a.revival_pct, "dead_vol_usd": a.dead_vol_usd,
+                         "new_pool_interval": a.new_pool_interval},
                 "counts": self.st["counts"], "queue": len(self.queue),
                 "launches": self.st["launches"][:LAUNCHES_KEPT], "revivals": self.st["revivals"][:100],
                 "alerts": self.alerts.recent[:60]}
@@ -254,7 +299,8 @@ class Forensics:
             rec = {**launch, "bundle_pct": 0.0, "bundle_n": 0, "co_signed_tx": 0, "dispersal_from_n": 0,
                    "dispersal_recipients_n": 0, "dispersed_pct": 0.0, "bundle_wallets": [], "funding": None,
                    "score": 0, "why": [], "checked_ts": int(time.time())}
-            self.st["launches"] = ([rec] + self.st["launches"])[:LAUNCHES_KEPT]
+            with self.lock:
+                self.st["launches"] = ([rec] + self.st["launches"])[:LAUNCHES_KEPT]
             return
         c["bundle"] += 1
         early_sigs = [s for s in oldest if s.get("slot", 0) - launch["slot"] <= DISPERSAL_SLOTS][:self.a.early_tx]
@@ -268,7 +314,8 @@ class Forensics:
         rec = {**launch, **{k: v for k, v in early.items() if k != "bundle_wallets"},
                "bundle_wallets": early["bundle_wallets"][:12], "funding": funding, "score": pts, "why": why,
                "checked_ts": int(time.time())}
-        self.st["launches"] = ([rec] + self.st["launches"])[:LAUNCHES_KEPT]
+        with self.lock:
+            self.st["launches"] = ([rec] + self.st["launches"])[:LAUNCHES_KEPT]
         if pts >= self.a.alert_score:
             c["flagged"] += 1
             self.alerts.send("USTAWIONY LAUNCH", f"{launch['mint']} wynik {pts}: {'; '.join(why)}  "
@@ -312,62 +359,147 @@ class Forensics:
     # --- wybicia martwych tokenow
     @staticmethod
     def gecko(path):
-        try:
-            req = urllib.request.Request(GECKO + path, headers={"accept": "application/json", "User-Agent": "research-client"})
-            return json.load(urllib.request.urlopen(req, timeout=20))
-        except Exception:  # noqa: BLE001
-            return None
+        """GET z GeckoTerminal; przy 429 (limit) czeka i ponawia do 3 razy."""
+        for attempt in range(4):
+            try:
+                req = urllib.request.Request(GECKO + path, headers={"accept": "application/json", "User-Agent": "research-client"})
+                return json.load(urllib.request.urlopen(req, timeout=20))
+            except urllib.error.HTTPError as e:
+                if e.code != 429 or attempt == 3:
+                    return None
+                time.sleep(15 * (attempt + 1))
+            except Exception:  # noqa: BLE001
+                return None
+        return None
 
-    def check_revivals(self):
-        if time.time() - self.last_revival_check < self.a.revival_interval:
-            return
-        self.last_revival_check = time.time()
-        a, now = self.a, time.time()
+    def gecko_paced(self, path):
+        """GeckoTerminal z odstepem >= 2.2 s miedzy zapytaniami (limit ~30/min)."""
+        w = 2.2 - (time.time() - self.last_gecko)
+        if w > 0:
+            time.sleep(w)
+        self.last_gecko = time.time()
+        return self.gecko(path)
+
+    def token_info(self, mint):
+        """Wiek tokena i jego najstarsza pula (cache 30 min)."""
+        c = self.token_cache.get(mint)
+        if c and time.time() - c["at"] < 1800:
+            return c
+        j = self.gecko_paced(f"/networks/solana/tokens/{mint}/pools?page=1") or {}
+        pools = j.get("data") or []
+        oldest = None
+        for p in pools:
+            try:
+                t = parse_ts(p["attributes"]["pool_created_at"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if oldest is None or t < oldest[0]:
+                oldest = (t, p["attributes"]["address"])
+        info = {"at": time.time(), "age_h": token_age_h(pools, time.time()), "pools_n": len(pools),
+                "oldest_pool": oldest[1] if oldest else None}
+        self.token_cache[mint] = info
+        return info
+
+    def dead_volume(self, pool):
+        """Godzinowy obrot puli z ostatnich 24 h bez 2 ostatnich godzin."""
+        o = self.gecko_paced(f"/networks/solana/pools/{pool}/ohlcv/hour?aggregate=1&limit=30&currency=usd") or {}
+        rows = sorted((o.get("data") or {}).get("attributes", {}).get("ohlcv_list") or [], key=lambda r: r[0])
+        return [r[5] for r in rows[:-2]][-24:]
+
+    def recently_seen(self, mint):
+        return time.time() - self.st["seen_tokens"].get(mint, 0) < 6 * 3600
+
+    def record_revival(self, kind, mint, sym, pool, at, dex, age_h, change, before, note):
+        now = time.time()
+        rec = {"ts": int(now), "kind": kind, "pool": pool, "mint": mint, "name": sym, "dex": dex,
+               "age_h": round(age_h, 1), "change_h1": change,
+               "mc_usd": float(at.get("market_cap_usd") or at.get("fdv_usd") or 0),
+               "vol_h1": float((at.get("volume_usd") or {}).get("h1") or 0),
+               "dead_median_vol": round(statistics.median(before), 1) if before else None, "note": note}
+        with self.lock:
+            self.st["seen_tokens"][mint] = now
+            self.st["revivals"] = ([rec] + self.st["revivals"])[:200]
+            self.st["counts"]["revivals"] += 1
+        link = f"https://pump.fun/coin/{mint}" if mint.endswith("pump") else f"https://dexscreener.com/solana/{pool}"
+        self.alerts.send(kind, f"{sym}: token ma {age_h / 24:.1f} dnia, {note}wczesniej mediana obrotu "
+                         f"${rec['dead_median_vol']}/h  {link}", mint=mint, pool=pool)
+
+    def check_trending(self):
+        """Trending pools: badany token (nie SOL/USDC), wiek TOKENA > dead_hours, wzrost w 1 h, wczesniej martwy."""
+        a = self.a
         for page in (1, 2):
-            j = self.gecko(f"/networks/solana/trending_pools?duration=1h&page={page}") or {}
+            j = self.gecko_paced(f"/networks/solana/trending_pools?duration=1h&page={page}") or {}
+            for p in j.get("data") or []:
+                at = p.get("attributes") or {}
+                mint, sym, inverted = subject_token(p)
+                if not mint or inverted:  # w odwroconej parze zmiana ceny dotyczy drugiego tokena
+                    continue
+                try:
+                    ch1 = float((at.get("price_change_percentage") or {}).get("h1") or 0)
+                except (TypeError, ValueError):
+                    continue
+                if ch1 < a.revival_pct or self.recently_seen(mint):
+                    continue
+                info = self.token_info(mint)
+                if (info["age_h"] or 0) < a.dead_hours:
+                    continue
+                before = self.dead_volume(info["oldest_pool"] or at.get("address"))
+                if not is_revival(info["age_h"], ch1, before, a.dead_hours, a.revival_pct, a.dead_vol_usd):
+                    continue
+                dex = ((p.get("relationships") or {}).get("dex") or {}).get("data", {}).get("id")
+                self.record_revival("WYBICIE MARTWEGO", mint, sym, at.get("address"), at, dex, info["age_h"], ch1,
+                                    before, f"+{ch1:.0f}% w 1 h, ")
+
+    def check_new_pools(self):
+        """Nowa pula (Raydium/Meteora/Orca...) dla STAREGO, martwego tokena (przy zielonym kolku 2 min po wybiciu)."""
+        a = self.a
+        for page in (1, 2):
+            j = self.gecko_paced(f"/networks/solana/new_pools?page={page}") or {}
             for p in j.get("data") or []:
                 at = p.get("attributes") or {}
                 pool = at.get("address")
-                try:
-                    created = calendar.timegm(time.strptime(at["pool_created_at"][:19], "%Y-%m-%dT%H:%M:%S"))
-                    ch1 = float((at.get("price_change_percentage") or {}).get("h1") or 0)
-                except (KeyError, TypeError, ValueError):
+                dex = ((p.get("relationships") or {}).get("dex") or {}).get("data", {}).get("id")
+                if not pool or pool in self.seen_new or dex in LAUNCH_DEXES:
                     continue
-                age_h = (now - created) / 3600
-                if not pool or age_h < a.dead_hours or ch1 < a.revival_pct:
+                self.seen_new.add(pool)
+                mint, sym, inverted = subject_token(p)
+                if not mint or self.recently_seen(mint):
                     continue
-                if now - self.st["seen_pools"].get(pool, 0) < 6 * 3600:
+                info = self.token_info(mint)
+                if (info["age_h"] or 0) < a.dead_hours or not info["oldest_pool"] or info["oldest_pool"] == pool:
                     continue
-                time.sleep(2.2)  # limit GeckoTerminal ~30/min
-                o = self.gecko(f"/networks/solana/pools/{pool}/ohlcv/hour?aggregate=1&limit=30&currency=usd") or {}
-                rows = sorted((o.get("data") or {}).get("attributes", {}).get("ohlcv_list") or [], key=lambda r: r[0])
-                before = [r[5] for r in rows[:-2]][-24:]
-                if not is_revival(age_h, ch1, before, a.dead_hours, a.revival_pct, a.dead_vol_usd):
+                before = self.dead_volume(info["oldest_pool"])
+                if len(before) < 3 or statistics.median(before) > a.dead_vol_usd:
                     continue
-                self.st["seen_pools"][pool] = now
-                base = ((p.get("relationships") or {}).get("base_token") or {}).get("data", {}).get("id", "")
-                mint = base.split("_", 1)[-1] if base else None
-                rec = {"ts": int(now), "pool": pool, "mint": mint, "name": (at.get("name") or "").split(" / ")[0],
-                       "dex": ((p.get("relationships") or {}).get("dex") or {}).get("data", {}).get("id"),
-                       "age_h": round(age_h, 1), "change_h1": ch1, "mc_usd": float(at.get("market_cap_usd") or at.get("fdv_usd") or 0),
-                       "vol_h1": float((at.get("volume_usd") or {}).get("h1") or 0),
-                       "dead_median_vol": round(statistics.median(before), 1)}
-                self.st["revivals"] = ([rec] + self.st["revivals"])[:200]
-                self.st["counts"]["revivals"] += 1
-                self.alerts.send("WYBICIE MARTWEGO", f"{at.get('name')} pula {age_h / 24:.1f} dnia, +{ch1:.0f}% w 1 h, "
-                                 f"wczesniej mediana obrotu ${rec['dead_median_vol']}/h  "
-                                 + (f"https://pump.fun/coin/{mint}" if mint else ""), mint=mint, pool=pool)
-            time.sleep(2.2)
-        # porzadek: zapominamy pule sprzed 2 dni
-        self.st["seen_pools"] = {k: v for k, v in self.st["seen_pools"].items() if now - v < 2 * 86400}
+                self.record_revival("NOWA PULA STAREGO TOKENA", mint, sym, pool, at, dex, info["age_h"], None, before,
+                                    f"nowa pula {dex}{' (para odwrocona)' if inverted else ''}, ")
+        if len(self.seen_new) > 5000:
+            self.seen_new = set(list(self.seen_new)[-2000:])
+
+    def revival_loop(self):
+        """Osobny watek: wybicia nie blokuja analizy launchy (GeckoTerminal ma limit zapytan)."""
+        last_trend = 0.0
+        while True:
+            try:
+                self.check_new_pools()
+                if time.time() - last_trend >= self.a.revival_interval:
+                    last_trend = time.time()
+                    self.check_trending()
+                with self.lock:
+                    now = time.time()
+                    self.st["seen_tokens"] = {k: v for k, v in self.st["seen_tokens"].items() if now - v < 2 * 86400}
+            except Exception as e:  # noqa: BLE001
+                log(f"blad wybic: {type(e).__name__}: {e}")
+            time.sleep(self.a.new_pool_interval)
 
     def run(self):
+        threading.Thread(target=self.revival_loop, daemon=True).start()
         while True:
             try:
                 self.poll_creates()
                 self.process_queue(self.a.interval * 4)
-                self.check_revivals()
-                self.save()
+                with self.lock:
+                    self.save()
             except Exception as e:  # noqa: BLE001
                 log(f"blad cyklu: {type(e).__name__}: {e}")
             time.sleep(self.a.interval)
@@ -385,7 +517,8 @@ def main():
     ap.add_argument("--fund-wallets", type=int, default=8)
     ap.add_argument("--alert-score", type=int, default=6)
     ap.add_argument("--max-queue", type=int, default=300)
-    ap.add_argument("--revival-interval", type=int, default=180)
+    ap.add_argument("--revival-interval", type=int, default=180, help="co ile s trending pools")
+    ap.add_argument("--new-pool-interval", type=int, default=60, help="co ile s nowe pule (nowa pula starego tokena)")
     ap.add_argument("--dead-hours", type=float, default=12.0)
     ap.add_argument("--revival-pct", type=float, default=300.0)
     ap.add_argument("--dead-vol-usd", type=float, default=200.0)

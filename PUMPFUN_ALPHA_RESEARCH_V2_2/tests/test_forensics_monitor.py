@@ -79,3 +79,89 @@ def test_revival_rule_like_winston():
     assert not is_revival(2, 11500, dead, 12, 300, 200)            # mloda pula - zwykly start, nie wybicie
     assert not is_revival(80, 120, dead, 12, 300, 200)             # za maly wzrost
     assert not is_revival(80, 11500, [5000, 4000, 6000], 12, 300, 200)  # token nie byl martwy
+
+
+# ---------------------------------------------------------------- wybicia: wiek tokena, odwrocone pary, nowa pula
+import time  # noqa: E402
+import types  # noqa: E402
+
+from tools.forensics_monitor import Forensics, subject_token, token_age_h  # noqa: E402
+
+GREEN = "G4wWqsmXAaadNr1WaQrbjCxhnfmix8ngFTTHg6NEak7E"
+STONK = "6GmAFSYs4gk3FDao5FzzySQpPZaWsa4rUJHacpMpUNgx"
+WSOL = "So11111111111111111111111111111111111111112"
+
+
+def _pool(addr, name, base, quote, dex, created, h1=0.0, vol_h1=0.0):
+    return {"attributes": {"address": addr, "name": name, "pool_created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(created)),
+                           "price_change_percentage": {"h1": str(h1)}, "volume_usd": {"h1": str(vol_h1)}, "fdv_usd": "130000"},
+            "relationships": {"base_token": {"data": {"id": f"solana_{base}"}}, "quote_token": {"data": {"id": f"solana_{quote}"}},
+                              "dex": {"data": {"id": dex}}}}
+
+
+def test_subject_token_orientation():
+    now = time.time()
+    assert subject_token(_pool("P1", "WIN / SOL", "WINmint", WSOL, "pumpswap", now)) == ("WINmint", "WIN", False)
+    # zielone kolko: GeckoTerminal opisuje nowa pule Raydium jako "STONK / zielony" - badany token jest po stronie quote
+    assert subject_token(_pool("P2", "STONK / X", STONK, GREEN, "raydium", now))[0] == STONK  # STONK nie jest 'major'
+    assert subject_token(_pool("P3", "SOL / X", WSOL, GREEN, "raydium", now)) == (GREEN, "X", True)
+    assert subject_token(_pool("P4", "SOL / USDC", WSOL, "USDCmint", "orca", now)) == (None, None, None)
+
+
+def test_token_age_is_oldest_pool():
+    now = time.time()
+    pools = [_pool("NEW", "X / STONK", GREEN, STONK, "raydium", now - 120), _pool("OLD", "X / STONK", GREEN, STONK, "stonkfun", now - 27 * 3600)]
+    assert abs(token_age_h(pools, now) - 27) < 0.01
+    assert token_age_h([], now) is None
+
+
+class _Alerts:
+    def __init__(self):
+        self.sent, self.recent = [], []
+
+    def send(self, kind, text, **kw):
+        self.sent.append((kind, text, kw))
+
+
+def _forensics(tmp_path, responses):
+    a = types.SimpleNamespace(window=20, alert_score=6, fund_check_pct=10, dead_hours=12, revival_pct=300, dead_vol_usd=200,
+                              revival_interval=180, new_pool_interval=60, max_queue=10, interval=3)
+    f = Forensics(tmp_path, None, _Alerts(), a)
+    f.gecko_paced = lambda path: next((v for k, v in responses.items() if path.startswith(k)), None)
+    return f
+
+
+def test_new_pool_of_old_dead_token_like_green(tmp_path):
+    """Zielone kolko: 2 min po wybiciu powstaje pula Raydium dla tokena, ktory od 27 h mial prawie zerowy obrot."""
+    now = time.time()
+    new = _pool("RAY", "X / STONK", GREEN, STONK, "raydium", now - 60, vol_h1=30000)
+    launch = _pool("CURVE", "Y / SOL", "Ypump", WSOL, "pump-fun", now - 30)  # zwykly nowy coin - pomijany
+    hourly = [[now - 3600 * i, 0, 0, 0, 0, v] for i, v in enumerate([42000, 30, 2, 0, 1, 0, 3, 0, 2, 1])]
+    f = _forensics(tmp_path, {
+        "/networks/solana/new_pools?page=1": {"data": [new, launch]},
+        "/networks/solana/new_pools?page=2": {"data": []},
+        f"/networks/solana/tokens/{GREEN}/pools": {"data": [new, _pool("OLD", "X / STONK", GREEN, STONK, "stonkfun", now - 27 * 3600)]},
+        "/networks/solana/pools/OLD/ohlcv": {"data": {"attributes": {"ohlcv_list": hourly}}},
+    })
+    f.check_new_pools()
+    assert len(f.st["revivals"]) == 1
+    r = f.st["revivals"][0]
+    assert r["kind"] == "NOWA PULA STAREGO TOKENA" and r["mint"] == GREEN and r["dead_median_vol"] <= 200 and r["age_h"] >= 26
+    assert f.alerts.sent and f.alerts.sent[0][0] == "NOWA PULA STAREGO TOKENA"
+    f.check_new_pools()  # ta sama pula drugi raz - bez nowego alertu
+    assert len(f.alerts.sent) == 1
+
+
+def test_trending_uses_token_age_not_pool_age(tmp_path):
+    """Trending pula ma 1 h, ale token ma 3 dni i byl martwy -> wybicie (wczesniej odrzucane jako za mloda pula)."""
+    now = time.time()
+    young = _pool("YOUNG", "WIN / SOL", "WINpump", WSOL, "meteora", now - 3600, h1=11500)
+    hourly = [[now - 3600 * i, 0, 0, 0, 0, v] for i, v in enumerate([1.9e6, 5e5, 190, 120, 210, 150, 180, 90, 200])]
+    f = _forensics(tmp_path, {
+        "/networks/solana/trending_pools?duration=1h&page=1": {"data": [young]},
+        "/networks/solana/trending_pools?duration=1h&page=2": {"data": []},
+        "/networks/solana/tokens/WINpump/pools": {"data": [young, _pool("OLDW", "WIN / SOL", "WINpump", WSOL, "pumpswap", now - 80 * 3600)]},
+        "/networks/solana/pools/OLDW/ohlcv": {"data": {"attributes": {"ohlcv_list": hourly}}},
+    })
+    f.check_trending()
+    assert [r["kind"] for r in f.st["revivals"]] == ["WYBICIE MARTWEGO"] and f.st["revivals"][0]["age_h"] >= 79
