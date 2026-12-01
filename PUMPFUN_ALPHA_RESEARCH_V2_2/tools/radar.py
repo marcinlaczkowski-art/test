@@ -34,9 +34,16 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from tools.forensics_monitor import LAUNCH_DEXES, parse_ts, subject_token  # noqa: E402
+from tools.holding import TAKEOFF_MC, assess, holding_signal, slots_from_candles  # noqa: E402
 from tools.operator_tracker import Alerts, log  # noqa: E402
 
 DS = "https://api.dexscreener.com"
+PF = "https://frontend-api-v3.pump.fun"
+SOL_CHAIN = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+ELY_CHAIN = "eip155:99901"
+ELY_API = "https://elysium.kinetiq.xyz/api"
+ELY_LAUNCHER = "0xe0def4221b9840a610d4e7d55812a79a6431a8ec"
+ELY_TOKEN_CREATED = "0x242096c9c73ff8e4f2521256ab8f117830e049ebbd04b1a8bff1cf6d1fb51ac3"
 GECKO = "https://api.geckoterminal.com/api/v2"
 EVENT_COOLDOWN_S = 6 * 3600
 
@@ -78,6 +85,16 @@ class Http:
 
 
 # ---------------------------------------------------------------- czyste funkcje (testowane)
+def abi_string(hexdata):
+    """Dekoduje string zwrocony przez eth_call (np. symbol() tokena ERC-20) albo None."""
+    try:
+        h = hexdata[2:]
+        n = int(h[64:128], 16)
+        return bytes.fromhex(h[128:128 + 2 * n]).decode("utf-8", "replace").strip(chr(0)) or None
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
 def f(x):
     try:
         return float(x)
@@ -189,12 +206,13 @@ class Radar:
         self.http = http or Http()
         self.alerts = alerts or Alerts(d / "alerts_radar.jsonl")
         self.state_path = d / "radar_state.json"
-        self.st = {"tokens": {}, "events": [], "counts": {"polled": 0, "events": 0}}
+        self.st = {"tokens": {}, "events": [], "counts": {"polled": 0, "events": 0}, "hold": {}}
         if self.state_path.exists():
             try:
                 self.st.update(json.loads(self.state_path.read_text(encoding="utf-8")))
             except json.JSONDecodeError:
                 pass
+        self.st.setdefault("hold", {})
         self.due, self.ev_by_mint = {}, {}
         self.gecko_budget = 4
         self.cfg = {k: getattr(a, k) for k in ("rise_m5", "rise_h1", "crowd_h1", "crowd_m5", "dead_h", "dead_vol_h",
@@ -384,6 +402,96 @@ class Radar:
                 self.due.pop(m, None)
         for m in self.st["tokens"]:
             self.due.setdefault(m, now)
+        for m, c in list(self.st["hold"].items()):  # kandydaci TRZYMA SIE: 7 dni, martwe szybciej
+            last = c.get("last") or {}
+            if now - c["added"] > keep_s or (now - c["added"] > 12 * 3600 and last.get("active2h", 1) == 0 and last.get("vol_h", 1) == 0):
+                self.st["hold"].pop(m, None)
+
+    # --- TRZYMA SIE: test wytrzymalosci po wybiciu (tools/holding.py), Solana + Elysium, swiece 15 min z pump.fun v3
+    def feed_elysium(self):
+        """Nowe tokeny z launchera Elysium (logi TokenCreated z Blockscout), stronicowanie po blokach."""
+        start = self.st.get("ely_block")
+        if start is None:  # pierwszy start: tylko ostatnie ~7 dni
+            j = self.http.get("elysium", f"{ELY_API}?module=block&action=getblocknobytime&timestamp={int(time.time()) - 7 * 86400}&closest=after", 0.5)
+            start = int(((j or {}).get("result") or {}).get("blockNumber") or 0) if isinstance((j or {}).get("result"), dict) else 0
+        for _ in range(5):
+            j = self.http.get("elysium", f"{ELY_API}?module=logs&action=getLogs&address={ELY_LAUNCHER}&topic0={ELY_TOKEN_CREATED}"
+                                         f"&fromBlock={start}&toBlock=latest", 0.5)
+            logs = (j or {}).get("result") if isinstance((j or {}).get("result"), list) else []
+            for lg in logs:
+                tok = "0x" + lg["topics"][2][-40:] if len(lg.get("topics") or []) > 2 else None
+                ts = int(lg.get("timeStamp") or "0x0", 16)
+                if tok and time.time() - ts < 7 * 86400 and tok not in self.st["hold"]:
+                    self.st["hold"][tok] = {"chain": ELY_CHAIN, "supply": None, "next": 0, "added": int(time.time()), "created": ts}
+                start = max(start, int(lg.get("blockNumber") or "0x0", 16) + 1)
+            if len(logs) < 1000:
+                break
+        self.st["ely_block"] = start
+
+    def hold_candidates(self):
+        for m, t in self.st["tokens"].items():
+            s = t.get("last")
+            if t["max_mc"] >= TAKEOFF_MC and s and s["price"] and m not in self.st["hold"]:
+                self.st["hold"][m] = {"chain": SOL_CHAIN, "supply": s["mc"] / s["price"], "next": 0, "added": int(time.time()),
+                                      "symbol": t.get("symbol"), "pair": s.get("pair"), "dex": s.get("dex")}
+
+    def check_holding(self, budget):
+        now = time.time()
+        # Solana najpierw (kandydaci po wybiciu), potem Elysium; w grupie - najdluzej czekajacy
+        due = sorted((m for m, c in self.st["hold"].items() if c["next"] <= now),
+                     key=lambda m: (self.st["hold"][m]["chain"] != SOL_CHAIN, self.st["hold"][m]["next"]))[:budget]
+        for m in due:
+            c = self.st["hold"][m]
+            j = self.http.get("pump.fun", f"{PF}/candles/{c['chain']}/{m}?res=15m&to={int(now * 1000)}", 0.4)
+            arr = (j or {}).get("candles") if isinstance(j, dict) else j
+            c["next"] = now + 900
+            if not arr:
+                c["fails"] = c.get("fails", 0) + 1
+                if c["fails"] >= 4:
+                    self.st["hold"].pop(m, None)
+                continue
+            mc_known = bool(c.get("supply"))
+            f = assess(slots_from_candles(arr, now, c.get("supply")), mc_known)
+            if not f:
+                continue
+            c["last"] = {k: f[k] for k in ("since_takeoff_h", "retain", "floor", "active2h", "vol_h", "swings", "current", "low6h", "high6h", "holding")}
+            c["last"]["why_not"] = f["why_not"]
+            if f["active2h"] == 0 and f["vol_h"] == 0 and now - c["added"] > 6 * 3600:
+                c["next"] = now + 3600  # martwy: rzadziej
+            self.hold_event(m, c, f, now)
+
+    def hold_event(self, m, c, f, now):
+        evs = [e for e in self.st["events"] if e["mint"] == m and e["type"] == "TRZYMA SIĘ" and now - e["ts"] < 24 * 3600]
+        for e in evs:  # losy wczesniejszego sygnalu
+            e["mc_now"], e["max_mc"] = f["current"], max(e.get("max_mc") or 0, f["current"])
+            e["min_mc"] = min(e.get("min_mc") or f["current"], f["current"])
+            for k, sec in (("mc_15", 900), ("mc_60", 3600)):
+                if e.get(k) is None and now - e["ts"] >= sec:
+                    e[k] = f["current"]
+            e["sig"], e["why"] = holding_signal(f, e["mc0"])
+            e["range6h"] = [f["low6h"], f["high6h"]]
+            e["last"] = {"pc_m5": None, "pc_h1": None, "vol_m5": None, "vol_h1": f["vol_h"], "buys_m5": "–", "sells_m5": "–", "liq": None}
+        if not f["holding"] or any(now - e["ts"] < 12 * 3600 for e in evs):
+            return
+        unit = "MC" if c.get("supply") else "cena"
+        val = (lambda v: f"${v / 1000:.0f}k") if c.get("supply") else (lambda v: f"{v:.4g} USD")
+        why = (f"{f['since_takeoff_h']:.1f} h od wybicia, handel ciagly ({f['active2h']:.0%} slotow), obrot ${f['vol_h'] / 1000:.1f}k/h, "
+               f"{f['retain']:.0%} szczytu, {f['swings']} odbic; zakres 6 h: {val(f['low6h'])} - {val(f['high6h'])}")
+        sym = c.get("symbol") or (self.st["tokens"].get(m) or {}).get("symbol")
+        if not sym and c["chain"] == ELY_CHAIN:  # nazwa tokena z Blockscout (tylko przy sygnale)
+            j = self.http.get("elysium", f"{ELY_API}?module=proxy&action=eth_call&to={m}&data=0x95d89b41&tag=latest", 0.5) or {}
+            sym = c["symbol"] = abi_string(j.get("result"))
+        e = {"ts": int(now), "type": "TRZYMA SIĘ", "mint": m, "symbol": sym, "chain": c["chain"], "unit": unit,
+             "dex": c.get("dex") or ("elysium" if c["chain"] == ELY_CHAIN else None), "pair": c.get("pair"), "reason": why,
+             "age_h": round(f["since_takeoff_h"], 2), "mc0": f["current"], "max_mc": f["current"], "min_mc": f["current"],
+             "mc_now": f["current"], "pc_h1_at": None, "pc_m5_at": None, "range6h": [f["low6h"], f["high6h"]],
+             "swings": f["swings"], "src": ["test wytrzymalosci"], "forensics": (self.st["tokens"].get(m) or {}).get("forensics"), "promo": []}
+        e["sig"], e["why"] = holding_signal(f, f["current"])
+        e["last"] = {"pc_m5": None, "pc_h1": None, "vol_m5": None, "vol_h1": f["vol_h"], "buys_m5": "–", "sells_m5": "–", "liq": None}
+        self.st["events"] = ([e] + self.st["events"])[:2000]
+        self.st["counts"]["events"] += 1
+        link = f"https://pump.fun/coin/{m}" + ("?chain=eip155:99901" if c["chain"] == ELY_CHAIN else "")
+        self.alerts.send("TRZYMA SIĘ", f"{sym or m[:8]}: {why}  {link}", mint=m, sig=e["sig"])
 
     # --- zapis
     def save(self):
@@ -398,13 +506,16 @@ class Radar:
                            "proven": sum(t["max_mc"] >= self.a.proven_mc for t in tokens.values()),
                            "due_now": sum(1 for v in self.due.values() if v <= now)},
                 "sources": self.http.health, "events": ev[:400],
+                "holding_watch": sorted(({"mint": m, "chain": c["chain"], "symbol": c.get("symbol"), **c["last"]}
+                                         for m, c in self.st["hold"].items() if c.get("last") and c["last"].get("active2h", 0) > 0),
+                                        key=lambda x: -x.get("vol_h", 0))[:150],
                 "effectiveness": outcome_stats([e for e in ev if now - e["ts"] >= 3600])}
         p = self.dir / "radar_summary.json"
         p.with_suffix(".tmp").write_text(json.dumps(summ), encoding="utf-8")
         os.replace(p.with_suffix(".tmp"), p)
 
     def run(self):
-        last_feed = {"forensics": 0, "gecko": 0, "promo": 0}
+        last_feed = {"forensics": 0, "gecko": 0, "promo": 0, "elysium": 0}
         for m in self.st["tokens"]:
             self.due.setdefault(m, 0)
         while True:
@@ -419,8 +530,13 @@ class Radar:
                 if now - last_feed["promo"] >= 60:
                     last_feed["promo"] = now
                     self.feed_dex_promo()
+                if now - last_feed["elysium"] >= 120:
+                    last_feed["elysium"] = now
+                    self.feed_elysium()
                 self.gecko_budget = 4
                 self.poll(self.a.calls_per_cycle)
+                self.hold_candidates()
+                self.check_holding(self.a.hold_per_cycle)
                 self.save()
             except Exception as e:  # noqa: BLE001
                 log(f"blad cyklu radaru: {type(e).__name__}: {e}")
@@ -446,6 +562,7 @@ def parser():
     ap.add_argument("--jump-vol-m5", type=float, default=20000.0)
     ap.add_argument("--proven-mc", type=float, default=25000.0, help="token, ktory mial taki MC, jest pamietany do wybudzenia")
     ap.add_argument("--keep-days", type=float, default=7.0)
+    ap.add_argument("--hold-per-cycle", type=int, default=15, help="ile tokenow na cykl sprawdzac testem wytrzymalosci")
     return ap
 
 
