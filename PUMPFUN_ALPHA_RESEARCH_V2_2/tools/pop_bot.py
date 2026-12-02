@@ -6,11 +6,13 @@ Kupno, gdy moneta z listy spelnia WSZYSTKIE warunki (sprawdzane przy kazdym odcz
   * mloda: utworzona mniej niz --max-age-h (12 h) temu - takie tokeny czesto zyja krotko,
   * parametry inwestycji: MC >= --min-mc, obrot 1 h >= --min-vol-1h, plynnosc puli >= --min-liq (gdy znana),
     posiadacze >= --min-holders, top 10 portfeli <= --max-top10 (gdy znane), werdykt bezpieczenstwa pump.fun = allow,
+  * szybka: w ostatniej godzinie (12 swiec 5 min) cena przeszla zakres >= --min-range-1h (najwyzsza/najnizsza)
+    i obrot byl w >= --min-active-bars swiecach - bot ma tradowac szybko, nie trzymac wolnych monet,
   * trend ROSNĄCY i nie przegrzany (tools/trend.py, swiece 5 min z pump.fun v3).
 Po sprzedazy ta sama moneta jest kupowana ponownie przy kolejnym odczycie, jesli nadal spelnia warunki (trend rosnie).
-Pozycje otwarte sa trzymane takze po 12 h (bez stop-lossa), az do wyjscia wg strategii.
+Krotkie trzymanie: pozycja jest sprzedawana najpozniej po --max-hold-h (domyslnie 2 h), takze ze strata.
 Strategie wyjscia (rownolegle, osobne wyniki): v0 sprzedaz przy +10% po kosztach, v3 ruchomy cel
-(po +10% sprzedaz przy -25% od szczytu, nie nizej niz +10%).
+(po +10% sprzedaz przy -10% od szczytu, nie nizej niz +10%).
 
   python tools/pop_bot.py --dir paper_trading
 """
@@ -21,12 +23,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from tools.hold_bot import PF, HoldBot, log, parser as hold_parser  # noqa: E402
-from tools.trend import candles_to_bars, is_rising, trend_features  # noqa: E402
+from tools.trend import activity, is_rising, trend_features  # noqa: E402
 
 BOARD = f"{PF}/coins/boards/trending"
 POP_STRATEGIES = {
-    "v0": {"name": "sprzedaż przy +10%", "trail": 0.0, "reentry_drop": 0.0},
-    "v3": {"name": "ruchomy cel", "trail": 0.25, "reentry_drop": 0.0},
+    "v0": {"name": "sprzedaż przy +10%", "trail": 0.0, "reentry": False},
+    "v3": {"name": "ruchomy cel", "trail": 0.10, "reentry": False},
 }
 
 
@@ -68,21 +70,12 @@ class PopBot(HoldBot):
     def __init__(self, d, a, get=None, alerts=None):
         super().__init__(d, a, get, alerts)
         self.ENTRY_RULE = (f"moneta z listy Popularne młodsza niż {a.max_age_h:g} h, MC ≥ ${a.min_mc / 1000:g}k, obrót 1 h ≥ ${a.min_vol_1h / 1000:g}k, "
-                           f"płynność ≥ ${a.min_liq / 1000:g}k, ≥ {a.min_holders} posiadaczy, top 10 ≤ {a.max_top10:.0%}, trend ROSNĄCY "
-                           f"(świece 5 min); po sprzedaży kupuje ponownie, jeśli trend dalej rośnie")
+                           f"płynność ≥ ${a.min_liq / 1000:g}k, ≥ {a.min_holders} posiadaczy, top 10 ≤ {a.max_top10:.0%}, "
+                           f"szybka (zakres ceny w 1 h ≥ {a.min_range_1h:.0%}, obrót w ≥ {a.min_active_bars}/12 świecach 5 min), "
+                           f"trend ROSNĄCY; sprzedaż najpóźniej po {a.max_hold_h:g} h; po sprzedaży kupuje ponownie, jeśli trend dalej rośnie")
         self.st.setdefault("board", {"ts": 0})
         self.next_board = 0.0
         self.watch = []
-
-    def trend(self, chain, mint):
-        j = self.get(f"{PF}/candles/{chain}/{mint}?res=5m&to={int(time.time() * 1000)}&limit=60")
-        candles = (j or {}).get("candles") if isinstance(j, dict) else j
-        if not isinstance(candles, list) or not candles:
-            return None
-        try:
-            return trend_features(candles_to_bars(candles, 300))
-        except (KeyError, TypeError, ValueError):
-            return None
 
     def new_signals(self):
         now = time.time()
@@ -101,15 +94,21 @@ class PopBot(HoldBot):
                 continue  # stare monety pomijamy calkiem (nie pokazujemy)
             m, ch = c["mint"], c["chain_id"]
             sym = (c.get("symbol") or "").strip() or None
-            f = None if why else self.trend(ch, m)
+            bars = None if why else self.bars(ch, m)
+            f, act = (trend_features(bars), activity(bars)) if bars else (None, None)
             if not why:
-                if not f:
+                if not f or not act:
                     why.append("za mało świec do oceny trendu")
+                elif act["range"] < self.a.min_range_1h:
+                    why.append(f"wolna: zakres ceny w 1 h {act['range']:.0%}")
+                elif act["active"] < self.a.min_active_bars:
+                    why.append(f"mało transakcji: obrót w {act['active']}/{act['n']} świecach")
                 elif not is_rising(f):
                     why.append(f"trend {f['label']} ({f['score']}/6)" + (" — przegrzany" if f["overheated"] else ""))
             watch.append({"rank": rank, "mint": m, "chain": ch, "symbol": sym, "age_h": round(age_h, 2), "mc": c.get("usd_market_cap"),
                           "vol_1h": c.get("volume_1h_usd"), "liq": c.get("canonical_pool_liquidity_usd"), "holders": c.get("holder_count"),
                           "trend": f and {k: f[k] for k in ("label", "score", "overheated", "change_short", "change_long")},
+                          "move": act,
                           "buy": not why, "why_not": why})
             if not why:
                 out.append({"mint": m, "chain": ch, "symbol": sym,
@@ -124,7 +123,7 @@ class PopBot(HoldBot):
 
 def parser():
     ap = hold_parser()
-    ap.set_defaults(strategies=",".join(POP_STRATEGIES))
+    ap.set_defaults(strategies=",".join(POP_STRATEGIES), max_hold_h=2.0)
     ap.add_argument("--top", type=int, default=100, help="ile pierwszych monet z listy Popularne przegladamy")
     ap.add_argument("--max-age-h", type=float, default=12.0, help="kupujemy tylko monety mlodsze niz tyle godzin")
     ap.add_argument("--min-mc", type=float, default=30000.0)
@@ -132,6 +131,8 @@ def parser():
     ap.add_argument("--min-liq", type=float, default=10000.0, help="plynnosc puli USD (gdy znana)")
     ap.add_argument("--min-holders", type=int, default=100)
     ap.add_argument("--max-top10", type=float, default=0.5, help="maks. udzial 10 najwiekszych portfeli (gdy znany)")
+    ap.add_argument("--min-range-1h", type=float, default=0.25, help="min. zakres ceny w ostatniej godzinie (najwyzsza/najnizsza - 1)")
+    ap.add_argument("--min-active-bars", type=int, default=9, help="min. liczba swiec 5 min z obrotem w ostatnich 12")
     ap.add_argument("--board-every", type=float, default=60.0, help="co ile sekund czytamy liste")
     return ap
 
@@ -140,7 +141,7 @@ def main():
     a = parser().parse_args()
     d = Path(a.dir)
     d.mkdir(parents=True, exist_ok=True)
-    log(f"start bota POPULARNE (PAPIER): monety < {a.max_age_h:g} h z trendem rosnacym, strategie {a.strategies}, bez stop-lossa")
+    log(f"start bota POPULARNE (PAPIER): szybkie monety < {a.max_age_h:g} h z trendem rosnacym, maks. {a.max_hold_h:g} h w pozycji, strategie {a.strategies}, bez stop-lossa")
     PopBot(d, a).run()
 
 

@@ -81,6 +81,20 @@ def trend_features(bars):
             "change_long": round(ch_l, 4), "slope": round(sl, 5), "checks": checks}
 
 
+def activity(bars, n=12):
+    """Jak szybko i jak czesto zmienia sie cena w ostatnich n swiecach (12 x 5 min = 1 h):
+    range = najwyzsza / najnizsza cena - 1, active = ile swiec mialo obrot, move = srednia zmiana na swiece."""
+    if not bars or len(bars) < n:
+        return None
+    last = bars[-n:]
+    lo = min(b[2] for b in last)
+    if lo <= 0:
+        return None
+    moves = [abs(b[3] / b[0] - 1) for b in last if b[0] > 0]
+    return {"range": round(max(b[1] for b in last) / lo - 1, 4), "active": sum(1 for b in last if b[4] > 0), "n": n,
+            "move": round(sum(moves) / len(moves), 4) if moves else 0.0}
+
+
 def is_rising(f):
     """Warunek kupna: trend rosnacy i nie przegrzany."""
     return bool(f) and f["label"] == "ROSNĄCY" and not f["overheated"]

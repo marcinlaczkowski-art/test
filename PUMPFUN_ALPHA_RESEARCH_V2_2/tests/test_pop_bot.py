@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from tools.pop_bot import PopBot, basic_check, board_coins, parser  # noqa: E402
-from tools.trend import candles_to_bars, is_rising, trend_features  # noqa: E402
+from tools.trend import activity, candles_to_bars, is_rising, trend_features  # noqa: E402
 
 SOL = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
 BSC = "eip155:56"
@@ -18,8 +18,9 @@ def candles(prices, step=300):
             for i, p in enumerate(prices)]
 
 
-UP = [1 + 0.02 * i for i in range(30)]
+UP = [1.03 ** i for i in range(30)]  # szybka: +3% na swiece 5 min
 DOWN = [2 - 0.03 * i for i in range(30)]
+SLOW = [1 + 0.001 * i for i in range(30)]  # rosnie, ale wolno (zakres 1 h ok. 3%)
 
 
 class Alerts:
@@ -49,6 +50,7 @@ class Market:
 def _bot(tmp_path, *args):
     m = Market()
     b = PopBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", *args]), get=m.get, alerts=Alerts())
+    b.trend_ttl = 0
     return b, m
 
 
@@ -63,6 +65,13 @@ def test_trend_labels():
     assert trend_features(candles_to_bars(candles(UP[:10]))) is None  # za malo swiec
     spike = trend_features(candles_to_bars(candles([1.0] * 20 + [1.2, 1.5, 2.0, 2.6, 3.0])))
     assert spike["overheated"] and not is_rising(spike)
+
+
+def test_activity():
+    act = activity(candles_to_bars(candles(UP)))
+    assert act["n"] == 12 and act["active"] == 12 and act["range"] > 0.25
+    assert activity(candles_to_bars(candles(SLOW)))["range"] < 0.05
+    assert activity(candles_to_bars(candles(UP[:5]))) is None
 
 
 def test_bars_fill_gaps_and_merge():
@@ -87,15 +96,16 @@ def test_basic_check():
 
 def test_buys_young_rising_skips_old_and_falling(tmp_path):
     b, m = _bot(tmp_path)
-    m.board = [("YNG", BSC, 7.0), ("OLD", SOL, 30.0), ("FAL", SOL, 2.0)]
-    m.shape["FAL"] = DOWN
-    m.price.update(YNG=1.0, OLD=1.0, FAL=1.0)
+    m.board = [("YNG", BSC, 7.0), ("OLD", SOL, 30.0), ("FAL", SOL, 2.0), ("SLW", SOL, 3.0)]
+    m.shape.update(FAL=DOWN, SLW=SLOW)
+    m.price.update(YNG=1.0, OLD=1.0, FAL=1.0, SLW=1.0)
     b.step()
     for k in ("v0", "v3"):
         assert [(p["mint"], p["chain"]) for p in S(b, k)["open"]] == [("YNG", BSC)]
     s = json.loads((tmp_path / "popbot_summary.json").read_text(encoding="utf-8"))
     w = {x["mint"]: x for x in s["watch"]}
-    assert set(w) == {"YNG", "FAL"} and w["YNG"]["buy"] and w["FAL"]["why_not"][0].startswith("trend SPADKOWY")
+    assert set(w) == {"YNG", "FAL", "SLW"} and w["YNG"]["buy"] and w["FAL"]["why_not"][0].startswith("trend SPADKOWY")
+    assert w["SLW"]["why_not"][0].startswith("wolna") and w["YNG"]["move"]["active"] == 12
     assert s["bot"] == "popbot" and [x["key"] for x in s["strategies"]] == ["v0", "v3"]
     assert not any("/candles/" in u and "OLD" in u for u in m.calls)  # stare monety bez pobierania swiec
 
@@ -127,6 +137,20 @@ def test_holds_position_after_coin_gets_older(tmp_path):
     m.price["YNG"] = 0.8
     b.step()
     assert S(b, "v0")["open"] and S(b, "v0")["open"][0]["unreal"] < 0
+
+
+def test_short_hold_sells_after_time_limit(tmp_path):
+    b, m = _bot(tmp_path, "--strategies", "v0", "--max-hold-h", "0.0001")
+    assert parser().parse_args([]).max_hold_h == 2.0  # domyslnie najwyzej 2 h w pozycji
+    m.board = [("YNG", SOL, 5.0)]
+    m.price["YNG"] = 1.0
+    m.shape["YNG"] = UP
+    b.step()
+    time.sleep(0.5)
+    m.board, m.price["YNG"] = [], 0.9
+    b.step()
+    st = S(b, "v0")
+    assert not st["open"] and st["closed"][0]["reason"] == "limit czasu" and st["closed"][0]["result"] < 0
 
 
 def test_board_read_not_every_cycle_and_unavailable(tmp_path):

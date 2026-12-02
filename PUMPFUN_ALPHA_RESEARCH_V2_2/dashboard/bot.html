@@ -53,7 +53,7 @@
 <div class="panel">
   <h3 style="margin-top:0">Porównanie strategii (te same sygnały, ta sama stawka)</h3>
   <div class="wrap"><table id="cmp"></table></div>
-  <div class="sub" style="margin-top:8px" id="cmpnote">Ponowne wejście: tylko po sprzedaży z zyskiem, gdy cena cofnie się od ceny sprzedaży, ale nadal jest powyżej ceny pierwszego zakupu (do 24 h). Ruchomy cel: po osiągnięciu +10% bot nie sprzedaje od razu, tylko gdy cena spadnie o 25% od szczytu — nigdy poniżej poziomu +10%. <span id="bt">Backtest (2 dni, 83 sygnały): +10% i koniec −5,8%, ponowne wejścia ok. −2,5%, ruchomy cel ok. +2,8% na wejście — mała próba, dlatego porównanie na żywo.</span></div>
+  <div class="sub" style="margin-top:8px" id="cmpnote">Ponowne wejście: po każdej sprzedaży bot kupuje ten sam token ponownie, gdy jego trend znów jest ROSNĄCY (ocena ≥ 5/6 ze świec 5 min, nie przegrzany), do 24 h od sprzedaży — także gdy cena rośnie dalej bez cofnięcia albo wcześniej spadła poniżej pierwszego zakupu. Każda para sprzedaż + ponowny zakup kosztuje ok. 6%. Ruchomy cel: po osiągnięciu +10% bot sprzedaje, gdy cena spadnie o 10% od szczytu — nigdy poniżej poziomu +10%. <span id="bt">Backtest (2 dni, 83 sygnały) dotyczył poprzednich zasad: +10% i koniec −5,8%, ponowne wejścia ok. −2,5%, ruchomy cel ok. +2,8% na wejście. Obecnych zasad nie testowano — porównanie na żywo.</span></div>
 </div>
 
 <div class="panel" id="watchp" style="display:none">
@@ -94,13 +94,13 @@ function table(id, head, rows, empty) {
 }
 const BOT = new URLSearchParams(location.search).get('bot') === 'popbot' ? 'popbot' : 'holdbot';
 document.getElementById('nav-' + BOT).classList.add('active');
-if (BOT === 'popbot') { document.getElementById('title').textContent = 'Bot POPULARNE'; document.getElementById('cmpnote').textContent = 'Kupno: moneta z listy Popularne młodsza niż 12 h, z wystarczającym obrotem i płynnością, przy trendzie ROSNĄCYM (ocena 0–6 ze świec 5 min). Po sprzedaży bot kupuje ją ponownie, jeśli trend dalej rośnie — każda taka para kosztuje ok. 6% (3% za stronę). Ruchomy cel: po +10% sprzedaż dopiero przy spadku o 25% od szczytu, nigdy poniżej +10%. Lista Popularne nie ma historii, więc nie ma backtestu; w danych historycznych sama ocena trendu nie poprawiała wyników w kolejnych 2 h — papier na żywo pokaże, czy tu pomaga.'; document.getElementById('watchp').style.display = ''; document.title = 'PUMPFUN Bot popularne'; }
+if (BOT === 'popbot') { document.getElementById('title').textContent = 'Bot POPULARNE'; document.getElementById('cmpnote').textContent = 'Kupno: szybka moneta z listy Popularne młodsza niż 12 h — w ostatniej godzinie cena przeszła zakres co najmniej 25%, a transakcje były w co najmniej 9 z 12 świec 5 min — z wystarczającym obrotem i płynnością, przy trendzie ROSNĄCYM (ocena 0–6). Bot traduje krótko: sprzedaje najpóźniej po 2 h, także ze stratą. Po sprzedaży kupuje ponownie, jeśli trend dalej rośnie — każda taka para kosztuje ok. 6% (3% za stronę). Ruchomy cel: po +10% sprzedaż przy spadku o 10% od szczytu, nigdy poniżej +10%. Lista Popularne nie ma historii, więc nie ma backtestu; w danych historycznych sama ocena trendu nie poprawiała wyników w kolejnych 2 h — papier na żywo pokaże, czy tu pomaga.'; document.getElementById('watchp').style.display = ''; document.title = 'PUMPFUN Bot popularne'; }
 let SEL = (location.hash || '').slice(1), DATA = null;
 function ruleText(R) {
   const tp = Math.round(R.take_profit * 100);
   return (R.trail ? `wyjście: po +${tp}% ruchomy cel (sprzedaż przy −${Math.round(R.trail * 100)}% od szczytu, nie niżej niż +${tp}%)` : `wyjście: +${tp}% po kosztach`)
-    + ` • spadek: trzymamy (bez stop-lossa)${R.max_hold_h ? ` • maks. ${R.max_hold_h} h` : ''}`
-    + (R.reentry_drop ? ` • ponowne wejście po cofnięciu ${Math.round(R.reentry_drop * 100)}% od ceny sprzedaży (tylko po zysku, powyżej 1. wejścia)` : BOT === 'popbot' ? ' • ponowne kupno: przy kolejnym odczycie listy, jeśli moneta nadal spełnia warunki i trend rośnie' : ' • bez ponownych wejść');
+    + (R.max_hold_h ? ` • bez stop-lossa, sprzedaż najpóźniej po ${R.max_hold_h} h` : ' • spadek: trzymamy (bez stop-lossa)')
+    + (R.reentry ? ` • ponowne wejście po każdej sprzedaży, gdy trend znów rośnie (do ${R.reentry_window_h} h)` : BOT === 'popbot' ? ' • ponowne kupno: przy kolejnym odczycie listy, jeśli moneta nadal spełnia warunki i trend rośnie' : ' • bez ponownych wejść');
 }
 function render() {
   const d = DATA, now = Date.now() / 1000, L = d.strategies || [];
@@ -125,8 +125,9 @@ function render() {
   table('open', ['moneta', 'wejście', 'w pozycji', 'cena wejścia', 'cena teraz', R.trail ? 'cel / ruchomy cel' : 'cel (+10% po kosztach)', 'wynik teraz', 'najniżej', 'najwyżej'],
     s.open.map(p => [tok(p), tm(p.entry_ts), dur(now - p.entry_ts), px(p.entry), px(p.last), goal(p), pct(p.unreal),
       pct(p.min / p.entry - 1), pct(p.max / p.entry - 1)]), BOT === 'popbot' ? 'brak — strategia czeka na młodą monetę z rosnącym trendem' : 'brak — strategia czeka na sygnał TRZYMA SIĘ');
-  if (BOT === 'popbot') table('watch', ['#', 'moneta', 'wiek', 'MC', 'obrót 1 h', 'płynność', 'posiadacze', 'trend', 'zmiana 20 min / 1 h', 'decyzja'],
+  if (BOT === 'popbot') table('watch', ['#', 'moneta', 'wiek', 'MC', 'obrót 1 h', 'płynność', 'posiadacze', 'ruch ceny 1 h', 'trend', 'zmiana 20 min / 1 h', 'decyzja'],
     (d.watch || []).map(w => [w.rank, tok(w), w.age_h.toFixed(1) + ' h', k$(w.mc), k$(w.vol_1h), k$(w.liq), w.holders ?? '–',
+      w.move ? `${pct(w.move.range).replace('+', '')} <span class="mut">· obrót ${w.move.active}/${w.move.n}</span>` : '–',
       w.trend ? `<span class="${w.trend.label === 'ROSNĄCY' ? 'pos' : w.trend.label === 'SPADKOWY' ? 'neg' : 'warn'}">${esc(w.trend.label)} ${w.trend.score}/6</span>${w.trend.overheated ? ' <span class="neg">przegrzany</span>' : ''}` : '–',
       w.trend ? `${pct(w.trend.change_short)} / ${pct(w.trend.change_long)}` : '–',
       w.buy ? '<span class="pos">KUPUJE</span>' : `<span class="mut">${esc(w.why_not.join(', '))}</span>`]), 'brak monet młodszych niż 12 h na liście');

@@ -16,12 +16,25 @@ class Alerts:
         self.sent.append((kind, text))
 
 
+def candles(prices, step=300):
+    t0 = int(time.time()) - len(prices) * step
+    return [{"openTimeMs": (t0 + i * step) * 1000, "open": p, "high": p * 1.01, "low": p * 0.99, "close": p, "volumeUsd": 500}
+            for i, p in enumerate(prices)]
+
+
+UP = [1 + 0.02 * i for i in range(30)]
+DOWN = [2 - 0.03 * i for i in range(30)]
+
+
 class Market:
-    """Falszywe API pump.fun: cena ustawiana w tescie."""
+    """Falszywe API pump.fun: cena i ksztalt swiec (trend) ustawiane w tescie."""
     def __init__(self):
-        self.price = {}
+        self.price, self.shape = {}, {}
 
     def get(self, url):
+        if "/candles/" in url:
+            mint = url.split("/candles/")[1].split("/")[1].split("?")[0]
+            return {"candles": candles(self.shape.get(mint, UP))}
         mint = url.split("/trades/")[1].split("/")[1].split("?")[0]
         if mint not in self.price:
             return None
@@ -32,6 +45,7 @@ def _bot(tmp_path, *args, events=()):
     (tmp_path / "radar_summary.json").write_text(json.dumps({"events": list(events)}))
     m = Market()
     b = HoldBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), *args]), get=m.get, alerts=Alerts())
+    b.trend_ttl = 0
     return b, m
 
 
@@ -91,13 +105,13 @@ def test_takes_profit_after_costs_and_holds_on_drop(tmp_path):
     s = json.loads((tmp_path / "holdbot_summary.json").read_text())
     v0 = s["strategies"][0]
     assert s["mode"] == "PAPIER" and v0["key"] == "v0" and v0["stats"]["closed"] == 2 and v0["stats"]["win_rate"] == 1.0
-    assert v0["rules"]["stop_loss"] is None and v0["rules"]["reentry_drop"] is None
+    assert v0["rules"]["stop_loss"] is None and v0["rules"]["reentry"] is None
     m.price["AAA"] = 0.9  # v0 nie wchodzi ponownie
     b.step()
     assert not st["open"]
 
 
-def test_reentry_only_after_profit_and_above_first_entry(tmp_path):
+def test_reentry_on_continued_rise_without_pullback(tmp_path):
     b, m = _bot(tmp_path, "--strategies", "v1", events=[_ev("AAA")])
     st = S(b, "v1")
     m.price["AAA"] = 1.0
@@ -105,32 +119,42 @@ def test_reentry_only_after_profit_and_above_first_entry(tmp_path):
     m.price["AAA"] = 1.2  # +10% po kosztach -> sprzedaz
     b.step()
     assert not st["open"] and st["closed"][0]["result"] > 0
-    m.price["AAA"] = 1.17  # tylko -2,5% od wyjscia
+    m.price["AAA"] = 1.25  # cena rosnie dalej bez cofniecia, trend rosnacy -> ponowne wejscie
     b.step()
-    assert not st["open"]
-    m.price["AAA"] = 1.10  # -8% od wyjscia, nadal powyzej pierwszego wejscia -> ponowne wejscie
-    b.step()
-    assert st["open"] and st["open"][0]["reentry"] and st["open"][0]["entry"] == 1.10
-    m.price["AAA"] = 1.30  # druga sprzedaz z zyskiem
-    b.step()
-    assert not st["open"] and len(st["closed"]) == 2
-    m.price["AAA"] = 0.95  # spadek ponizej pierwszego wejscia (1.0) -> bez ponownego wejscia
-    b.step()
-    assert not st["open"]
+    assert st["open"] and st["open"][0]["reentry"] and st["open"][0]["entry"] == 1.25
 
 
-def test_no_reentry_after_loss(tmp_path):
-    b, m = _bot(tmp_path, "--strategies", "v1", "--max-hold-h", "0.0001", events=[_ev("AAA")])
+def test_reentry_after_dip_below_first_entry_when_new_wave(tmp_path):
+    b, m = _bot(tmp_path, "--strategies", "v1", events=[_ev("AAA")])
     st = S(b, "v1")
     m.price["AAA"] = 1.0
+    b.step()
+    m.price["AAA"] = 1.2
+    m.shape["AAA"] = DOWN
+    b.step()
+    m.price["AAA"] = 0.8  # dolek ponizej pierwszego wejscia, trend spadkowy -> czekamy
+    b.step()
+    assert not st["open"]
+    m.shape["AAA"] = UP  # nowa fala w gore -> ponowne wejscie
+    b.step()
+    assert st["open"] and st["open"][0]["entry"] == 0.8
+
+
+def test_reentry_after_timeout_only_when_trend_rising(tmp_path):
+    b, m = _bot(tmp_path, "--strategies", "v0,v1", "--max-hold-h", "0.0001", events=[_ev("AAA")])
+    m.price["AAA"] = 1.0
+    m.shape["AAA"] = DOWN
     b.step()
     time.sleep(0.5)
     m.price["AAA"] = 1.05  # limit czasu, zamkniecie ze strata po kosztach
     b.step()
+    st = S(b, "v1")
     assert st["closed"][0]["result"] < 0 and st["closed"][0]["reason"] == "limit czasu"
-    m.price["AAA"] = 1.01
     b.step()
-    assert not st["open"]
+    assert not st["open"]  # trend spadkowy
+    m.shape["AAA"] = UP
+    b.step()
+    assert st["open"] and not S(b, "v0")["open"]  # v0 nigdy nie wchodzi ponownie
 
 
 def test_trailing_target(tmp_path):
@@ -143,13 +167,16 @@ def test_trailing_target(tmp_path):
     assert st["open"] and st["open"][0]["tp_hit"]
     m.price["AAA"] = 3.0  # rosnie dalej
     b.step()
-    m.price["AAA"] = 2.4  # -20% od szczytu - nadal trzyma
+    m.price["AAA"] = 2.8  # -7% od szczytu - nadal trzyma
     b.step()
     assert st["open"]
-    m.price["AAA"] = 2.2  # -27% od szczytu -> sprzedaz
+    m.shape["AAA"] = DOWN
+    m.price["AAA"] = 2.6  # -13% od szczytu -> sprzedaz
     b.step()
     assert not st["open"] and st["closed"][0]["result"] > 1.0 and st["closed"][0]["reason"].startswith("ruchomy cel")
-    m.price["AAA"] = 1.9  # -14% od wyjscia, powyzej pierwszego wejscia -> ponowne wejscie
+    b.step()
+    assert not st["open"]  # trend spadkowy - bez ponownego wejscia
+    m.shape["AAA"] = UP
     b.step()
     assert st["open"] and st["open"][0]["reentry"]
 
@@ -164,7 +191,7 @@ def test_trailing_never_sells_below_tp_level(tmp_path):
     m.price["AAA"] = 1.18  # -5,6% od szczytu, nadal powyzej poziomu +10% (ok. 1.168) - trzyma
     b.step()
     assert st["open"]
-    m.price["AAA"] = 1.16  # ponizej poziomu +10% -> sprzedaz (nie czekamy na -25%)
+    m.price["AAA"] = 1.16  # ponizej poziomu +10% -> sprzedaz
     b.step()
     assert not st["open"]
 
