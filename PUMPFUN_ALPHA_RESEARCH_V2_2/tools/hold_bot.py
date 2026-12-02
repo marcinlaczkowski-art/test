@@ -201,6 +201,7 @@ class HoldBot:
     NAME = "holdbot"  # prefiks plikow: {NAME}_state.json, {NAME}_summary.json, alerts_{NAME}.jsonl
     TITLE = "Bot TRZYMA SIĘ"
     ENTRY_RULE = "każdy nowy sygnał TRZYMA SIĘ z radaru"
+    STRATS = STRATEGIES
 
     def __init__(self, d, a, get=None, alerts=None):
         self.dir, self.a = d, a
@@ -219,10 +220,10 @@ class HoldBot:
             self.st["strategies"].setdefault("v0", old)
         self.cache = {}
         keys = [k.strip() for k in a.strategies.split(",") if k.strip()]
-        unknown = [k for k in keys if k not in STRATEGIES]
+        unknown = [k for k in keys if k not in self.STRATS]
         if unknown:
-            raise SystemExit(f"nieznane strategie: {unknown}; dostepne: {list(STRATEGIES)}")
-        self.strats = [Strategy(k, STRATEGIES[k], a, self.st["strategies"].setdefault(k, {}), self.price, self.alerts) for k in keys]
+            raise SystemExit(f"nieznane strategie: {unknown}; dostepne: {list(self.STRATS)}")
+        self.strats = [Strategy(k, self.STRATS[k], a, self.st["strategies"].setdefault(k, {}), self.price, self.alerts) for k in keys]
         self.last_call = 0.0
 
     def http_get(self, url):
