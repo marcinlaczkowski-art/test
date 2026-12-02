@@ -1,5 +1,6 @@
 """Bot livepart: wykonanie decyzji gradpart p1 (na sucho / na zywo), zabezpieczenia, podpis i dekodowanie transakcji."""
 import base64
+import time
 import json
 import sys
 from pathlib import Path
@@ -39,6 +40,9 @@ class FakeEx:
     def decimals(self, mint):
         return 6
 
+    def exec_price(self, mint, amount, dec, ttl):
+        return self.px.get(mint) if hasattr(self, "px") else None
+
     def sol_balance(self):
         return 10 ** 9
 
@@ -68,7 +72,7 @@ class FakeEx:
 
 def bot(tmp_path, ex, *extra):
     m = Market("/coins/boards/graduated")
-    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", *extra])
+    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--sim-latency-s", "0", "--quote-prices", "0", *extra])
     b = LiveBot(tmp_path, a, get=m.get, alerts=Alerts(), executor=ex)
     b.a.api_price_every = 0
     m.board = [("NEW", SOL, 3.0, "POOL1", 300)]
@@ -218,10 +222,13 @@ from tools import live_profiles as LP  # noqa: E402
 from tools.live_bot import LiveRunner  # noqa: E402
 from tools.live_config_server import ConfigApp  # noqa: E402
 
+DEF = {**LP.DEFAULT, "pump_only": False}  # monety testowe nie maja adresow ...pump
+
 
 def runner(tmp_path, ex=None, board=(("NEW", SOL, 1.5, "POOL1", 300),)):
     m = Market("/coins/boards/graduated")
-    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--api-price-every", "0"])
+    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--api-price-every", "0", "--sim-latency-s", "0", "--quote-prices", "0"])
+    LP.save(tmp_path, DEF, 20)
     r = LiveRunner(tmp_path, a, get=m.get, alerts=Alerts(), executor=ex or FakeEx())
     m.board = list(board)
     for b in board:
@@ -239,7 +246,7 @@ def test_runner_default_strategy_and_all(tmp_path):
     assert opened(r) == {"gradpart2:p1": ["NEW"]}  # domyslnie ostry filtr: LATE (4 min po migracji) odpada
     s = json.loads((tmp_path / "livepart_summary.json").read_text(encoding="utf-8"))
     assert s["config"]["profiles"] == ["gradpart2:p1"] and len(s["profiles"]) == 12 and s["strategies"][0]["active"]
-    LP.save(tmp_path, {**LP.DEFAULT, "profiles": ["all"], "max_open": 5}, 20)
+    LP.save(tmp_path, {**DEF, "profiles": ["all"], "max_open": 5}, 20)
     r.step()
     assert r.open_count() == 5 and len(r.bots) == 12  # wszystkie strategie, limit otwartych lacznie
 
@@ -247,7 +254,7 @@ def test_runner_default_strategy_and_all(tmp_path):
 def test_runner_stop_keeps_selling_and_switch_keeps_open(tmp_path):
     r, m = runner(tmp_path)
     r.step()
-    LP.save(tmp_path, {**LP.DEFAULT, "profiles": ["gradbot:v0"], "running": False}, 20)
+    LP.save(tmp_path, {**DEF, "profiles": ["gradbot:v0"], "running": False}, 20)
     m.board.append(("NEW2", SOL, 1.0, "POOL3", 300))
     m.price["NEW2"] = 1.0
     r.step()
@@ -255,7 +262,7 @@ def test_runner_stop_keeps_selling_and_switch_keeps_open(tmp_path):
     m.price["NEW"] = 3.0  # +150% -> strategia wylaczona sprzedaje mimo STOP
     r.step()
     assert not opened(r) and r.bots["gradpart2:p1"].strats[0].st["closed"][0]["live"]["tokens_left"] == 0
-    LP.save(tmp_path, {**LP.DEFAULT, "profiles": ["gradbot:v0"], "running": True}, 20)
+    LP.save(tmp_path, {**DEF, "profiles": ["gradbot:v0"], "running": True}, 20)
     r.step()
     assert "gradbot:v0" in opened(r)
 
@@ -263,7 +270,7 @@ def test_runner_stop_keeps_selling_and_switch_keeps_open(tmp_path):
 def test_runner_page_limits_and_stake(tmp_path):
     ex = FakeEx()
     r, m = runner(tmp_path, ex)
-    LP.save(tmp_path, {**LP.DEFAULT, "stake": 10, "max_buys_day": 1}, 20)
+    LP.save(tmp_path, {**DEF, "stake": 10, "max_buys_day": 1}, 20)
     r.step()
     assert ex.calls[0][2] == 100_000_000  # $10 / $100 za SOL
     m.board.append(("NEW2", SOL, 1.0, "POOL3", 300))
@@ -363,3 +370,103 @@ def test_executor_unknown_after_short_timeout():
     a = SimpleNamespace(jup_url="J", rpc_url="R", slippage_bps=1000, max_priority_lamports=1, confirm_timeout_s=0.5)
     r = Executor(a, http=http, signing_key=k, pubkey=me).swap(WSOL, "TOK", 100)
     assert not r["ok"] and r["unknown"] and r["sig"] == "SIG" and r["quote_out"] == 100_000
+
+
+# --- symulacja realna: opoznienie, wyceny Jupitera, oplaty, tylko pump.fun ---
+class SimEx(FakeEx):
+    """Na sucho z wycena zalezna od ceny rynkowej (m.price) - jak Jupiter."""
+
+    def __init__(self, market):
+        super().__init__()
+        self.m, self.px = market, {}
+
+    def swap(self, i, o, amount, max_impact=None, check=None):
+        self.calls.append((i, o, amount))
+        mint = o if i == WSOL else i
+        p = self.m.price[mint]
+        if i == WSOL:
+            out = int(amount / 1e9 * 100 / p * 1e6)
+            if check:
+                err = check({"outAmount": str(out)})
+                if err:
+                    return {"ok": False, "error": err}
+            return {"ok": True, "dry": True, "out_amount": out, "in_amount": amount}
+        return {"ok": True, "dry": True, "out_amount": int(amount / 1e6 * p / 100 * 1e9), "tokens_sold": amount}
+
+
+def test_sim_latency_fills_at_later_price_and_charges_fees(tmp_path):
+    m = Market("/coins/boards/graduated")
+    ex = SimEx(m)
+    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--sim-latency-s", "0.2", "--api-price-every", "0"])
+    b = LiveBot(tmp_path, a, get=m.get, alerts=Alerts(), executor=ex)
+    m.board, m.price["NEW"] = [("NEW", SOL, 3.0, "POOL1", 300)], 1.0
+    b.step()
+    p = b.strats[0].st["open"][0]
+    assert p["live"]["pending_buy"] and not ex.calls  # zlecenie czeka na wykonanie
+    m.price["NEW"] = 1.05  # cena w chwili wykonania wyzsza
+    time.sleep(0.25)
+    m.board = []
+    b.step()
+    lv = p["live"]
+    assert "pending_buy" not in lv and lv["sol_in"] == 50_000_000 + 100_000  # $5 + oplata sieci
+    assert abs(p["entry"] - lv["fill_entry"]) < 1e-12 and p["signal_entry"] == 1.0 and lv["fill_entry"] > 1.05
+    ex.px["NEW"] = lv["fill_entry"] * 1.6  # realna wycena sprzedazy +60% -> sprzedaz 1/3 (po opoznieniu)
+    m.price["NEW"] = 1.7
+    b.step()
+    assert lv["sim_sells"] and lv["tokens_left"] == lv["tokens"]
+    time.sleep(0.25)
+    b.step()
+    assert lv["tokens_left"] < lv["tokens"] and lv["fills"][-1]["side"] == "sprzedaż"
+
+
+def test_quote_price_reveals_dead_pool(tmp_path):
+    m = Market("/coins/boards/graduated")
+    ex = SimEx(m)
+    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--sim-latency-s", "0", "--api-price-every", "0", "--max-hold-h", "0.0006"])
+    b = LiveBot(tmp_path, a, get=m.get, alerts=Alerts(), executor=ex)
+    m.board, m.price["NEW"] = [("NEW", SOL, 3.0, "POOL1", 300)], 1.0
+    b.step()
+    ex.px["NEW"] = 1e-15  # pula oprozniona: pump.fun dalej pokazuje 1.0, wycena sprzedazy ~0
+    m.board = []
+    b.step()
+    assert b.strats[0].st["open"][0]["unreal"] < -0.99  # od razu widac realna wartosc
+    time.sleep(2.2)
+    b.step()
+    c = b.strats[0].st["closed"][0]
+    assert c["result"] < -0.99  # wynik papierowy z realnej wyceny, nie 'zamrozonej' ceny
+
+
+def test_pump_only_filter(tmp_path):
+    m = Market("/coins/boards/graduated")
+    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--sim-latency-s", "0", "--quote-prices", "0", "--pump-only"])
+    b = LiveBot(tmp_path, a, get=m.get, alerts=Alerts(), executor=FakeEx())
+    m.board = [("AAApump", SOL, 3.0, "POOL1", 300), ("METEORA", SOL, 3.0, "POOL2", 300)]
+    m.price.update(AAApump=1.0, METEORA=1.0)
+    b.step()
+    assert [p["mint"] for p in b.strats[0].st["open"]] == ["AAApump"]
+    assert any("nie pump.fun" in w for x in b.watch if x["mint"] == "METEORA" for w in x["why_not"])
+
+
+def test_realpaper_static_runner(tmp_path):
+    m = Market("/coins/boards/graduated")
+    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--api-price-every", "0", "--sim-latency-s", "0", "--quote-prices", "0",
+                             "--runner-name", "realpaper", "--static-profiles", "all"])
+    r = LiveRunner(tmp_path, a, get=m.get, alerts=Alerts(), executor=FakeEx())
+    m.board, m.price["NEW"] = [("NEW", SOL, 1.5, "POOL1", 300)], 1.0
+    r.step()
+    s = json.loads((tmp_path / "realpaper_summary.json").read_text(encoding="utf-8"))
+    assert s["bot"] == "realpaper" and len(r.active) == 12 and r.open_count() >= 6 and s["sim"]["static"]
+    assert (tmp_path / "realpaper-gradbot-v0_state.json").exists() and not (tmp_path / "livepart_summary.json").exists()
+
+
+def test_burn_close_tx_layout():
+    from tools.live_cleanup import burn_close_tx
+    k = SigningKey.generate()
+    owner = b58encode(bytes(k.verify_key))
+    raw = burn_close_tx(owner, ACC, b58encode(bytes([5]) * 32), PROG, 123, BH)
+    assert tx_fee_payer(raw) == owner
+    signed = sign_tx(raw, k)
+    n, i = read_compact_u16(signed, 0)
+    k.verify_key.verify(signed[i + 64:], signed[i:i + 64])
+    msg = signed[i + 64:]
+    assert msg[:3] == bytes([1, 0, 1]) and msg[-1] == 9 and int.from_bytes(msg[-15:-7], "little") == 123

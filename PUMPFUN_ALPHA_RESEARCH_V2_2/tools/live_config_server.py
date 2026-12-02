@@ -54,7 +54,7 @@ class ConfigApp:
                 self.fails.append(now)
                 return 401, {"error": "złe hasło"}
             cur = LP.load(self.dir, self.max_stake)
-            new = {**cur, **{k: v for k, v in body.items() if k in ("profiles", "stake", "running", *LP.LIMITS)}}
+            new = {**cur, **{k: v for k, v in body.items() if k in ("profiles", "stake", "running", "pump_only", *LP.LIMITS)}}
             try:
                 saved = LP.save(self.dir, new, self.max_stake)
             except ValueError as e:

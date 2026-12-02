@@ -23,13 +23,13 @@ PROFILES = {f"{b}:{k}": {"bot": b, "strategy": k, "label": f"{label} — {STRAT_
 # ustawiane na stronie: (domyslnie, min, maks)
 LIMITS = {"max_entry_gap": (0.10, 0.0, 1.0), "max_impact": (0.10, 0.0, 1.0), "daily_loss_usd": (15.0, 1.0, 1000.0),
           "max_buys_day": (30, 1, 500), "max_open": (3, 1, 50)}
-DEFAULT = {"profiles": ["gradpart2:p1"], "stake": 5.0, "running": True, **{k: v[0] for k, v in LIMITS.items()}}
+DEFAULT = {"profiles": ["gradpart2:p1"], "stake": 5.0, "running": True, "pump_only": True, **{k: v[0] for k, v in LIMITS.items()}}
 ALL = "all"
 MIN_STAKE = 1.0
 
 
-def config_path(d):
-    return d / "livepart_config.json"
+def config_path(d, name="livepart"):
+    return d / f"{name}_config.json"
 
 
 def normalize(cfg, max_stake):
@@ -54,7 +54,10 @@ def normalize(cfg, max_stake):
     running = cfg.get("running", True)
     if not isinstance(running, bool):
         raise ValueError("zła wartość running")
-    out = {"profiles": prof, "stake": round(stake, 2), "running": running}
+    pump_only = cfg.get("pump_only", True)
+    if not isinstance(pump_only, bool):
+        raise ValueError("zła wartość pump_only")
+    out = {"profiles": prof, "stake": round(stake, 2), "running": running, "pump_only": pump_only}
     for k, (dflt, lo, hi) in LIMITS.items():
         v = cfg.get(k, dflt)
         try:
@@ -71,9 +74,9 @@ def active_ids(cfg):
     return list(PROFILES) if ALL in cfg["profiles"] else list(cfg["profiles"])
 
 
-def load(d, max_stake):
+def load(d, max_stake, name="livepart"):
     try:
-        raw = json.loads(config_path(d).read_text(encoding="utf-8"))
+        raw = json.loads(config_path(d, name).read_text(encoding="utf-8"))
         return {**normalize(raw, max_stake), "updated_at": raw.get("updated_at")}
     except (OSError, ValueError, json.JSONDecodeError):
         return {**DEFAULT, "updated_at": None}

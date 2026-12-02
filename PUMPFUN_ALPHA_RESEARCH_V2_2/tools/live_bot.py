@@ -28,13 +28,18 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from tools.grad_bot import GRAD_STRATEGIES, GradBot, parser as grad_parser  # noqa: E402
-from tools.hold_bot import Strategy, log  # noqa: E402
+from tools.hold_bot import Strategy, log, tp_price  # noqa: E402
 from tools.live_exec import WSOL, Executor  # noqa: E402
 from tools import live_profiles as LP  # noqa: E402
 
 LAMPORTS = 10 ** 9
 NOT_SELECTED = "strategia nie jest wybrana"
 PF_TTL = (("/coins/boards/", 5.0), ("/candles/", 10.0), ("/trades/", 0.9))
+
+
+def group(mint):
+    """pump.fun (adres ...pump) albo inny launchpad - osobne wyniki."""
+    return "pump" if mint.endswith("pump") else "inne"
 
 
 def count_buys(buys, t0, mode):
@@ -161,6 +166,15 @@ class LiveBot(GradBot):
 
     # --- wykonanie ---
     def execute_buy(self, p):
+        if not self.ex.live and self.a.sim_latency_s > 0:  # symulacja: transakcja wykona sie dopiero po opoznieniu
+            p["live"] = {"mode": self.mode, "pending_buy": time.time() + self.a.sim_latency_s, "sol_in": 0, "tokens": 0, "tokens_left": 0,
+                         "sol_out": 0, "refund": 0, "pnl_usd": None, "fills": [], "group": group(p["mint"])}
+            buys = self.runner.st if self.runner else self.lv
+            buys["buys"] = [t for t in buys["buys"] if (t[0] if isinstance(t, list) else t) >= day_start(time.time()) - 86400] + [[time.time(), self.mode]]
+            return True
+        return self.do_buy(p)
+
+    def do_buy(self, p):
         sol_usd = self.ex.sol_usd()
         lam = int(self.a.stake / sol_usd * LAMPORTS)
         dec = self.ex.decimals(p["mint"])
@@ -178,18 +192,27 @@ class LiveBot(GradBot):
         if not r.get("ok") or not r.get("out_amount"):
             self.fail(p, "kupno", r)
             return False
-        spent = r.get("sol_spent", lam)
+        spent = r.get("sol_spent", lam) + (self.a.sim_fee_lamports if r.get("dry") else 0)  # symulacja: oplata sieci
         tokens = int(r["out_amount"])
         fill = spent / LAMPORTS * sol_usd / (tokens / 10 ** dec)
-        p["live"] = {"mode": self.mode, "sol_usd_entry": sol_usd, "sol_in": spent, "tokens": tokens, "tokens_left": tokens, "dec": dec,
-                     "sol_out": 0, "refund": 0, "fill_entry": fill, "slip_entry": fill / p["entry"] - 1, "pnl_usd": None,
+        p["live"] = {**(p.get("live") or {}), "mode": self.mode, "sol_usd_entry": sol_usd, "sol_in": spent, "tokens": tokens, "tokens_left": tokens,
+                     "dec": dec, "sol_out": 0, "refund": 0, "fill_entry": fill, "slip_entry": fill / p["entry"] - 1, "pnl_usd": None,
+                     "group": group(p["mint"]),
                      "fills": [{"ts": int(time.time()), "side": "kupno", "sol": spent, "tokens": tokens, "impact": r.get("impact"),
                                 "route": r.get("route"), "sig": r.get("sig")}]}
+        p["live"].pop("pending_buy", None)
+        if self.a.quote_prices:  # dalsze decyzje od realnej ceny kupna i realnych cen sprzedazy
+            s = self.strats[0]
+            p["signal_entry"], p["entry"] = p["entry"], fill
+            p["target"] = tp_price(fill, s.partials[0][0] if s.partials else self.a.take_profit, self.a.cost)
+            p["last"] = p["max"] = p["min"] = fill
+            p["unreal"] = 0.0
         if r.get("unconfirmed"):
             p["live"]["unconfirmed"] = r["sig"]
             self.lv.setdefault("pending", []).append({"key": f"{p['mint']}:{p['entry_ts']}", "sig": r["sig"], "side": "kupno", "ts": time.time()})
-        buys = self.runner.st if self.runner else self.lv
-        buys["buys"] = [t for t in buys["buys"] if (t[0] if isinstance(t, list) else t) >= day_start(time.time()) - 86400] + [[time.time(), self.mode]]
+        if not r.get("dry") or self.a.sim_latency_s <= 0:
+            buys = self.runner.st if self.runner else self.lv
+            buys["buys"] = [t for t in buys["buys"] if (t[0] if isinstance(t, list) else t) >= day_start(time.time()) - 86400] + [[time.time(), self.mode]]
         self.balance = (0.0, None)
         self.alerts.send("LIVE KUPNO", f"{p.get('symbol') or p['mint'][:8]}: {self.mode} kupno za {spent / LAMPORTS:.4f} SOL "
                          f"(${spent / LAMPORTS * sol_usd:.2f}), cena {fill:.6g} USD ({p['live']['slip_entry']:+.1%} wobec ceny bota)",
@@ -198,7 +221,20 @@ class LiveBot(GradBot):
 
     def execute_sell(self, p, frac, final):
         lv = p.get("live")
+        if lv and lv.get("pending_buy"):  # sprzedaz przed wykonaniem kupna - kupno anulowane
+            lv.pop("pending_buy")
+            lv.update(cancelled=True, pnl_usd=0.0, pnl_sol=0, result=0.0)
+            return
         if not lv or lv["tokens_left"] <= 0:
+            return
+        if not self.ex.live and self.a.sim_latency_s > 0:
+            lv.setdefault("sim_sells", []).append({"due": time.time() + self.a.sim_latency_s, "frac": frac, "final": final})
+            return
+        self.sell_now(p, frac, final)
+
+    def sell_now(self, p, frac, final):
+        lv = p["live"]
+        if lv["tokens_left"] <= 0:
             return
         amount = lv["tokens_left"] if final else min(lv["tokens_left"], int(lv["tokens"] * frac))
         if final and self.ex.live:
@@ -226,6 +262,8 @@ class LiveBot(GradBot):
     def apply_sell(self, p, lv, r, amount, final):
         sold = int(r.get("tokens_sold") or amount)
         got = int(r.get("sol_received", r.get("out_amount") or 0))
+        if r.get("dry"):
+            got = max(0, got - self.a.sim_fee_lamports)  # symulacja: oplata sieci
         lv["tokens_left"] = 0 if final else max(0, lv["tokens_left"] - sold)  # final = cala wlasna reszta (najwyzej saldo portfela)
         lv["sol_out"] += got
         lv["fills"].append({"ts": int(time.time()), "side": "sprzedaż", "sol": got, "tokens": sold, "impact": r.get("impact"),
@@ -242,6 +280,39 @@ class LiveBot(GradBot):
         lv["pnl_usd"] = round(lv["pnl_sol"] / LAMPORTS * sol_usd, 4)
         lv["result"] = round(lv["pnl_sol"] / lv["sol_in"], 4) if lv["sol_in"] else None
         self.balance = (0.0, None)
+
+    def price(self, chain, mint):
+        """Z --quote-prices: dla trzymanych tokenow cena = realna wycena sprzedazy (Jupiter), nie cena ostatniej transakcji
+        (ta po wycofaniu plynnosci 'zamarza' i ukrywa wyzerowanie)."""
+        if self.a.quote_prices:
+            for s in self.strats:
+                for p in s.st["open"]:
+                    lv = p.get("live") or {}
+                    if p["mint"] == mint and lv.get("tokens_left"):
+                        px = self.ex.exec_price(mint, lv["tokens_left"], lv.get("dec", 6), self.a.quote_every_s)
+                        if px:
+                            self.src["quote"] = self.src.get("quote", 0) + 1
+                            return px, time.time()
+        return super().price(chain, mint)
+
+    def process_sim(self):
+        """Symulacja: zlecenia kupna i sprzedazy wykonywane po opoznieniu (cena z wyceny w chwili wykonania)."""
+        now = time.time()
+        for s in self.strats:
+            for p in list(s.st["open"]) + s.st["closed"][:100]:
+                lv = p.get("live")
+                if not lv:
+                    continue
+                if lv.get("pending_buy") and now >= lv["pending_buy"]:
+                    if not self.do_buy(p):
+                        lv.pop("pending_buy", None)
+                        lv.update(cancelled=True, pnl_usd=0.0, pnl_sol=0, result=0.0)
+                        if p in s.st["open"]:
+                            s.st["open"].remove(p)
+                for o in list(lv.get("sim_sells") or []):
+                    if now >= o["due"]:
+                        lv["sim_sells"].remove(o)
+                        self.sell_now(p, o["frac"], o["final"])
 
     def find_pos(self, key):
         for s in self.strats:
@@ -318,6 +389,10 @@ class LiveBot(GradBot):
 
     def step(self):
         try:
+            self.process_sim()
+        except Exception as e:  # noqa: BLE001
+            log(f"[live] blad symulacji: {type(e).__name__}: {e}")
+        try:
             self.reconcile()
         except Exception as e:  # noqa: BLE001
             log(f"[live] blad sprawdzania kupn: {type(e).__name__}: {e}")
@@ -391,7 +466,8 @@ class LiveRunner:
         self.mode = "NA ŻYWO" if self.ex.live else "NA SUCHO"
         self.get = get or CachedGet()
         self.alerts = alerts
-        self.st_path = d / "livepart_runner.json"
+        self.name = a.runner_name
+        self.st_path = d / f"{self.name}_runner.json"
         self.st = {"buys": [], "started": int(time.time())}
         try:
             self.st.update(json.loads(self.st_path.read_text(encoding="utf-8")))
@@ -399,9 +475,9 @@ class LiveRunner:
             pass
         old = d / "livepart_state.json"  # stan sprzed wyboru strategii = gradpart p1
         new = d / "livepart-gradpart-p1_state.json"
-        if old.exists() and not new.exists():
+        if self.name == "livepart" and old.exists() and not new.exists():
             os.replace(old, new)
-        self.cfg = LP.load(d, a.max_stake)
+        self.cfg = self.load_cfg()
         self.cfg_mtime = None
         self.active = set()
         self.bots = {}
@@ -410,9 +486,14 @@ class LiveRunner:
                 self.bot(pid)
         log(f"bot livepart: tryb {self.mode}" + (f" (powod: {self.ex.why_dry})" if not self.ex.live else f", portfel {self.ex.pubkey}"))
 
-    @staticmethod
-    def bot_name(pid):
-        return "livepart-" + pid.replace(":", "-")
+    def load_cfg(self):
+        if self.a.static_profiles:  # usluga realpaper: stale ustawienia, bez strony
+            return {**LP.DEFAULT, "profiles": self.a.static_profiles.split(","), "stake": self.a.stake, "pump_only": self.a.static_pump_only,
+                    "max_open": 1000, "daily_loss_usd": 1e9, "max_buys_day": 100000, "updated_at": None}
+        return LP.load(self.dir, self.a.max_stake, self.name)
+
+    def bot_name(self, pid):
+        return f"{self.name}-" + pid.replace(":", "-")
 
     def bot(self, pid):
         if pid not in self.bots:
@@ -426,14 +507,14 @@ class LiveRunner:
         return self.bots[pid]
 
     def reload(self):
-        p = LP.config_path(self.dir)
+        p = LP.config_path(self.dir, self.name)
         try:
             m = p.stat().st_mtime
         except OSError:
             m = None
         if m != self.cfg_mtime:
             self.cfg_mtime = m
-            new = LP.load(self.dir, self.a.max_stake)
+            new = self.load_cfg()
             if {k: v for k, v in new.items() if k != "updated_at"} != {k: v for k, v in self.cfg.items() if k != "updated_at"}:
                 log(f"[live] ustawienia: {new}")
             self.cfg = new
@@ -442,6 +523,7 @@ class LiveRunner:
             self.bot(pid)
         for b in self.bots.values():
             b.a.stake = self.cfg["stake"]
+            b.a.pump_only = self.cfg.get("pump_only", True)
 
     def all_closed(self):
         return [c for b in self.bots.values() for s in b.strats for c in s.st["closed"]]
@@ -462,8 +544,8 @@ class LiveRunner:
             return NOT_SELECTED
         if not c["running"]:
             return "bot zatrzymany (STOP na stronie)"
-        if (self.dir / "livepart_STOP").exists():
-            return "wyłącznik awaryjny (livepart_STOP)"
+        if (self.dir / f"{self.name}_STOP").exists():
+            return f"wyłącznik awaryjny ({self.name}_STOP)"
         if -self.pnl_since(day_start(now)) >= c["daily_loss_usd"]:
             return f"dzienny limit straty ${c['daily_loss_usd']:g}"
         if self.buys_since(day_start(now)) >= c["max_buys_day"]:
@@ -480,7 +562,8 @@ class LiveRunner:
         return None
 
     def busy(self, b):
-        return b.profile in self.active or any(s.st["open"] for s in b.strats) or b.lv["retry"] or b.lv.get("pending")
+        return (b.profile in self.active or any(s.st["open"] for s in b.strats) or b.lv["retry"] or b.lv.get("pending")
+                or any((p.get("live") or {}).get("sim_sells") for s in b.strats for p in s.st["closed"][:100]))
 
     def step(self):
         self.reload()
@@ -513,8 +596,17 @@ class LiveRunner:
                         seen.add(w["mint"])
                         watch.append(w)
             if pid in self.active or s.st["open"] or s.st["closed"]:
+                by = {}
+                for c in s.st["closed"]:
+                    lv = c.get("live") or {}
+                    if lv.get("mode") == self.mode and lv.get("pnl_usd") is not None and not lv.get("cancelled"):
+                        g = by.setdefault(lv.get("group") or group(c["mint"]), {"pnl_usd": 0.0, "closed": 0, "wins": 0})
+                        g["pnl_usd"] = round(g["pnl_usd"] + lv["pnl_usd"], 2)
+                        g["closed"] += 1
+                        g["wins"] += lv["pnl_usd"] > 0
                 strategies.append({**s.summary(), "key": pid, "name": LP.PROFILES[pid]["label"], "active": pid in self.active,
-                                   "live_stats": {"pnl_usd": round(sum(done), 2), "closed": len(done), "wins": sum(1 for x in done if x > 0)}})
+                                   "live_stats": {"pnl_usd": round(sum(done), 2), "closed": len(done), "wins": sum(1 for x in done if x > 0),
+                                                  "by_group": by}})
             if self.ex.live and bal is None:
                 bal = b.sol_balance()
         closed = [c for c in self.all_closed() if (c.get("live") or {}).get("mode") == self.mode and c["live"].get("pnl_usd") is not None]
@@ -522,15 +614,19 @@ class LiveRunner:
         retry = [r for b in self.bots.values() for r in b.lv["retry"]]
         c = self.cfg
         any_bot = next(iter(self.bots.values()), None)
-        summ = {"updated_at_ms": int(now * 1000), "mode": self.mode, "started": self.st["started"], "bot": "livepart",
-                "title": "Bot LIVE — świeże PumpSwap",
-                "entry_rule": "wybrane strategie: " + ", ".join(LP.PROFILES[x]["label"] for x in LP.active_ids(c)),
+        summ = {"updated_at_ms": int(now * 1000), "mode": self.mode, "started": self.st["started"], "bot": self.name,
+                "title": "Bot LIVE — świeże PumpSwap" if self.name == "livepart" else "Symulacja realna — świeże PumpSwap",
+                "sim": {"latency_s": self.a.sim_latency_s, "fee_sol": self.a.sim_fee_lamports / LAMPORTS, "quote_prices": self.a.quote_prices,
+                        "static": bool(self.a.static_profiles)},
+                "entry_rule": ("wszystkie 12 strategii" if LP.ALL in c["profiles"] else "wybrana strategia: " + ", ".join(LP.PROFILES[x]["label"] for x in c["profiles"]))
+                + (" • tylko monety pump.fun" if c.get("pump_only", True) else " • monety pump.fun i z innych launchpadów"),
                 "watch": watch, "res": "1m", "interval_s": self.a.interval, "price_sources": dict(any_bot.src) if any_bot else {},
                 "strategies": strategies, "config": c, "limits": {k: list(v) for k, v in LP.LIMITS.items()}, "max_stake": self.a.max_stake,
                 "profiles": [{"id": k, "label": v["label"]} for k, v in LP.PROFILES.items()],
                 "live": {"mode": self.mode, "why_dry": None if self.ex.live else self.ex.why_dry, "wallet": self.ex.pubkey,
                          "sol_balance": None if bal is None else bal / LAMPORTS, "sol_usd": self.ex.sol_usd(), "stake_usd": c["stake"],
-                         "running": c["running"], "stop": (self.dir / "livepart_STOP").exists(), "daily_loss_usd": c["daily_loss_usd"],
+                         "running": c["running"], "stop": (self.dir / f"{self.name}_STOP").exists(), "daily_loss_usd": c["daily_loss_usd"],
+                         "pump_only": c.get("pump_only", True),
                          "max_buys_day": c["max_buys_day"], "max_open": c["max_open"], "open": self.open_count(),
                          "buys_today": self.buys_since(day_start(now)),
                          "pnl_today_usd": round(self.pnl_since(day_start(now)), 2),
@@ -539,7 +635,7 @@ class LiveRunner:
                          "wins": sum(1 for x in closed if x["live"]["pnl_usd"] > 0), "blocked": sum(b.lv["blocked"] for b in self.bots.values()),
                          "retry": retry, "failed": failed, "slippage_bps": self.a.slippage_bps,
                          "max_entry_gap": c["max_entry_gap"], "max_impact": c["max_impact"]}}
-        p = self.dir / "livepart_summary.json"
+        p = self.dir / f"{self.name}_summary.json"
         p.with_suffix(".tmp").write_text(json.dumps(summ), encoding="utf-8")
         os.replace(p.with_suffix(".tmp"), p)
 
@@ -554,7 +650,7 @@ class LiveRunner:
 
 def parser():
     ap = grad_parser()
-    ap.set_defaults(name="livepart", strategies="p1", max_hold_h=1.0, stake=5.0, max_open=3)
+    ap.set_defaults(name="livepart", strategies="p1", max_hold_h=1.0, stake=5.0, max_open=3, cost=0.0)  # koszty sa w wycenach i oplatach
     ap.add_argument("--live", action="store_true", help="prawdziwe transakcje (wymaga tez LIVE_TRADING=YES i --keypair)")
     ap.add_argument("--keypair", default="/data/keys/livepart.json", help="plik klucza portfela (Solana CLI, tablica JSON 64 bajtow)")
     ap.add_argument("--rpc-url", default=os.environ.get("SOLANA_RPC") or "https://api.mainnet-beta.solana.com")
@@ -573,6 +669,13 @@ def parser():
     ap.add_argument("--max-entry-gap", type=float, default=0.10,
                     help="nie kupujemy, gdy cena z wyceny jest wyzsza od ceny bota o wiecej niz tyle (0.10 = 10%%)")
     ap.add_argument("--max-sell-impact", type=float, default=0.50, help="sprzedaz z wiekszym wplywem na cene jest ponawiana pozniej")
+    ap.add_argument("--runner-name", default="livepart", help="prefiks plikow uslugi (realpaper - symulacja wszystkich strategii)")
+    ap.add_argument("--static-profiles", default="", help="stale strategie zamiast ustawien ze strony, np. all (usluga realpaper)")
+    ap.add_argument("--static-pump-only", action="store_true", help="z --static-profiles: tylko monety pump.fun")
+    ap.add_argument("--quote-prices", type=int, default=1, help="1 = decyzje od realnej ceny kupna i realnych wycen sprzedazy (Jupiter)")
+    ap.add_argument("--quote-every-s", type=float, default=10.0, help="co ile s wycena sprzedazy trzymanej monety")
+    ap.add_argument("--sim-latency-s", type=float, default=5.0, help="symulacja: opoznienie wykonania transakcji (s)")
+    ap.add_argument("--sim-fee-lamports", type=int, default=100000, help="symulacja: oplata sieci za transakcje (100000 = 0.0001 SOL)")
     ap.add_argument("--max-stake", type=float, default=float(os.environ.get("LIVE_MAX_STAKE") or 20),
                     help="najwyzsza stawka mozliwa do ustawienia na stronie (USD)")
     ap.add_argument("--retry-every-s", type=float, default=15.0, help="co ile s ponawiamy nieudana sprzedaz")
