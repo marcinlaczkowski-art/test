@@ -8,6 +8,10 @@ Kupno, gdy moneta spelnia WSZYSTKIE warunki:
   * Solana, ma pule PumpSwap, migracja mniej niz --max-grad-min (10) minut temu,
   * posiadacze >= --min-holders (50), top 10 portfeli <= --max-top10, werdykt bezpieczenstwa pump.fun = allow (odsiewa smieci
     z 1 posiadaczem); MC, obrot i plynnosc z pump.fun tuz po migracji bywaja puste (np. MC $0k), wiec domyslnie ich nie filtrujemy,
+  * nazwa nie jest zablokowana: zadna moneta o tej nazwie (male litery, bez znakow; kazdy mint) nie dala straty >= --rug-loss
+    (50%) w ostatnich --rug-block-h (24) h - np. po zerze na jednej 'Jellykit' bot nie kupuje kolejnej kopii 'Jellykit',
+  * opcjonalnie (--block-copies, domyslnie wylaczone): nazwa nie jest kopia innej, wczesniejszej monety (48 h; lista po migracji
+    i Popularne). W danych z 2.12 taka blokada pominelaby 9 wejsc z wynikiem lacznym +$5,9 - dlatego tylko jako opcja,
   * cena rosnie: ostatnia swieca 1 min wyzej niz --momentum-bars swiec wczesniej i nie wiecej niz +100% (przegrzanie).
 Szybkie wyjscie: +10% po kosztach albo ruchomy cel (-10% od szczytu, nie nizej niz +10%), najpozniej po --max-hold-h
 (domyslnie 15 min), takze ze strata. Bez stop-lossa. Po sprzedazy ponowne kupno przy kolejnym odczycie, jesli moneta
@@ -16,6 +20,7 @@ Ceny: strumien z wezla Solany (tools/price_stream.py) co ~1 s, gdy dziala; inacz
 
   python tools/grad_bot.py --dir paper_trading
 """
+import re
 import sys
 import time
 from pathlib import Path
@@ -26,6 +31,13 @@ from tools.hold_bot import PF, log  # noqa: E402
 from tools.pop_bot import PopBot, basic_check, board_coins, parser as pop_parser  # noqa: E402
 
 GRADUATED = f"{PF}/coins/boards/graduated"
+POPULAR = f"{PF}/coins/boards/trending"
+NAME_TTL_S = 48 * 3600
+
+
+def norm_name(sym):
+    """Nazwa do porownan: male litery, tylko litery i cyfry (Jellykit == JELLYKIT == jelly-kit)."""
+    return re.sub(r"[^0-9a-z]", "", (sym or "").lower())
 SOL_PREFIX = "solana:"
 GRAD_STRATEGIES = {
     "v0": {"name": "sprzedaż przy +10%", "trail": 0.0, "reentry": False},
@@ -69,6 +81,8 @@ class GradBot(PopBot):
         seen = self.st["board"]["first_seen"]
         for k in [k for k, v in seen.items() if now - v["ts"] > 48 * 3600]:
             del seen[k]
+        names = self.known_names(rows, now)
+        blocked = self.rug_names(now)
         out, watch = [], []
         for rank, c in rows:
             grad_ts = (c.get("graduated_timestamp") or 0) / 1000
@@ -79,6 +93,11 @@ class GradBot(PopBot):
             m, ch = c["mint"], c["chain_id"]
             sym = (c.get("symbol") or "").strip() or None
             age_h, why = basic_check(c, self.a, now)
+            nm = norm_name(sym)
+            if nm and nm in blocked:
+                why.insert(0, f"nazwa {sym} po stracie {blocked[nm]:.0%} w ostatnich {self.a.rug_block_h:g} h")
+            elif self.a.block_copies and nm and names.get(nm, {}).get("mint") not in (None, m):
+                why.insert(0, f"kopia nazwy: {sym} była już wcześniej jako inna moneta")
             fs = seen.setdefault(m, {"ts": int(now), "age_h": round(age_h, 2), "at_start": first_read})
             bars = None if why else self.bars(ch, m)
             mom = momentum(bars, self.a.momentum_bars)
@@ -101,6 +120,35 @@ class GradBot(PopBot):
         self.watch = watch
         return out
 
+    def known_names(self, rows, now):
+        """Pierwsza moneta z dana nazwa (48 h): z listy po migracji przy kazdym odczycie i z listy Popularne co 10 min -
+        kolejne monety o tej samej nazwie to zwykle kopie zerujace sie po kilku minutach (np. kilka 'Jellykit')."""
+        reg = self.st.setdefault("names", {})
+        for k in [k for k, v in reg.items() if now - v["ts"] > NAME_TTL_S]:
+            del reg[k]
+        if now - self.st.get("names_popular_ts", 0) >= 600:
+            self.st["names_popular_ts"] = now
+            for _, c in board_coins(self.get(f"{POPULAR}?limit=100"), 100):
+                reg.setdefault(norm_name(c.get("symbol")), {"mint": c["mint"], "ts": now})
+        # najpierw starsze migracje - pierwsza moneta z dana nazwa to ta, ktora migrowala wczesniej
+        for _, c in sorted(rows, key=lambda rc: rc[1].get("graduated_timestamp") or 0):
+            nm = norm_name(c.get("symbol"))
+            if nm:
+                reg.setdefault(nm, {"mint": c["mint"], "ts": now})
+        reg.pop("", None)
+        return reg
+
+    def rug_names(self, now):
+        """Nazwy monet, na ktorych dowolna strategia stracila >= --rug-loss w ostatnich --rug-block-h godzin -> {nazwa: wynik}."""
+        out = {}
+        for s in self.strats:
+            for c in s.st["closed"]:
+                if now - c["exit_ts"] <= self.a.rug_block_h * 3600 and c["result"] <= -self.a.rug_loss:
+                    nm = norm_name(c.get("symbol"))
+                    if nm:
+                        out[nm] = min(out.get(nm, 0), c["result"])
+        return out
+
 
 def parser():
     ap = pop_parser()
@@ -108,6 +156,9 @@ def parser():
                     max_hold_h=0.25, min_mc=0.0, min_vol_1h=0.0, min_liq=0.0, min_holders=50)  # MC, obrot i plynnosc z pump.fun tuz po migracji sa niepelne (np. MC $0k) - nie filtrujemy po nich
     ap.add_argument("--max-grad-min", type=float, default=10.0, help="kupujemy tylko monety do tylu minut po migracji")
     ap.add_argument("--momentum-bars", type=int, default=3, help="cena ma rosnac w tylu ostatnich swiecach 1 min")
+    ap.add_argument("--block-copies", action="store_true", help="pomijaj monety o nazwie wczesniejszej, innej monety")
+    ap.add_argument("--rug-loss", type=float, default=0.50, help="strata, po ktorej blokujemy nazwe monety (kazdy mint)")
+    ap.add_argument("--rug-block-h", type=float, default=24.0, help="na ile godzin blokujemy nazwe po takiej stracie")
     ap.add_argument("--max-momentum", type=float, default=1.0,
                     help="nie kupujemy, gdy cena wzrosla bardziej niz tyle w --momentum-bars swiecach (gradsafe: 0.30)")
     return ap
