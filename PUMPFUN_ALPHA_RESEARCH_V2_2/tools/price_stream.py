@@ -7,8 +7,7 @@ z ktorych wynika cena - wezel sam wysyla zmiane po kazdej transakcji:
   * moneta po migracji na PumpSwap: dwa konta rezerw puli (SOL / tokeny).
 Cena w USD = cena w SOL x kurs SOL (Jupiter, co --sol-every s).
 
-Ktore monety: mlode monety z listy Popularne (watch w popbot/popfast/popstream_summary.json) i otwarte pozycje botow
-(holdbot, popbot, popfast, popstream); ceny ze strumienia uzywa tylko popstream (--use-stream) - tylko Solana; monety z sieci EVM zostaja przy cenach z API pump.fun.
+Ktore monety: obserwowane przez boty (watch w *_summary.json, np. swieze monety PumpSwap) i otwarte pozycje botow z BOTS - tylko Solana; monety z sieci EVM zostaja przy cenach z API pump.fun.
 
 Wynik (katalog --dir):
   stream_prices.json            - ostatnia cena kazdej monety (boty biora ja zamiast API, gdy swieza),
@@ -42,7 +41,7 @@ PUMP_PROGRAM = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
 PUMPSWAP_PROGRAM = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA"
 WSOL = "So11111111111111111111111111111111111111112"
 SOL_PREFIX = "solana:"
-BOTS = ("holdbot", "holddip", "popbot", "popfast", "popstream", "popsafe", "popstop", "gradbot", "gradsafe", "gradpart", "poppart", "moverbot")
+BOTS = ("holdbot", "holddip", "gradbot", "gradsafe", "gradpart")
 B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
 # ---------------------------------------------------------------- adresy (czyste funkcje)
