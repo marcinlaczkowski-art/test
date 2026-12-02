@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from tools import live_profiles as LP  # noqa: E402
 
 MAX_BODY = 4096
-RESETTABLE = ("realpaper", "realpaper2")
+RESETTABLE = ("realpaper", "realpaper2", "v3sim")
 FAIL_LIMIT, FAIL_WINDOW_S = 5, 600
 
 

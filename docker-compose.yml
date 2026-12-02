@@ -4,6 +4,8 @@
 # - livepart: gradpart p1 decisions executed for real ($5) through Jupiter - dry run (quotes only) unless enabled.
 # - realpaper: realistic simulation (Jupiter quotes, 5 s delay, fees) of all 12 fresh-PumpSwap strategies, with Meteora liquidity rules.
 # - realpaper2: the same simulation WITHOUT the liquidity rules (no min pool SOL, no exit on SOL outflow) - for comparison.
+# - v3sim: Bot V3 simulation (fast post-migration entries, wallet filters, dump-watch exits, capital protection).
+# - recorder: research data (all migrations + launch sample, full tapes with wallets).
 # - pricestream: per-second prices of watched Solana coins from a Solana node (push, no polling) + tick recording for replay.
 # State lives in the host dir /opt/pumpfun-data (NOT in git): sudo mkdir -p /opt/pumpfun-data && sudo chown 10001 /opt/pumpfun-data
 # Removed in December 2026 (no edge in live paper results or inactive): paper (30-day V2.2 model), velocity scanner, operator tracker,
@@ -102,6 +104,39 @@ services:
       - /opt/pumpfun-data:/data
     mem_limit: 192m
     cpus: 0.3
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Bot V3 (simulation only): entries 2-8 s / 30-45 s after migration with wallet filters, dump-watch exits, capital protection.
+  v3sim:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/v3_bot.py", "--dir", "/data/paper"]
+    restart: unless-stopped
+    environment:
+      - SOLANA_RPC=${SOLANA_RPC:-}
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 192m
+    cpus: 0.3
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Research recorder (read-only): every Solana migration + a sample of pump.fun launches, full trade tapes with wallets,
+  # saved 1 h after the event to /opt/pumpfun-data/paper/research (kept 30 days) - for out-of-sample tests of new ideas.
+  recorder:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/recorder.py", "--dir", "/data/paper"]
+    restart: unless-stopped
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 128m
+    cpus: 0.2
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }

@@ -25,6 +25,7 @@ LIMITS = {"max_entry_gap": (0.10, 0.0, 1.0), "max_impact": (0.10, 0.0, 1.0), "da
           "max_buys_day": (30, 1, 500), "max_open": (3, 1, 50)}
 DEFAULT = {"profiles": ["gradpart2:p1"], "stake": 5.0, "running": True, "pump_only": True, **{k: v[0] for k, v in LIMITS.items()}}
 ALL = "all"
+AUTO = "auto"  # meta-strategia: strategia z najlepszym, istotnie dodatnim wynikiem symulacji realnej z ostatnich godzin
 MIN_STAKE = 1.0
 
 
@@ -41,7 +42,9 @@ def normalize(cfg, max_stake):
         prof = [prof]
     if not isinstance(prof, list) or not prof or not all(isinstance(p, str) for p in prof):
         raise ValueError("brak strategii")
-    if ALL in prof:
+    if AUTO in prof:
+        prof = [AUTO]
+    elif ALL in prof:
         prof = [ALL]
     elif any(p not in PROFILES for p in prof):
         raise ValueError("nieznana strategia")
@@ -71,7 +74,50 @@ def normalize(cfg, max_stake):
 
 
 def active_ids(cfg):
+    if AUTO in cfg["profiles"]:
+        return []  # wybiera LiveRunner.auto_pick
     return list(PROFILES) if ALL in cfg["profiles"] else list(cfg["profiles"])
+
+
+def bootstrap_low(xs, n=1000, q=0.10, seed=7):
+    """Dolna granica sredniej z bootstrapu (domyslnie 10. percentyl - jednostronnie 90%)."""
+    import random
+    rnd = random.Random(seed)
+    means = sorted(sum(rnd.choice(xs) for _ in xs) / len(xs) for _ in range(n))
+    return means[int(q * n)]
+
+
+def auto_rank(closed_by_key, now, window_h=6.0, min_n=30, group=None):
+    """Strategie z przewaga, od najlepszej: {klucz: [(exit_ts, pnl_usd, grupa)]} -> ([klucze], opis).
+    Warunki: >= min_n zamknietych w oknie i dolna granica bootstrapu sredniej (90%) > 0; kolejnosc - wynik laczny."""
+    ok, info = [], []
+    for k, rows in closed_by_key.items():
+        xs = [p for t, p, g in rows if now - t <= window_h * 3600 and (group is None or g == group)]
+        if len(xs) < min_n:
+            info.append(f"{k}: {len(xs)} transakcji (za mało)")
+            continue
+        lo = bootstrap_low(xs)
+        info.append(f"{k}: {len(xs)} transakcji, wynik ${sum(xs):+.2f}, dolna granica {lo:+.3f}")
+        if lo > 0:
+            ok.append((sum(xs), k))
+    return [k for _, k in sorted(ok, reverse=True)], info
+
+
+def auto_pick(closed_by_key, now, window_h=6.0, min_n=30, group=None):
+    r, info = auto_rank(closed_by_key, now, window_h, min_n, group)
+    return (r[0] if r else None), info
+
+
+def auto_choose(ranked, prev_top2, prev_pick):
+    """Histereza: nowa strategia tylko, gdy jest w top-2 teraz i w poprzedniej ocenie; inaczej poprzednia (jesli nadal ma przewage);
+    gdy zadna - brak (bot nie kupuje)."""
+    top2 = ranked[:2]
+    stable = [k for k in top2 if k in (prev_top2 or [])]
+    if prev_pick in top2:  # obecna nadal w czolowce - bez zmiany (mniej przeskakiwania)
+        return prev_pick
+    if stable:
+        return stable[0]
+    return prev_pick if prev_pick in ranked else None
 
 
 def load(d, max_stake, name="livepart"):

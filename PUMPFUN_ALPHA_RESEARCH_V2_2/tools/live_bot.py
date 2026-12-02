@@ -558,6 +558,7 @@ class LiveRunner:
         self.cfg_mtime = None
         self.active = set()
         self.bots = {}
+        self.auto = {}
         for pid in LP.PROFILES:
             if (d / f"{self.bot_name(pid)}_state.json").exists():
                 self.bot(pid)
@@ -586,7 +587,8 @@ class LiveRunner:
     def reload(self):
         p = LP.config_path(self.dir, self.name)
         try:
-            m = p.stat().st_mtime
+            st_ = p.stat()
+            m = (st_.st_mtime_ns, st_.st_size, p.read_bytes())
         except OSError:
             m = None
         if m != self.cfg_mtime:
@@ -595,12 +597,35 @@ class LiveRunner:
             if {k: v for k, v in new.items() if k != "updated_at"} != {k: v for k, v in self.cfg.items() if k != "updated_at"}:
                 log(f"[live] ustawienia: {new}")
             self.cfg = new
-        self.active = set(LP.active_ids(self.cfg))
+        self.active = set(self.active_profiles())
         for pid in self.active:
             self.bot(pid)
         for b in self.bots.values():
             b.a.stake = self.cfg["stake"]
             b.a.pump_only = self.cfg.get("pump_only", True)
+
+    def active_profiles(self):
+        """Wybrane strategie; przy 'auto' - najlepsza z symulacji realnej (co --auto-every-s), albo zadna (bot nie kupuje)."""
+        if LP.AUTO not in self.cfg["profiles"]:
+            return LP.active_ids(self.cfg)
+        now = time.time()
+        if now - self.auto.get("ts", 0) >= self.a.auto_every_s:
+            try:
+                sim = json.loads((self.dir / f"{self.a.auto_source}_summary.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                sim = {}
+            rows = {}
+            for s in sim.get("strategies") or []:
+                if s.get("key") not in LP.PROFILES:
+                    continue
+                rows[s["key"]] = [(c.get("exit_ts", 0), c["live"]["pnl_usd"], (c.get("live") or {}).get("group") or group(c["mint"]))
+                                  for c in s.get("closed") or [] if (c.get("live") or {}).get("pnl_usd") is not None]
+            ranked, info = LP.auto_rank(rows, now, self.a.auto_window_h, self.a.auto_min_n, "pump" if self.cfg.get("pump_only", True) else None)
+            pick = LP.auto_choose(ranked, self.auto.get("top2"), self.auto.get("pick"))
+            if pick != self.auto.get("pick"):
+                log(f"[live] auto: {pick or 'brak strategii z przewaga - nie kupuje'}")
+            self.auto = {"ts": now, "pick": pick, "top2": ranked[:2], "info": info[:12]}
+        return [self.auto["pick"]] if self.auto.get("pick") else []
 
     def all_closed(self):
         return [c for b in self.bots.values() for s in b.strats for c in s.st["closed"]]
@@ -719,11 +744,13 @@ class LiveRunner:
                 "title": "Bot LIVE — świeże PumpSwap" if self.name == "livepart" else "Symulacja realna — świeże PumpSwap",
                 "sim": {"latency_s": self.a.sim_latency_s, "fee_sol": self.a.sim_fee_lamports / LAMPORTS, "quote_prices": self.a.quote_prices,
                         "static": bool(self.a.static_profiles)},
-                "entry_rule": ("wszystkie 12 strategii" if LP.ALL in c["profiles"] else "wybrana strategia: " + ", ".join(LP.PROFILES[x]["label"] for x in c["profiles"]))
+                "entry_rule": ("wszystkie 12 strategii" if LP.ALL in c["profiles"] else
+                               ("AUTO: " + (LP.PROFILES[self.auto["pick"]]["label"] if self.auto.get("pick") else "żadna strategia nie ma teraz przewagi - bot nie kupuje"))
+                               if LP.AUTO in c["profiles"] else "wybrana strategia: " + ", ".join(LP.PROFILES[x]["label"] for x in c["profiles"]))
                 + (" • tylko monety pump.fun" if c.get("pump_only", True) else " • monety pump.fun i z innych launchpadów"),
                 "watch": watch, "res": "1m", "interval_s": self.a.interval, "price_sources": dict(any_bot.src) if any_bot else {},
                 "strategies": strategies, "config": c, "limits": {k: list(v) for k, v in LP.LIMITS.items()}, "max_stake": self.a.max_stake,
-                "profiles": [{"id": k, "label": v["label"]} for k, v in LP.PROFILES.items()],
+                "profiles": [{"id": k, "label": v["label"]} for k, v in LP.PROFILES.items()], "auto": self.auto,
                 "live": {"mode": self.mode, "why_dry": None if self.ex.live else self.ex.why_dry, "wallet": self.ex.pubkey,
                          "sol_balance": None if bal is None else bal / LAMPORTS, "sol_usd": self.ex.sol_usd(), "stake_usd": c["stake"],
                          "running": c["running"], "stop": (self.dir / f"{self.name}_STOP").exists(), "daily_loss_usd": c["daily_loss_usd"],
@@ -775,6 +802,10 @@ def parser():
     ap.add_argument("--max-entry-gap", type=float, default=0.10,
                     help="nie kupujemy, gdy cena z wyceny jest wyzsza od ceny bota o wiecej niz tyle (0.10 = 10%%)")
     ap.add_argument("--max-sell-impact", type=float, default=0.50, help="sprzedaz z wiekszym wplywem na cene jest ponawiana pozniej")
+    ap.add_argument("--auto-source", default="realpaper", help="symulacja, z ktorej 'auto' wybiera strategie")
+    ap.add_argument("--auto-every-s", type=float, default=3600.0)
+    ap.add_argument("--auto-window-h", type=float, default=6.0)
+    ap.add_argument("--auto-min-n", type=int, default=30)
     ap.add_argument("--runner-name", default="livepart", help="prefiks plikow uslugi (realpaper - symulacja wszystkich strategii)")
     ap.add_argument("--static-profiles", default="", help="stale strategie zamiast ustawien ze strony, np. all (usluga realpaper)")
     ap.add_argument("--static-pump-only", action="store_true", help="z --static-profiles: tylko monety pump.fun")

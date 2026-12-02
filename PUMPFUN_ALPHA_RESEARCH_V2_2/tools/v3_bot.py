@@ -1,0 +1,628 @@
+"""
+Bot V3 (symulacja realna, bez kluczy i bez transakcji) - szybkie wejscia tuz po migracji z ochrona przed zrzutem.
+
+Monety: wszystkie migracje na Solanie (lista 'graduated' pump.fun co --board-every s; wyniki osobno pump.fun / inne).
+Dane: transakcje monety z pump.fun (z adresami portfeli) co ~2 s dla kandydatek i trzymanych monet.
+
+Wejscia (dla kazdej monety jedno sprawdzenie na wariant):
+  A  'migracja'  - 2..8 s po migracji: >= 3 roznych kupujacych, najwiekszy <= 50% kupna; wyjscie, gdy po 10 s brak wzrostu,
+  B  'potwierdzenie' - 30..45 s po migracji: cena >= +20% od 5. sekundy albo obrot >= 5 SOL; >= 15 kupujacych, najwiekszy <= 25%.
+Filtry wspolne: tworca niczego nie sprzedal; brak portfeli z czarnej listy (tworca albo >= 2 z pierwszych 20 kupujacych);
+nazwa nie zrzucona w ostatnich 24 h; wplyw na cene <= 2% (inaczej mniejsza stawka); natychmiastowa sprzedaz musi oddac >= 90%
+(oplaty pul + poslizg - drogie poczatki pul Meteora).
+Wyjscia (wariant): R - +50% albo 120 s; M - polowa przy spadku naplywu nowych kupujacych o 30% od szczytu, calosc gdy po spadku
+>= 10% sprzedaz przewaza (kupno/sprzedaz < 0.8 w 10 s), maks. 5 min; S - 45% przy +25%, 45% przy +50%, po pierwszej sprzedazy
+reszta przy powrocie do ceny kupna, 10% 'na loterie' do zrzutu albo 30 min.
+Wszystkie: natychmiastowe wyjscie przed zrzutem - sprzedaje tworca, ktorys z 10 najwiekszych wczesnych kupujacych, albo >= 3 podobne
+(+-15%) sprzedaze >= 0.2 SOL z roznych portfeli w 60 s (rozdzielanie podazy); sprzedaz alarmowa z wyzszym napiwkiem.
+Ochrona kapitalu (osobno dla kazdego wariantu): kapital 1 SOL, dzienny limit straty 10%, maks. 5 otwartych, 3 straty z rzedu -> 30 min
+pauzy. Stawka: $5; po >= 100 transakcjach z wynikiem istotnie > 0 - pol Kelly (maks. 2x); dobre portfele wsrod kupujacych x1.25.
+Pamiec portfeli (wallet_memory.json): po zrzucie/stracie >= 50% tworca, najwieksi wczesni kupujacy i sprzedajacy w zrzucie -> czarna
+lista (7 dni); po zysku >= 50% pierwsi kupujacy -> dobra lista.
+
+  python tools/v3_bot.py --dir paper_trading
+"""
+import argparse
+import json
+import math
+import os
+import statistics
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from tools.grad_bot import norm_name  # noqa: E402
+from tools.hold_bot import PF, log, stats  # noqa: E402
+from tools.live_bot import CachedGet, day_start, group  # noqa: E402
+from tools.live_exec import WSOL, Executor  # noqa: E402
+
+LAMPORTS = 10 ** 9
+POST_VENUES = ("pump_amm", "meteora_damm_v2")
+SOL_CHAIN = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+ENTRIES = {"A": "migracja (2–8 s)", "B": "potwierdzenie (+30 s)"}
+EXITS = {"R": "+50% albo 2 min", "M": "mikrostruktura (napływ kupujących)", "S": "skalowanie +25/+50% + 10% na loterię"}
+STRATS = {f"{e}{x}": f"{ENTRIES[e]} — {EXITS[x]}" for e in ENTRIES for x in EXITS}
+STRATS["BR0"] = f"{ENTRIES['B']} — {EXITS['R']} — BEZ wyjścia przed zrzutem (kontrola)"
+# porownanie pierwotne (zadeklarowane przed startem, reports/V3_PREREGISTRATION.md): BR vs BR0, lacznie pump.fun + inne
+PRIMARY = ("BR", "BR0")
+
+
+# ---------------------------------------------------------------- transakcje i cechy (czyste funkcje)
+
+def parse_trades(raw, sol_usd):
+    out = []
+    for t in (raw or {}).get("trades") or []:
+        try:
+            tok = int(t["baseAmount"]["raw"]) / 10 ** t["baseAmount"]["decimals"]
+            q = int(t["quoteAmount"]["raw"]) / 10 ** t["quoteAmount"]["decimals"]
+        except (KeyError, TypeError, ValueError):
+            continue
+        if tok <= 0:
+            continue
+        usd = float(t.get("valueUsd") or 0) or (q * sol_usd if (t.get("quote") or {}).get("id", WSOL) == WSOL else 0)
+        px = float(t["priceUsd"]) if t.get("priceUsd") else (usd / tok if usd else None)
+        out.append({"key": f"{t.get('txId')}:{t.get('legIndex', 0)}:{t.get('eventIndex', 0)}", "ts": t["blockTimeMs"] / 1000,
+                    "side": t.get("side"), "venue": t.get("venue"), "tok": tok, "sol": usd / sol_usd if sol_usd else 0, "usd": usd,
+                    "px": px, "trader": (t.get("trader") or {}).get("address")})
+    return out
+
+
+def features(trades, t0, creator, now):
+    """Cechy monety po migracji (t0) do chwili now: kupujacy, dominacja najwiekszego, sprzedaz tworcy, zmiana ceny, obrot."""
+    post = [t for t in trades if t["venue"] in POST_VENUES and t0 - 1 <= t["ts"] <= now]
+    buys = [t for t in post if t["side"] == "buy"]
+    by = {}
+    for t in buys:
+        by[t["trader"]] = by.get(t["trader"], 0) + t["sol"]
+    tot = sum(by.values())
+    priced = [t for t in post if t["px"] and t["usd"] >= 1.0]
+    p5 = next((t["px"] for t in reversed(priced) if t["ts"] <= t0 + 5), priced[0]["px"] if priced else None)
+    return {"buyers": len(by), "top_share": max(by.values()) / tot if tot else 1.0, "buy_sol": tot,
+            "vol_sol": sum(t["sol"] for t in post),
+            "creator_sold": any(t["side"] == "sell" and creator and t["trader"] == creator for t in trades),
+            "mom": (priced[-1]["px"] / p5 - 1) if priced and p5 else None,
+            "early": [a for a, _ in sorted(by.items(), key=lambda kv: -kv[1])][:10],
+            "first20": list(dict.fromkeys(t["trader"] for t in sorted(buys, key=lambda t: t["ts"])))[:20]}
+
+
+def dump_signal(trades, since, creator, early, price_move=None, is_fresh=None):
+    """Powod wyjscia przed zrzutem albo None. Trzy niezalezne wyzwalacze (kazdy wystarcza):
+    T1 - tworca sprzedal cokolwiek;
+    T2 - >= 3 z 10 najwiekszych wczesnych kupujacych sprzedalo w oknie 15 s;
+    T3 - >= 5 roznych portfeli, kazdy >= 0.15 SOL, w oknie 30 s, gdy cena jest w granicach +-5% od wejscia (price_move), i >= 3 z nich
+         to swieze portfele (is_fresh: pierwsza transakcja < 5 min temu) - wzorzec rozdzielania podazy tworcy (BUFFETT)."""
+    sells = sorted((t for t in trades if t["side"] == "sell" and t["ts"] >= since), key=lambda t: t["ts"])
+    for t in sells:
+        if creator and t["trader"] == creator:
+            return "T1: sprzedaje twórca"
+    es = [t for t in sells if t["trader"] in early]
+    for i, t in enumerate(es):
+        if len({u["trader"] for u in es[i:] if u["ts"] - t["ts"] <= 15}) >= 3:
+            return "T2: 3 duzi wcześni kupujący sprzedają w 15 s"
+    if price_move is not None and abs(price_move) > 0.05:
+        return None
+    big = [t for t in sells if t["sol"] >= 0.15]
+    for i, t in enumerate(big):
+        win = {u["trader"] for u in big[i:] if u["ts"] - t["ts"] <= 30}
+        if len(win) >= 5:
+            fresh = [a for a in list(win)[:8] if is_fresh and is_fresh(a)] if is_fresh else list(win)
+            if len(fresh) >= 3:
+                return f"T3: {len(win)} portfeli sprzedaje ≥ 0,15 SOL w 30 s przy płaskiej cenie ({len(fresh)} świeżych)"
+    return None
+
+
+def new_buyer_rate(trades, now, seen_before, window=10):
+    """Nowi kupujacy (niewidziani wczesniej) w ostatnich `window` s."""
+    seen = set(seen_before)
+    n = 0
+    for t in sorted(trades, key=lambda t: t["ts"]):
+        if t["side"] != "buy" or t["venue"] not in POST_VENUES:
+            continue
+        if t["trader"] not in seen:
+            seen.add(t["trader"])
+            if now - window <= t["ts"] <= now:
+                n += 1
+    return n
+
+
+def buy_sell_ratio(trades, t_from, t_to):
+    b = sum(t["sol"] for t in trades if t["side"] == "buy" and t_from <= t["ts"] <= t_to)
+    s = sum(t["sol"] for t in trades if t["side"] == "sell" and t_from <= t["ts"] <= t_to)
+    return b / s if s else float("inf")
+
+
+def kelly_stake(results, base, capital_usd, min_n=200):
+    """Pol Kelly z wynikow (ulamki), gdy >= min_n i dolna granica sredniej (90%) > 0; inaczej stawka bazowa. Maks. 2x."""
+    if len(results) < min_n:
+        return base
+    m, sd = statistics.mean(results), statistics.pstdev(results) or 1e-9
+    if m - 1.64 * sd / math.sqrt(len(results)) <= 0:
+        return base
+    return max(base, min(2 * base, 0.5 * m / sd ** 2 * capital_usd))
+
+
+# ---------------------------------------------------------------- pamiec portfeli
+
+class Memory:
+    def __init__(self, path):
+        self.path = path
+        try:
+            self.d = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            self.d = {}
+        for k in ("bad", "bad_creators", "good", "bad_names"):
+            self.d.setdefault(k, {})
+
+    def prune(self, now):
+        """Tworcy - 90 dni; portfele wczesnych kupujacych i sprzedajacych w zrzucie - 30 dni (zrzucil raz != zrzuca zawsze); nazwy - 24 h."""
+        self.d["bad_creators"] = {a: t for a, t in self.d["bad_creators"].items() if now - t < 90 * 86400}
+        self.d["bad"] = {a: t for a, t in self.d["bad"].items() if now - t < 30 * 86400}
+        self.d["bad_names"] = {n: t for n, t in self.d["bad_names"].items() if now - t < 86400}
+
+    def block(self, creator, first20, symbol):
+        if creator and creator in self.d["bad_creators"]:
+            return "twórca na czarnej liście (wcześniejszy zrzut)"
+        if sum(1 for a in first20 if a in self.d["bad"]) >= 2:
+            return "wśród pierwszych kupujących portfele z wcześniejszych zrzutów"
+        nm = norm_name(symbol)
+        if nm and nm in self.d["bad_names"]:
+            return f"nazwa {symbol} zrzucona w ostatnich 24 h"
+        return None
+
+    def good_count(self, first20):
+        return sum(1 for a in first20 if self.d["good"].get(a, 0) >= 1)
+
+    def learn(self, coin, result, dumped, now):
+        if dumped or result <= -0.5:
+            if coin.get("creator"):
+                self.d["bad_creators"][coin["creator"]] = now
+            for a in [*coin.get("early", [])[:5], *coin.get("dumpers", [])]:
+                if a:
+                    self.d["bad"][a] = now
+            nm = norm_name(coin.get("symbol"))
+            if nm:
+                self.d["bad_names"][nm] = now
+        elif result >= 0.5:
+            for a in coin.get("first20", []):
+                if a:
+                    self.d["good"][a] = self.d["good"].get(a, 0) + 1
+
+    def save(self):
+        self.path.with_suffix(".tmp").write_text(json.dumps(self.d), encoding="utf-8")
+        os.replace(self.path.with_suffix(".tmp"), self.path)
+
+
+# ---------------------------------------------------------------- bot
+
+class V3Bot:
+    NAME = "v3sim"
+
+    def __init__(self, d, a, get=None, executor=None, clock=time.time):
+        self.dir, self.a, self.clock = d, a, clock
+        self.get = get or CachedGet()
+        self.ex = executor or Executor.from_args(a, {})
+        self.mem = Memory(d / "wallet_memory.json")
+        self.state_path = d / f"{self.NAME}_state.json"
+        self.st = {"started": int(clock()), "strategies": {}}
+        try:
+            self.st.update(json.loads(self.state_path.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            pass
+        for k in STRATS:
+            s = self.st["strategies"].setdefault(k, {})
+            for f, v in (("open", []), ("closed", []), ("day", 0), ("day_pnl", 0.0), ("losses_row", 0), ("pause_until", 0), ("blocked", {})):
+                s.setdefault(f, v)
+        self.coins, self.queue, self.next_board, self.src = {}, [], 0.0, {"trades": 0, "quote": 0}
+        self.fresh_cache = {}
+
+    # --- dane
+    def sol_usd(self):
+        return self.ex.sol_usd() or 72.0
+
+    def board(self, now):
+        if now < self.next_board:
+            return
+        self.next_board = now + self.a.board_every
+        j = self.get(f"{PF}/coins/boards/graduated?limit=60")
+        for c in (j or {}).get("coins") or [] if isinstance(j, dict) else []:
+            t0 = (c.get("graduated_timestamp") or 0) / 1000
+            pool = c.get("pump_swap_pool") or c.get("pool_address")
+            if not str(c.get("chain_id", "")).startswith("solana") or not pool or not t0 or now - t0 > self.a.max_age_s:
+                continue
+            self.coins.setdefault(c["mint"], {"mint": c["mint"], "t0": t0, "creator": c.get("creator"), "symbol": (c.get("symbol") or "").strip() or None,
+                                              "pool": pool, "grp": group(c["mint"]), "trades": {}, "done": set(), "why": {}, "seen_buyers": set()})
+
+    def refresh_trades(self, coin):
+        j = self.get(f"{PF}/trades/{SOL_CHAIN}/{coin['mint']}?limit=100")
+        self.src["trades"] += 1
+        for t in parse_trades(j, self.sol_usd()):
+            coin["trades"].setdefault(t["key"], t)
+
+    def fresh_wallet(self, addr, now):
+        """Portfel 'swiezy': < 20 transakcji w historii i najstarsza nie wczesniej niz 5 min temu (zapamietane na 10 min)."""
+        hit = self.fresh_cache.get(addr)
+        if hit and now - hit[0] < 600:
+            return hit[1]
+        r, _ = self.ex.rpc("getSignaturesForAddress", [addr, {"limit": 20}]) if hasattr(self.ex, "rpc") else (None, None)
+        fresh = None
+        if isinstance(r, list) and r:
+            fresh = len(r) < 20 and min(x.get("blockTime") or now for x in r) >= now - 300
+        self.fresh_cache[addr] = (now, bool(fresh))
+        return bool(fresh)
+
+    # --- log wszystkich kandydatek (shadow): decyzja, powod, cechy - do kalibracji filtrow takze na odrzuconych
+    def shadow(self, row):
+        p = self.dir / "research" / "v3_shadow" / f"{time.strftime('%Y-%m-%d', time.gmtime(row['ts']))}.jsonl"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with p.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(row) + "\n")
+
+    # --- wejscia
+    def candidates(self, now):
+        held = {p["mint"] for s in self.st["strategies"].values() for p in s["open"]}
+        for s in self.st["strategies"].values():  # po restarcie: trzymane monety dalej obserwowane (wyjscie przed zrzutem)
+            for p in s["open"]:
+                self.coins.setdefault(p["mint"], {"mint": p["mint"], "t0": p.get("t0", p["entry_ts"]), "creator": p.get("creator"), "symbol": p.get("symbol"),
+                                                  "pool": None, "grp": group(p["mint"]), "trades": {}, "done": {"A", "B"}, "why": {},
+                                                  "seen_buyers": set(), "early": p.get("early", [])})
+        for m, c in list(self.coins.items()):
+            age = now - c["t0"]
+            if age > self.a.max_age_s and m not in held and not any(q["mint"] == m for q in self.queue):
+                del self.coins[m]
+                continue
+            want = (2 <= age <= 8 and "A" not in c["done"]) or (30 <= age <= 45 and "B" not in c["done"]) or m in held
+            if want:
+                self.refresh_trades(c)
+            for e, lo, hi in (("A", 2, 8), ("B", 30, 45)):
+                if lo <= age <= hi and e not in c["done"]:
+                    c["done"].add(e)
+                    why = self.entry_check(c, e, now)
+                    c["why"][e] = why
+                    f = c.get("feat") or {}
+                    self.shadow({"ts": round(now, 1), "kind": "check", "entry": e, "mint": m, "symbol": c["symbol"], "grp": c["grp"],
+                                 "t0": c["t0"], "age_s": round(age, 1), "creator": c["creator"], "pass": not why, "why": why,
+                                 **{k: f.get(k) for k in ("buyers", "top_share", "buy_sol", "vol_sol", "mom", "creator_sold")},
+                                 "first20": f.get("first20", [])[:20]})
+                    if not why:
+                        for k in STRATS:
+                            if k[0] == e:
+                                self.try_enter(k, c, now)
+
+    def entry_check(self, c, e, now):
+        tr = list(c["trades"].values())
+        f = features(tr, c["t0"], c["creator"], now)
+        c.update(early=f["early"], first20=f["first20"], feat=f)
+        if f["creator_sold"]:
+            return "twórca sprzedał"
+        b = self.mem.block(c["creator"], f["first20"], c["symbol"])
+        if b:
+            return b
+        if e == "A":
+            if f["buyers"] < 3:
+                return f"za mało kupujących ({f['buyers']})"
+            if f["top_share"] > 0.5:
+                return f"jeden portfel {f['top_share']:.0%} kupna"
+            return None
+        if f["buyers"] < 15:
+            return f"za mało kupujących ({f['buyers']} < 15)"
+        if f["top_share"] > 0.25:
+            return f"jeden portfel {f['top_share']:.0%} kupna"
+        if not ((f["mom"] is not None and f["mom"] >= 0.2) or f["vol_sol"] >= 5):
+            return f"brak potwierdzenia (cena {f['mom'] or 0:+.0%}, obrót {f['vol_sol']:.1f} SOL)"
+        return None
+
+    def risk_block(self, s, now):
+        if now < s["pause_until"]:
+            return "pauza po 3 stratach z rzędu"
+        if int(day_start(now)) != s["day"]:
+            s["day"], s["day_pnl"] = int(day_start(now)), 0.0
+        if -s["day_pnl"] >= self.a.daily_loss_frac * self.a.capital_sol * self.sol_usd():
+            return "dzienny limit straty"
+        if len(s["open"]) + sum(1 for q in self.queue if q["strat"] is s and q["kind"] == "buy") >= self.a.max_open:
+            return "limit otwartych pozycji"
+        return None
+
+    def try_enter(self, key, c, now):
+        s = self.st["strategies"][key]
+        rb = self.risk_block(s, now)
+        if rb:
+            s["blocked"][rb] = s["blocked"].get(rb, 0) + 1
+            return
+        res = [p["live"]["result"] for p in s["closed"] if (p.get("live") or {}).get("result") is not None]
+        stake = kelly_stake(res, self.a.stake, self.a.capital_sol * self.sol_usd())
+        if self.mem.good_count(c.get("first20", [])) >= 2:
+            stake = min(2 * self.a.stake, stake * 1.25)
+        self.queue.append({"due": now + self.a.latency_s, "kind": "buy", "strat": s, "key": key, "mint": c["mint"], "stake": stake, "decided": now})
+
+    # --- wykonanie (symulacja: wycena Jupitera w chwili wykonania)
+    def do_buy(self, q, now):
+        c, s = self.coins.get(q["mint"]), q["strat"]
+        if not c:
+            return
+        su = self.sol_usd()
+        lam = int(q["stake"] / su * LAMPORTS)
+        quote = self.ex.quote(WSOL, c["mint"], lam)
+        if quote and float(quote.get("priceImpactPct") or 0) > self.a.max_impact:  # za duzy wplyw - polowa stawki
+            lam //= 2
+            quote = self.ex.quote(WSOL, c["mint"], lam)
+        if not quote or float(quote.get("priceImpactPct") or 0) > self.a.max_impact:
+            s["blocked"]["wpływ na cenę > 2%"] = s["blocked"].get("wpływ na cenę > 2%", 0) + 1
+            return
+        tokens = int(quote["outAmount"])
+        back = self.ex.quote(c["mint"], WSOL, tokens)
+        rt = int(back["outAmount"]) / lam if back else 0.0
+        self.shadow({"ts": round(now, 1), "kind": "exec", "strategy": q["key"], "mint": c["mint"], "grp": c["grp"], "stake_sol": lam / LAMPORTS,
+                     "impact": float(quote.get("priceImpactPct") or 0), "roundtrip": round(rt, 4), "effective_cost": round(1 - rt, 4),
+                     "decision_delay_s": round(now - q["decided"], 2)})
+        if not back or int(back["outAmount"]) < lam * self.a.min_roundtrip:
+            s["blocked"]["drogie wejście (opłaty/poślizg)"] = s["blocked"].get("drogie wejście (opłaty/poślizg)", 0) + 1
+            return
+        dec = self.ex.decimals(c["mint"])
+        spent = lam + self.a.fee_lamports
+        fill = spent / LAMPORTS * su / (tokens / 10 ** dec)
+        p = {"mint": c["mint"], "chain": SOL_CHAIN, "symbol": c["symbol"], "entry_ts": int(now), "entry": fill, "stake": spent / LAMPORTS * su,
+             "last": fill, "last_ts": int(now), "max": fill, "min": fill, "unreal": 0.0, "why": self.why_text(c, q["key"]),
+             "target": fill * (1.5 if q["key"][1] == "R" else 1.25), "levels": 0, "half_done": False, "dip": None, "vel_peak": 0,
+             "since": now, "t0": c["t0"], "creator": c["creator"], "early": c.get("early", []),
+             "live": {"mode": "NA SUCHO", "group": c["grp"], "sol_usd_entry": su, "sol_in": spent, "tokens": tokens, "tokens_left": tokens,
+                      "dec": dec, "sol_out": 0, "refund": 0, "fill_entry": fill, "slip_entry": 0.0, "pnl_usd": None,
+                      "fills": [{"ts": int(now), "side": "kupno", "sol": spent, "tokens": tokens, "impact": float(quote.get("priceImpactPct") or 0)}]}}
+        s["open"].append(p)
+
+    def why_text(self, c, key):
+        f = c.get("feat") or {}
+        return (f"{ENTRIES[key[0]]}: {f.get('buyers', 0)} kupujących, największy {f.get('top_share', 0):.0%}, obrót {f.get('vol_sol', 0):.1f} SOL"
+                + (f", cena {f['mom']:+.0%}" if f.get("mom") is not None else ""))
+
+    def sell(self, s, p, frac, reason, now, emergency=False, final=False):
+        lv = p["live"]
+        amount = lv["tokens_left"] if final or frac >= 0.999 else int(lv["tokens"] * frac)
+        amount = min(amount, lv["tokens_left"] - sum(q["amount"] for q in self.queue if q.get("pos") is p))
+        if amount <= 0:
+            return
+        self.queue.append({"due": now + self.a.latency_s, "kind": "sell", "strat": s, "pos": p, "mint": p["mint"], "amount": amount,
+                           "reason": reason, "emergency": emergency})
+        if final or amount >= lv["tokens_left"]:
+            p["closing"] = reason
+
+    def do_sell(self, q, now):
+        p, s = q["pos"], q["strat"]
+        lv = p["live"]
+        quote = self.ex.quote(p["mint"], WSOL, q["amount"])
+        got = int(quote["outAmount"]) if quote else 0  # brak trasy = nikt nie kupi (pula pusta)
+        got = max(0, got - self.a.fee_lamports - (self.a.emergency_tip_lamports if q["emergency"] else 0))
+        lv["tokens_left"] -= q["amount"]
+        lv["sol_out"] += got
+        lv["fills"].append({"ts": int(now), "side": "sprzedaż", "sol": got, "tokens": q["amount"], "reason": q["reason"]})
+        if lv["tokens_left"] <= 0 and p in s["open"]:
+            self.close(s, p, q["reason"], now)
+
+    def close(self, s, p, reason, now):
+        lv = p["live"]
+        su = self.sol_usd()
+        lv["pnl_sol"] = lv["sol_out"] - lv["sol_in"]
+        lv["pnl_usd"] = round(lv["pnl_sol"] / LAMPORTS * su, 4)
+        lv["result"] = round(lv["pnl_sol"] / lv["sol_in"], 4)
+        s["open"].remove(p)
+        exit_px = lv["fills"][-1]["sol"] / LAMPORTS * su / (lv["fills"][-1]["tokens"] / 10 ** lv["dec"]) if lv["fills"][-1]["tokens"] else 0
+        c = {**p, "exit_ts": int(now), "exit": exit_px, "result": lv["result"], "reason": reason}
+        s["closed"] = ([c] + s["closed"])[:500]
+        s["day_pnl"] += lv["pnl_usd"]
+        s["losses_row"] = s["losses_row"] + 1 if lv["pnl_usd"] < 0 else 0
+        if s["losses_row"] >= 3:
+            s["pause_until"], s["losses_row"] = now + self.a.pause_s, 0
+        coin = self.coins.get(p["mint"]) or {"creator": None, "symbol": p.get("symbol")}
+        self.mem.learn(coin, lv["result"], reason.startswith("zrzut"), now)
+
+    # --- pozycje
+    def manage(self, now):
+        for key, s in self.st["strategies"].items():
+            for p in list(s["open"]):
+                if p.get("closing"):
+                    continue
+                c = self.coins.get(p["mint"])
+                lv = p["live"]
+                px = self.ex.exec_price(p["mint"], lv["tokens_left"], lv["dec"], self.a.quote_every_s)
+                self.src["quote"] += 1
+                if px:
+                    p.update(last=px, last_ts=int(now), max=max(p["max"], px), min=min(p["min"], px))
+                    toks = lv["tokens_left"] / 10 ** lv["dec"]
+                    p["unreal"] = (lv["sol_out"] / LAMPORTS * self.sol_usd() + toks * px) / (lv["sol_in"] / LAMPORTS * self.sol_usd()) - 1
+                tr = list(c["trades"].values()) if c else []
+                held = now - p["since"]
+                ds = None if key == "BR0" or not c else dump_signal(tr, p["since"], c["creator"], set(c.get("early", [])),
+                                                                     p["last"] / p["entry"] - 1, lambda a: self.fresh_wallet(a, now))
+                if ds:
+                    if c:
+                        c["dumpers"] = list({t["trader"] for t in tr if t["side"] == "sell" and t["ts"] >= p["since"] and t["sol"] >= 0.2})[:20]
+                    self.sell(s, p, 1.0, f"zrzut: {ds}", now, emergency=True, final=True)
+                    continue
+                r = p["last"] / p["entry"] - 1
+                ex = key[1]
+                if key[0] == "A" and held >= 10 and p["levels"] == 0 and not p["half_done"] and r <= 0:
+                    self.sell(s, p, 1.0, "brak kontynuacji po 10 s", now, final=True)
+                elif ex == "R":
+                    if r >= 0.5:
+                        self.sell(s, p, 1.0, "cel +50%", now, final=True)
+                    elif held >= 120:
+                        self.sell(s, p, 1.0, "limit czasu 2 min", now, final=True)
+                elif ex == "M":
+                    self.micro(s, p, c, tr, r, held, now)
+                else:
+                    self.scale(s, p, r, held, now)
+
+    def micro(self, s, p, c, tr, r, held, now):
+        seen = {t["trader"] for t in tr if t["side"] == "buy" and t["ts"] < now - 10}
+        v = new_buyer_rate(tr, now, seen)
+        p["vel_peak"] = max(p["vel_peak"], v)
+        if not p["half_done"] and p["vel_peak"] >= 3 and v <= 0.7 * p["vel_peak"] and r > 0:
+            p["half_done"] = True
+            self.sell(s, p, 0.5, "napływ kupujących −30% od szczytu: połowa", now)
+            return
+        if p["dip"] is None and p["last"] <= p["max"] * 0.9:
+            p["dip"] = now
+        if p["dip"] and now - p["dip"] >= 10:
+            if buy_sell_ratio(tr, p["dip"], now) < 0.8:
+                self.sell(s, p, 1.0, "spadek niewchłonięty (sprzedaż przeważa)", now, final=True)
+                return
+            p["dip"] = None
+        if held >= 300:
+            self.sell(s, p, 1.0, "limit czasu 5 min", now, final=True)
+
+    def scale(self, s, p, r, held, now):
+        if p["levels"] == 0 and r >= 0.25:
+            p["levels"] = 1
+            self.sell(s, p, 0.45, "+25%: 45% pozycji", now)
+        elif p["levels"] == 1 and r >= 0.5:
+            p["levels"] = 2
+            self.sell(s, p, 0.45, "+50%: 45% pozycji", now)
+        elif p["levels"] == 1 and r <= 0:
+            p["levels"] = 3
+            lv = p["live"]
+            keep = int(lv["tokens"] * 0.10)
+            self.sell(s, p, max(0, lv["tokens_left"] - keep) / lv["tokens"], "powrót do ceny kupna: sprzedaż poza 10% na loterię", now)
+        elif held >= 600:
+            self.sell(s, p, 1.0, "loteria: limit 10 min", now, final=True)
+
+    def run_queue(self, now):
+        for q in sorted([q for q in self.queue if q["due"] <= now], key=lambda q: q["due"]):
+            self.queue.remove(q)
+            (self.do_buy if q["kind"] == "buy" else self.do_sell)(q, now)
+
+    # --- zapis
+    def summary(self, now):
+        strategies, closed_all = [], []
+        su = self.sol_usd()
+        for k, s in self.st["strategies"].items():
+            done = [c["live"]["pnl_usd"] for c in s["closed"]]
+            by = {}
+            for c in s["closed"]:
+                g = by.setdefault(c["live"].get("group", "inne"), {"pnl_usd": 0.0, "closed": 0, "wins": 0})
+                g["pnl_usd"] = round(g["pnl_usd"] + c["live"]["pnl_usd"], 2)
+                g["closed"] += 1
+                g["wins"] += c["live"]["pnl_usd"] > 0
+            opn = [p["unreal"] * p["live"]["sol_in"] / LAMPORTS * su for p in s["open"]]
+            st_ = stats(s["closed"], s["open"], self.a.stake)
+            wins = sum(x for x in done if x > 0)
+            loss = -sum(x for x in done if x < 0)
+            strategies.append({"key": k, "name": STRATS[k], "active": True, "rules": {"text": self.rule_text(k), "take_profit": 0.5, "stake_usd": self.a.stake,
+                                                                                         "cost_per_side": 0, "max_hold_h": None},
+                               "stats": st_, "open": s["open"], "closed": s["closed"][:200],
+                               "live_stats": {"pnl_usd": round(sum(done), 2), "closed": len(done), "wins": sum(1 for x in done if x > 0),
+                                              "open_pnl_usd": round(sum(opn), 2), "open": len(opn), "equity_usd": round(sum(done) + sum(opn), 2),
+                                              "profit_factor": round(wins / loss, 2) if loss else None, "by_group": by,
+                                              "paused": now < s["pause_until"], "blocked": s["blocked"]}})
+            closed_all += done
+        watch = []
+        for m, c in sorted(self.coins.items(), key=lambda kv: -kv[1]["t0"])[:25]:
+            f = c.get("feat") or {}
+            why = [w for w in c["why"].values() if w]
+            watch.append({"rank": len(watch) + 1, "mint": m, "chain": SOL_CHAIN, "symbol": c["symbol"], "age_h": (now - c["t0"]) / 3600,
+                          "grad_min": (now - c["t0"]) / 60, "holders": f.get("buyers"), "buy": any(v is None for v in c["why"].values()),
+                          "why_not": why or (["czekam na 2/30 s po migracji"] if not c["why"] else []), "pool": c["pool"], "complete": True})
+        return {"updated_at_ms": int(now * 1000), "mode": "NA SUCHO", "started": self.st["started"], "bot": self.NAME, "title": "Bot V3",
+                "prereg": {"primary": list(PRIMARY), "text": "porównanie pierwotne: BR (z wyjściem przed zrzutem) vs BR0 (bez), łącznie pump.fun + inne; "
+                           "pierwsza pełna doba = wybór wariantów, druga doba = holdout (bez zmian parametrów)"},
+                "entry_rule": "wszystkie migracje Solany • wejścia A (2–8 s) i B (+30 s) • filtry portfeli • wyjście przed zrzutem",
+                "watch": watch, "res": "transakcje", "interval_s": self.a.interval, "price_sources": dict(self.src),
+                "sim": {"latency_s": self.a.latency_s, "fee_sol": self.a.fee_lamports / LAMPORTS, "static": True, "quote_prices": 1},
+                "strategies": strategies,
+                "live": {"mode": "NA SUCHO", "why_dry": "symulacja Bot V3", "wallet": None, "sol_balance": None, "sol_usd": su, "stake_usd": self.a.stake,
+                         "running": True, "stop": False, "daily_loss_usd": round(self.a.daily_loss_frac * self.a.capital_sol * su, 2),
+                         "max_buys_day": None, "max_open": self.a.max_open, "open": sum(len(s["open"]) for s in self.st["strategies"].values()),
+                         "buys_today": None, "pnl_today_usd": None, "pnl_total_usd": round(sum(closed_all), 2), "closed": len(closed_all),
+                         "wins": sum(1 for x in closed_all if x > 0), "blocked": 0, "retry": [], "failed": [], "pending": [],
+                         "equity_usd": round(sum(x["live_stats"]["equity_usd"] for x in strategies), 2),
+                         "slippage_bps": self.a.slippage_bps, "max_entry_gap": None, "max_impact": self.a.max_impact,
+                         "memory": {"bad": len(self.mem.d["bad"]), "good": len(self.mem.d["good"]), "bad_names": len(self.mem.d["bad_names"])}}}
+
+    def rule_text(self, k):
+        return (f"wejście: {ENTRIES[k[0]]} • wyjście: {EXITS[k[1]]} • {'BEZ wyjścia przed zrzutem (kontrola)' if k == 'BR0' else 'wyjście alarmowe przed zrzutem (T1/T2/T3)'} • kapitał {self.a.capital_sol:g} SOL, "
+                f"dzienny limit straty {self.a.daily_loss_frac:.0%}, maks. {self.a.max_open} otwartych, 3 straty z rzędu → {self.a.pause_s // 60:.0f} min pauzy "
+                f"• stawka ${self.a.stake:g} (pół Kelly dopiero po 200 transakcjach z istotnym zyskiem), wpływ na cenę ≤ {self.a.max_impact:.0%}")
+
+    def save(self, now):
+        st = {**self.st}
+        self.state_path.with_suffix(".tmp").write_text(json.dumps(st), encoding="utf-8")
+        os.replace(self.state_path.with_suffix(".tmp"), self.state_path)
+        p = self.dir / f"{self.NAME}_summary.json"
+        p.with_suffix(".tmp").write_text(json.dumps(self.summary(now)), encoding="utf-8")
+        os.replace(p.with_suffix(".tmp"), p)
+        self.mem.prune(now)
+        self.mem.save()
+
+    def maybe_reset(self, now):
+        f = self.dir / f"{self.NAME}_RESET"
+        if not f.exists():
+            return
+        f.unlink()
+        arch = self.dir / "archive" / f"{self.NAME}-{time.strftime('%Y%m%d-%H%M%S')}"
+        arch.mkdir(parents=True, exist_ok=True)
+        for q in (self.state_path, self.dir / f"{self.NAME}_summary.json"):
+            if q.exists():
+                os.replace(q, arch / q.name)
+        self.st = {"started": int(now), "strategies": {}}
+        for k in STRATS:
+            self.st["strategies"][k] = {"open": [], "closed": [], "day": 0, "day_pnl": 0.0, "losses_row": 0, "pause_until": 0, "blocked": {}}
+        self.fresh_cache = {}
+        self.queue = []
+        log(f"[{self.NAME}] wyniki wyczyszczone - poprzednie w {arch}")
+
+    def step(self):
+        now = self.clock()
+        self.maybe_reset(now)
+        self.board(now)
+        self.candidates(now)
+        self.run_queue(now)
+        self.manage(now)
+        self.run_queue(now)
+        self.save(now)
+
+    def run(self):
+        while True:
+            try:
+                self.step()
+            except Exception as e:  # noqa: BLE001
+                log(f"blad cyklu bota V3: {type(e).__name__}: {e}")
+            time.sleep(self.a.interval)
+
+
+def parser():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--dir", default="paper_trading")
+    ap.add_argument("--interval", type=float, default=1.0)
+    ap.add_argument("--board-every", type=float, default=3.0)
+    ap.add_argument("--max-age-s", type=float, default=120.0, help="sledzimy monety do tylu s po migracji (trzymane - dluzej)")
+    ap.add_argument("--stake", type=float, default=5.0)
+    ap.add_argument("--capital-sol", type=float, default=1.0)
+    ap.add_argument("--daily-loss-frac", type=float, default=0.10)
+    ap.add_argument("--max-open", type=int, default=5)
+    ap.add_argument("--pause-s", type=float, default=1800.0)
+    ap.add_argument("--max-impact", type=float, default=0.02)
+    ap.add_argument("--min-roundtrip", type=float, default=0.90, help="natychmiastowa sprzedaz musi oddac tyle wydanego SOL")
+    ap.add_argument("--latency-s", type=float, default=2.0, help="opoznienie wykonania (z napiwkiem Jito)")
+    ap.add_argument("--fee-lamports", type=int, default=110000)
+    ap.add_argument("--emergency-tip-lamports", type=int, default=1000000, help="sprzedaz alarmowa: wyzszy napiwek (0.001 SOL)")
+    ap.add_argument("--quote-every-s", type=float, default=3.0)
+    ap.add_argument("--rpc-url", default=os.environ.get("SOLANA_RPC") or "https://api.mainnet-beta.solana.com")
+    ap.add_argument("--jup-url", default="https://lite-api.jup.ag/swap/v1")
+    ap.add_argument("--jup-price-url", default="https://lite-api.jup.ag/price/v3")
+    ap.add_argument("--slippage-bps", type=int, default=1000)
+    ap.add_argument("--live", action="store_true", help=argparse.SUPPRESS)  # bot V3 tylko w symulacji
+    ap.add_argument("--keypair", default="", help=argparse.SUPPRESS)
+    return ap
+
+
+def main():
+    a = parser().parse_args()
+    a.live = False
+    d = Path(a.dir)
+    d.mkdir(parents=True, exist_ok=True)
+    log("start bota V3 (symulacja realna, bez transakcji)")
+    V3Bot(d, a).run()
+
+
+if __name__ == "__main__":
+    main()

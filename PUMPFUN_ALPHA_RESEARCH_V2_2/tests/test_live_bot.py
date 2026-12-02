@@ -590,3 +590,35 @@ def test_summary_has_equity_with_open_positions(tmp_path):
     ls = s["strategies"][0]["live_stats"]
     assert ls["open"] == 1 and ls["open_pnl_usd"] > 0 and ls["equity_usd"] == round(ls["pnl_usd"] + ls["open_pnl_usd"], 2)
     assert s["live"]["equity_usd"] == ls["equity_usd"]
+
+
+def test_auto_pick_rules():
+    now = 1e9
+    rows = {"a:p1": [(now - 60, 0.5, "pump")] * 40, "b:v0": [(now - 60, 0.1, "pump"), (now - 60, -0.05, "pump")] * 20,
+            "c:v0": [(now - 60, 1.0, "pump")] * 10, "d:v0": [(now - 60, 2.0, "inne")] * 40}
+    assert LP.auto_pick(rows, now, group="pump")[0] == "a:p1"
+    assert LP.auto_pick(rows, now)[0] == "d:v0"  # bez filtra grupy
+    assert LP.auto_pick({"a": [(now - 60, -0.1, "pump")] * 50}, now)[0] is None
+    assert LP.auto_pick({"a": [(now - 8 * 3600, 1.0, "pump")] * 50}, now)[0] is None  # poza oknem 6 h
+
+
+def test_runner_auto_uses_simulation(tmp_path):
+    r, m = runner(tmp_path)
+    sim = {"strategies": [{"key": "gradbot:v0", "closed": [{"mint": "Xpump", "exit_ts": time.time() - 60, "live": {"pnl_usd": 0.4, "group": "pump"}}] * 35}]}
+    (tmp_path / "realpaper_summary.json").write_text(json.dumps(sim))
+    LP.save(tmp_path, {**DEF, "profiles": ["auto"], "pump_only": True}, 20)
+    r.step()
+    assert not r.active and r.auto["top2"] == ["gradbot:v0"]  # histereza: pierwsza ocena - jeszcze nie gra
+    r.auto["ts"] = 0
+    r.step()
+    assert r.active == {"gradbot:v0"} and r.auto["pick"] == "gradbot:v0"
+    s = json.loads((tmp_path / "livepart_summary.json").read_text(encoding="utf-8"))
+    assert s["entry_rule"].startswith("AUTO:")
+
+
+def test_auto_choose_hysteresis():
+    assert LP.auto_choose(["a", "b"], None, None) is None
+    assert LP.auto_choose(["a", "b"], ["b", "c"], None) == "b"
+    assert LP.auto_choose(["c", "a"], ["c", "x"], "a") == "a"  # poprzednia nadal z przewaga i w top-2 - zostaje
+    assert LP.auto_choose(["c", "d"], ["c", "x"], "a") == "c"
+    assert LP.auto_choose([], ["c"], "a") is None
