@@ -142,3 +142,28 @@ def test_bot_prefers_fresh_stream_price(tmp_path):
     (tmp_path / "stream_prices.json").write_text(json.dumps(sp))
     b.step()
     assert b.price(SOL, "S")[0] == 1.0
+
+
+def damm_bytes(mint_a, vault_b, sqrt_price):
+    d = bytearray(1112)
+    d[168:200] = b58decode(mint_a)
+    d[200:232] = b58decode(WSOL)
+    d[232:264] = b58decode(addr(6))
+    d[264:296] = b58decode(vault_b)
+    d[456:472] = sqrt_price.to_bytes(16, "little")
+    return bytes(d)
+
+
+def test_meteora_damm_pool_price_and_liquidity(tmp_path):
+    from tools.price_stream import DAMM_PROGRAM, damm_price_sol, decode_damm
+    met, pool, qv = addr(11), addr(12), addr(13)
+    sqrt = int((5e-7 * 1e9 / 1e6) ** 0.5 * 2 ** 64)  # 5e-7 SOL za token (6 miejsc)
+    assert abs(damm_price_sol(decode_damm(damm_bytes(met, qv, sqrt))["sqrt_price"]) - 5e-7) < 1e-12
+    s = _stream(tmp_path, {bonding_curve_address(met): (None, b""), pool: (DAMM_PROGRAM, damm_bytes(met, qv, sqrt))})
+    (tmp_path / "gradbot_summary.json").write_text(json.dumps({"watch": [{"mint": met, "chain": SOL, "symbol": "MET", "pool": pool}]}))
+    s.sync_watch()
+    assert {v["role"] for v in s.subs.values()} == {"damm", "dquote"}
+    _notify(s, pool, damm_bytes(met, qv, sqrt), 21)
+    _notify(s, qv, token_bytes(25 * 10 ** 9), 22)
+    pr = s.prices[met]
+    assert pr["src"] == "damm" and pr["liq_sol"] == 25 and abs(pr["usd"] - 5e-7 * 100) < 1e-9
