@@ -1,0 +1,172 @@
+"""
+Nagrywanie danych do badan (tylko odczyt): kazda migracja na Solanie i probka startow monet pump.fun - pelna tasma transakcji
+z adresami portfeli, zapisywana godzine po zdarzeniu (wtedy wiadomo juz, co sie stalo z moneta).
+
+  {dir}/research/migrations/RRRR-MM-DD/<mint>.json.gz   - migracja: dane z listy + transakcje od 5 min przed migracja
+  {dir}/research/launches/RRRR-MM-DD.jsonl              - kazdy start z monitora forensics (cechy z chwili startu)
+  {dir}/research/launch_tapes/RRRR-MM-DD/<mint>.json.gz - probka --launch-sample startow: transakcje z krzywej
+Dzieki temu kazdy nowy pomysl mozna sprawdzic na dniu, ktorego nie uzylismy do jego wymyslenia (bez dopasowania do przypadku).
+
+  python tools/recorder.py --dir paper_trading
+"""
+import argparse
+import gzip
+import hashlib
+import json
+import os
+import shutil
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from tools.hold_bot import PF, log  # noqa: E402
+from tools.live_bot import CachedGet  # noqa: E402
+
+SOL_CHAIN = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+
+
+def day(ts):
+    return time.strftime("%Y-%m-%d", time.gmtime(max(0, ts)))
+
+
+def slim(t):
+    return {"ts": t.get("blockTimeMs"), "side": t.get("side"), "venue": t.get("venue"), "pool": (t.get("pool") or {}).get("address"),
+            "base": (t.get("baseAmount") or {}).get("raw"), "base_dec": (t.get("baseAmount") or {}).get("decimals"),
+            "quote": (t.get("quoteAmount") or {}).get("raw"), "quote_dec": (t.get("quoteAmount") or {}).get("decimals"),
+            "quote_mint": (t.get("quote") or {}).get("id"), "usd": t.get("valueUsd"), "px": t.get("priceUsd"),
+            "trader": (t.get("trader") or {}).get("address"), "tx": t.get("txId")}
+
+
+class Recorder:
+    def __init__(self, d, a, get=None, clock=time.time):
+        self.dir, self.a, self.clock = d, a, clock
+        self.get = get or CachedGet()
+        self.root = d / "research"
+        self.idx_path = self.root / "index.json"
+        self.root.mkdir(parents=True, exist_ok=True)
+        try:
+            self.idx = json.loads(self.idx_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            self.idx = {}
+        self.idx.setdefault("seen", {})
+        self.idx.setdefault("pending", [])
+
+    def tape(self, mint, since_s, max_pages):
+        out, cur = [], None
+        for _ in range(max_pages):
+            j = self.get(f"{PF}/trades/{SOL_CHAIN}/{mint}?limit=100" + (f"&cursor={cur}" if cur else ""))
+            tr = (j or {}).get("trades") if isinstance(j, dict) else None
+            if not tr:
+                break
+            out += [slim(t) for t in tr]
+            cur = j.get("cursor")
+            if not cur or tr[-1]["blockTimeMs"] / 1000 < since_s:
+                break
+        return out
+
+    def write_gz(self, path, obj):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with gzip.open(path.with_suffix(".tmp"), "wt", encoding="utf-8") as f:
+            json.dump(obj, f)
+        os.replace(path.with_suffix(".tmp"), path)
+
+    def schedule(self, kind, key, ts, meta):
+        if key in self.idx["seen"]:
+            return
+        self.idx["seen"][key] = int(ts)
+        self.idx["pending"].append({"kind": kind, "key": key, "ts": ts, "due": ts + self.a.delay_s, "meta": meta})
+
+    def collect(self):
+        now = self.clock()
+        j = self.get(f"{PF}/coins/boards/graduated?limit=100")
+        for c in (j or {}).get("coins") or [] if isinstance(j, dict) else []:
+            t0 = (c.get("graduated_timestamp") or 0) / 1000
+            if str(c.get("chain_id", "")).startswith("solana") and t0:
+                self.schedule("migration", "m:" + c["mint"], t0, {k: c.get(k) for k in (
+                    "mint", "symbol", "name", "creator", "created_timestamp", "graduated_timestamp", "pump_swap_pool", "pool_address",
+                    "usd_market_cap", "holder_count", "top10_share_bps", "launchpad", "platform", "program", "twitter", "website")})
+        try:
+            fs = json.loads((self.dir / "forensics_summary.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            fs = {}
+        new = []
+        for x in fs.get("launches") or []:
+            key = "l:" + x["mint"]
+            if key in self.idx["seen"]:
+                continue
+            new.append(x)
+            sample = int(hashlib.sha256(x["mint"].encode()).hexdigest()[:8], 16) / 0xFFFFFFFF < self.a.launch_sample
+            if sample:
+                self.schedule("launch", key, x["ts"], {k: x.get(k) for k in ("mint", "creator", "curve", "ts", "dev_pct", "bundle_pct", "score")})
+            else:
+                self.idx["seen"][key] = int(x["ts"])
+        if new:
+            p = self.root / "launches" / f"{day(now)}.jsonl"
+            p.parent.mkdir(parents=True, exist_ok=True)
+            with p.open("a", encoding="utf-8") as f:
+                for x in new:
+                    f.write(json.dumps(x) + "\n")
+
+    def process(self):
+        now = self.clock()
+        due = [x for x in self.idx["pending"] if x["due"] <= now][: self.a.per_cycle]
+        for x in due:
+            self.idx["pending"].remove(x)
+            mint = x["key"][2:]
+            tr = self.tape(mint, x["ts"] - 300, self.a.max_pages)
+            sub = "migrations" if x["kind"] == "migration" else "launch_tapes"
+            self.write_gz(self.root / sub / day(x["ts"]) / f"{mint}.json.gz", {"meta": x["meta"], "recorded_at": int(now), "trades": tr})
+
+    def prune(self):
+        now = self.clock()
+        self.idx["seen"] = {k: t for k, t in self.idx["seen"].items() if now - t < 3 * 86400}
+        cutoff = day(now - self.a.keep_days * 86400)
+        for sub in ("migrations", "launch_tapes"):
+            root = self.root / sub
+            for dd in root.iterdir() if root.exists() else []:
+                if dd.is_dir() and dd.name < cutoff:
+                    shutil.rmtree(dd, ignore_errors=True)
+
+    def save(self):
+        self.idx_path.with_suffix(".tmp").write_text(json.dumps(self.idx), encoding="utf-8")
+        os.replace(self.idx_path.with_suffix(".tmp"), self.idx_path)
+
+    def step(self):
+        self.collect()
+        self.process()
+        self.prune()
+        self.save()
+
+    def run(self):
+        while True:
+            try:
+                self.step()
+            except Exception as e:  # noqa: BLE001
+                log(f"blad nagrywania: {type(e).__name__}: {e}")
+            time.sleep(self.a.interval)
+
+
+def parser():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--dir", default="paper_trading")
+    ap.add_argument("--interval", type=float, default=30.0)
+    ap.add_argument("--delay-s", type=float, default=3600.0, help="tasma zapisywana tyle s po zdarzeniu")
+    ap.add_argument("--launch-sample", type=float, default=0.10, help="ulamek startow z zapisem tasmy")
+    ap.add_argument("--max-pages", type=int, default=150, help="maks. stron po 100 transakcji na monete")
+    ap.add_argument("--per-cycle", type=int, default=20, help="maks. monet zapisywanych w jednym cyklu")
+    ap.add_argument("--keep-days", type=int, default=30)
+    return ap
+
+
+def main():
+    a = parser().parse_args()
+    d = Path(a.dir)
+    d.mkdir(parents=True, exist_ok=True)
+    log("start nagrywania danych (migracje, starty) - tylko odczyt")
+    Recorder(d, a).run()
+
+
+if __name__ == "__main__":
+    main()

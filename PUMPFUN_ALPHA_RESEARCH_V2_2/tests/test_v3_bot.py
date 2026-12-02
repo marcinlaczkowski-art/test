@@ -1,0 +1,185 @@
+"""Bot V3: cechy monety, wyjscie przed zrzutem, pamiec portfeli, stawka, pelny cykl na sztucznym rynku (kontrolowany czas)."""
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from tools.v3_bot import (Memory, V3Bot, buy_sell_ratio, dump_signal, features, kelly_stake, new_buyer_rate,  # noqa: E402
+                          parser)
+
+T0 = 1_000_000.0
+
+
+def tr(ts, side, trader, sol, px=1.0, venue="pump_amm"):
+    return {"key": f"{ts}{trader}{side}{sol}", "ts": ts, "side": side, "venue": venue, "tok": sol * 100 / px, "sol": sol, "usd": sol * 100,
+            "px": px, "trader": trader}
+
+
+def test_features_and_creator_flag():
+    trades = [tr(T0 - 50, "buy", "C", 1.0, venue="pump")] + [tr(T0 + i, "buy", f"W{i}", 0.5, px=1 + i / 10) for i in range(20)]
+    f = features(trades, T0, "C", T0 + 30)
+    assert f["buyers"] == 20 and f["top_share"] == 0.05 and not f["creator_sold"] and f["mom"] > 0.9
+    f = features(trades + [tr(T0 + 3, "sell", "C", 0.1)], T0, "C", T0 + 30)
+    assert f["creator_sold"]
+
+
+def test_dump_signals():
+    early = {"E1"}
+    assert dump_signal([tr(T0 + 5, "sell", "C", 0.01)], T0, "C", early) == "sprzedaje twórca"
+    assert dump_signal([tr(T0 + 5, "sell", "E1", 0.1)], T0, "C", early) == "sprzedaje duży wczesny kupujący"
+    ser = [tr(T0 + 5 + i * 10, "sell", f"S{i}", 0.65 + i * 0.01) for i in range(3)]
+    assert dump_signal(ser, T0, "C", early).startswith("seria podobnych")
+    assert dump_signal([tr(T0 + 5, "sell", "X", 0.3), tr(T0 + 9, "sell", "Y", 1.0)], T0, "C", early) is None
+
+
+def test_buyer_rate_ratio_kelly():
+    trades = [tr(T0 + i, "buy", f"N{i}", 0.1) for i in range(10)]
+    assert new_buyer_rate(trades, T0 + 9, set()) == 10 and new_buyer_rate(trades, T0 + 9, {"N9"}) == 9
+    assert buy_sell_ratio(trades + [tr(T0 + 5, "sell", "Z", 2.0)], T0, T0 + 9) == 0.5
+    assert kelly_stake([0.1] * 50, 5, 72) == 5  # za malo transakcji
+    assert kelly_stake([0.2, 0.1] * 60, 5, 72) == 10  # istotna przewaga -> maks. 2x
+    assert kelly_stake([0.5, -0.5] * 60, 5, 72) == 5  # brak przewagi
+
+
+def test_memory(tmp_path):
+    m = Memory(tmp_path / "wallet_memory.json")
+    coin = {"creator": "C", "early": ["E1", "E2"], "first20": ["E1", "E2", "F"], "dumpers": ["D"], "symbol": "Rug Coin"}
+    m.learn(coin, -0.9, True, T0)
+    assert m.block("C", [], "x").startswith("twórca") and m.block("Z", ["E1", "D"], "x").startswith("wśród") and m.block("Z", [], "RUGCOIN")
+    m.learn({"creator": "G", "first20": ["A", "B"], "symbol": "ok"}, 0.8, False, T0)
+    assert m.good_count(["A", "B", "Q"]) == 2
+    m.prune(T0 + 2 * 86400)
+    assert not m.d["bad_names"] and m.d["bad"]
+    m.save()
+    assert json.loads((tmp_path / "wallet_memory.json").read_text())["good"]["A"] == 1
+
+
+class Clock:
+    def __init__(self):
+        self.t = T0 + 1
+
+    def __call__(self):
+        return self.t
+
+
+class Market:
+    """Lista 'graduated' + tasma transakcji jednej monety (format pump.fun)."""
+
+    def __init__(self):
+        self.trades, self.creator = [], "CRE"
+
+    def raw(self, t):
+        return {"txId": t["key"], "blockTimeMs": t["ts"] * 1000, "side": t["side"], "venue": t["venue"],
+                "baseAmount": {"raw": str(int(t["tok"] * 1e6)), "decimals": 6}, "quoteAmount": {"raw": str(int(t["sol"] * 1e9)), "decimals": 9},
+                "valueUsd": str(t["usd"]), "priceUsd": str(t["px"] / 100 * 1), "trader": {"address": t["trader"]}}
+
+    def get(self, url):
+        if "/boards/graduated" in url:
+            return {"coins": [{"mint": "AAApump", "chain_id": "solana:x", "graduated_timestamp": T0 * 1000, "pump_swap_pool": "P",
+                               "creator": self.creator, "symbol": "AAA"}]}
+        return {"trades": [self.raw(t) for t in self.trades]}
+
+
+class Ex:
+    """Wycena 'Jupitera': cena sprzedazy = self.px (USD/token), kupno po self.px."""
+
+    def __init__(self):
+        self.px, self.impact = 0.01, 0.005
+
+    def sol_usd(self):
+        return 100.0
+
+    def decimals(self, mint):
+        return 6
+
+    def quote(self, i, o, amount):
+        if i.startswith("So1"):
+            return {"outAmount": str(int(amount / 1e9 * 100 / self.px * 1e6)), "priceImpactPct": str(self.impact)}
+        return {"outAmount": str(int(amount / 1e6 * self.px / 100 * 1e9)), "priceImpactPct": "0.001"}
+
+    def exec_price(self, mint, amount, dec, ttl):
+        return self.px
+
+
+def bot(tmp_path):
+    a = parser().parse_args(["--dir", str(tmp_path), "--latency-s", "0", "--fee-lamports", "0", "--emergency-tip-lamports", "0"])
+    clk, m, ex = Clock(), Market(), Ex()
+    return V3Bot(tmp_path, a, get=m.get, executor=ex, clock=clk), clk, m, ex
+
+
+def test_full_cycle_entry_b_and_dump_exit(tmp_path):
+    b, clk, m, ex = bot(tmp_path)
+    m.trades = [tr(T0 + 1 + i, "buy", f"W{i}", 0.4, px=1.0 + i / 20) for i in range(20)]
+    clk.t = T0 + 31
+    b.step()
+    s = b.st["strategies"]
+    assert all(len(s[k]["open"]) == 1 for k in ("BR", "BM", "BS")) and not s["AR"]["open"]
+    p = s["BR"]["open"][0]
+    assert p["live"]["sol_in"] == 50_000_000 and abs(p["entry"] - 0.01) < 1e-9
+    m.trades += [tr(T0 + 40 + i * 5, "sell", f"D{i}", 0.65) for i in range(3)]  # rozdzielanie podazy
+    clk.t = T0 + 60
+    b.step()
+    assert not s["BR"]["open"] and s["BR"]["closed"][0]["reason"].startswith("zrzut: seria podobnych")
+    assert "CRE" in b.mem.d["bad"] and json.loads((tmp_path / "v3sim_summary.json").read_text(encoding="utf-8"))["strategies"]
+
+
+def test_entry_filters_creator_and_roundtrip(tmp_path):
+    b, clk, m, ex = bot(tmp_path)
+    m.trades = [tr(T0 + 1 + i, "buy", f"W{i}", 0.4) for i in range(20)] + [tr(T0 + 2, "sell", "CRE", 0.01)]
+    clk.t = T0 + 31
+    b.step()
+    assert not any(s["open"] for s in b.st["strategies"].values()) and b.coins["AAApump"]["why"]["B"] == "twórca sprzedał"
+    (tmp_path / "x").mkdir()
+    b2, clk2, m2, ex2 = bot(tmp_path / "x")
+    m2.trades = [tr(T0 + 1 + i, "buy", f"W{i}", 0.4, px=1 + i / 20) for i in range(20)]
+    ex2.impact = 0.05  # za duzy wplyw nawet po zmniejszeniu stawki
+    clk2.t = T0 + 31
+    b2.step()
+    assert not b2.st["strategies"]["BR"]["open"] and b2.st["strategies"]["BR"]["blocked"]
+
+
+def test_rigid_target_scale_and_circuit_breaker(tmp_path):
+    b, clk, m, ex = bot(tmp_path)
+    m.trades = [tr(T0 + 1 + i, "buy", f"W{i}", 0.4, px=1 + i / 20) for i in range(20)]
+    clk.t = T0 + 31
+    b.step()
+    s = b.st["strategies"]
+    ex.px = 0.0126  # +26%: S sprzedaje 45%
+    clk.t += 5
+    b.step()
+    assert s["BS"]["open"][0]["levels"] == 1 and s["BS"]["open"][0]["live"]["tokens_left"] < s["BS"]["open"][0]["live"]["tokens"]
+    ex.px = 0.016  # +60%: R zamyka
+    clk.t += 5
+    b.step()
+    assert s["BR"]["closed"][0]["reason"] == "cel +50%" and s["BR"]["closed"][0]["live"]["pnl_usd"] > 0
+    s["AR"]["losses_row"] = 2
+    b.close(s["AR"], {**s["BM"]["open"][0], "live": {**s["BM"]["open"][0]["live"], "sol_out": 0}}, "test", clk.t) if False else None
+    sm = s["BM"]
+    pm = sm["open"][0]
+    pm["live"]["sol_out"] = 0
+    sm["losses_row"] = 2
+    pm["live"]["tokens_left"] = 0
+    b.close(sm, pm, "test", clk.t)
+    assert sm["pause_until"] > clk.t and b.risk_block(sm, clk.t).startswith("pauza")
+
+
+def test_recorder_schedules_and_writes(tmp_path):
+    import gzip
+    from tools.recorder import Recorder, parser as rparser
+    clk = Clock()
+    (tmp_path / "forensics_summary.json").write_text(json.dumps({"launches": [{"mint": f"L{i}pump", "ts": T0, "dev_pct": 1} for i in range(40)]}))
+
+    def get(url):
+        if "/boards/graduated" in url:
+            return {"coins": [{"mint": "Mpump", "chain_id": "solana:x", "graduated_timestamp": T0 * 1000, "symbol": "M"}]}
+        return {"trades": [{"blockTimeMs": (T0 + 10) * 1000, "side": "buy", "venue": "pump_amm", "trader": {"address": "W"}, "txId": "t"}], "cursor": None}
+    r = Recorder(tmp_path, rparser().parse_args(["--dir", str(tmp_path), "--launch-sample", "0.5"]), get=get, clock=clk)
+    r.step()
+    assert any(x["key"] == "m:Mpump" for x in r.idx["pending"]) and (tmp_path / "research" / "launches").exists()
+    n_l = sum(1 for x in r.idx["pending"] if x["kind"] == "launch")
+    assert 5 < n_l < 35  # probka startow
+    clk.t = T0 + 3700
+    r.step()
+    f = list((tmp_path / "research" / "migrations").rglob("Mpump.json.gz"))[0]
+    d = json.load(gzip.open(f, "rt", encoding="utf-8"))
+    assert d["meta"]["symbol"] == "M" and d["trades"][0]["trader"] == "W"
