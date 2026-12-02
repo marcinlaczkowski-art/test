@@ -255,3 +255,19 @@ def test_holddip_reenters_only_after_dip_and_rebound(tmp_path):
     s = json.loads((tmp_path / "holddip_summary.json").read_text(encoding="utf-8"))
     rules = next(x for x in s["strategies"] if x["key"] == "d1")["rules"]
     assert rules["reentry"] == "dip" and rules["res"] == "15s" and not S(b, "v0")["open"]
+
+
+def test_holdpart_sells_in_parts(tmp_path):
+    b, m = _bot(tmp_path, "--name", "holdpart", "--strategies", "v0,h1,h3", events=[_ev("AAA")])
+    m.price["AAA"] = 1.0
+    b.step()
+    m.price["AAA"] = tp_price(1.0, 0.10, 0.03) * 1.001  # +10%: v0 zamyka, h1 sprzedaje 1/3, h3 czeka na +30%
+    b.step()
+    assert not S(b, "v0")["open"] and abs(S(b, "h1")["open"][0]["parts_left"] - 2 / 3) < 1e-6 and S(b, "h3")["open"]
+    m.price["AAA"] = tp_price(1.0, 0.30, 0.03) * 1.001  # +30%: h3 zamyka calosc, h1 sprzedaje druga 1/3
+    b.step()
+    assert not S(b, "h3")["open"] and abs(S(b, "h3")["closed"][0]["result"] - 0.30) < 0.01
+    assert abs(S(b, "h1")["open"][0]["parts_left"] - 1 / 3) < 1e-6
+    m.price["AAA"] = 1.0  # powrot ponizej +10%: h1 sprzedaje reszte (ochrona)
+    b.step()
+    assert not S(b, "h1")["open"] and S(b, "h1")["closed"][0]["reason"].startswith("ochrona reszty")
