@@ -95,6 +95,26 @@ def activity(bars, n=12):
             "move": round(sum(moves) / len(moves), 4) if moves else 0.0}
 
 
+def dip_rebound(bars, dip=0.05, rebound=0.02, look=40, low_n=8, max_up=0.30):
+    """Wejscie na dolku: w ostatnich `look` swiecach byl szczyt, po nim spadek >= dip do dolka (w ostatnich low_n swiecach),
+    a teraz cena odbila od dolka o >= rebound (ale nie wiecej niz max_up - nie gonimy pionowej swiecy) i ostatnia swieca rosnie.
+    bars: [(o, h, l, c, vol)], najnowsza na koncu. Zwraca {"drop", "up", "ok"} albo None (za malo swiec)."""
+    if len(bars) < low_n + 4:
+        return None
+    w = bars[-look:]
+    n = len(w)
+    lo_i = min(range(n - low_n, n), key=lambda i: w[i][2])
+    low = w[lo_i][2]
+    before = w[:lo_i]
+    if not before or low <= 0:
+        return None
+    peak = max(b[1] for b in before)
+    c = w[-1][3]
+    drop, up = low / peak - 1, c / low - 1
+    ok = drop <= -dip and rebound <= up <= max_up and lo_i < n - 1 and c > w[-2][3]
+    return {"drop": round(drop, 4), "up": round(up, 4), "ok": bool(ok)}
+
+
 def is_rising(f):
     """Warunek kupna: trend rosnacy i nie przegrzany."""
     return bool(f) and f["label"] == "ROSNĄCY" and not f["overheated"]

@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from tools.operator_tracker import Alerts, log  # noqa: E402
-from tools.trend import candles_to_bars, is_rising, trend_features  # noqa: E402
+from tools.trend import candles_to_bars, dip_rebound, is_rising, trend_features  # noqa: E402
 
 PF = "https://frontend-api-v3.pump.fun"
 SOL_CHAIN = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
@@ -48,6 +48,9 @@ STRATEGIES = {
     "v0": {"name": "+10% i koniec", "trail": 0.0, "reentry": False},
     "v1": {"name": "+10% i ponowne wejścia", "trail": 0.0, "reentry": True},
     "v3": {"name": "ruchomy cel i ponowne wejścia", "trail": 0.10, "reentry": True},
+    # kopia holddip: ponowne wejscie dopiero na dolku po odbiciu (swiece 15 s), nie zaraz po sprzedazy
+    "d1": {"name": "+10% i ponowne wejścia na dołku", "trail": 0.0, "reentry": "dip"},
+    "d3": {"name": "ruchomy cel i ponowne wejścia na dołku", "trail": 0.10, "reentry": "dip"},
 }
 
 
@@ -96,12 +99,12 @@ def stats(closed, open_pos, stake):
 class Strategy:
     """Jedna strategia: wlasne pozycje, wlasne zamkniecia, wlasne ceny pierwszego wejscia."""
 
-    def __init__(self, key, cfg, a, st, price, alerts, trend=None):
+    def __init__(self, key, cfg, a, st, price, alerts, trend=None, bars=None):
         self.key, self.name, self.a = key, cfg["name"], a
         self.trail, self.reentry = cfg["trail"], cfg.get("reentry", False)
         self.confirm_s = cfg.get("confirm_s", 0)
         self.stop = cfg.get("stop", 0.0)  # >0: wymuszona sprzedaz, gdy cena spadnie o tyle ponizej ceny wejscia (bot popstop)  # >0: wejscie dopiero, gdy po tylu s cena nie jest nizsza niz przy sygnale
-        self.trend = trend
+        self.trend, self.bars = trend, bars
         self.just_closed = set()  # sprzedane w tym cyklu - ponowne wejscie najwczesniej w nastepnym
         self.st = st
         for k, v in (("open", []), ("closed", []), ("first_entry", {}), ("pending", {}), ("skipped", 0)):
@@ -111,8 +114,9 @@ class Strategy:
     def rules(self):
         a = self.a
         return {"take_profit": a.take_profit, "cost_per_side": a.cost, "stake_usd": a.stake, "stop_loss": self.stop or None,
-                "trail": self.trail or None, "reentry": "trend" if self.reentry else None,
-                "reentry_window_h": REENTRY_WINDOW_S // 3600 if self.reentry else None,
+                "trail": self.trail or None, "reentry": ("dip" if self.reentry == "dip" else "trend") if self.reentry else None,
+                "reentry_window_h": (a.dip_window_h if self.reentry == "dip" else REENTRY_WINDOW_S // 3600) if self.reentry else None,
+                **({"dip": a.dip, "rebound": a.rebound, "res": getattr(a, "res", None)} if self.reentry == "dip" else {}),
                 "max_hold_h": a.max_hold_h or None, "max_open": a.max_open, "confirm_s": self.confirm_s or None}
 
     def say(self, kind, text, **kw):
@@ -206,16 +210,27 @@ class Strategy:
                  f"po {(c['exit_ts'] - p['entry_ts']) / 3600:.1f} h ({reason})", mint=p["mint"], result=c["result"])
 
     def reentries(self):
-        """Po sprzedazy (dowolny wynik): ponowne wejscie, gdy trend tokena jest ROSNĄCY i nie przegrzany (do 24 h po wyjsciu)."""
+        """Po sprzedazy (dowolny wynik) ponowne wejscie (do 24 h po wyjsciu):
+        reentry=True - gdy trend tokena jest ROSNĄCY i nie przegrzany,
+        reentry="dip" - na dolku: spadek >= --dip od szczytu i odbicie >= --rebound (swiece --res, kopia holddip; do --dip-window-h)."""
         if not (self.reentry and self.trend):
             return
+        dip_mode = self.reentry == "dip"
+        window = self.a.dip_window_h * 3600 if dip_mode else REENTRY_WINDOW_S
         now = time.time()
         done = set()
         for c in self.st["closed"]:  # najnowsze najpierw - liczy sie ostatnie zamkniecie danego tokena
             if c["mint"] in done:
                 continue
             done.add(c["mint"])
-            if now - c["exit_ts"] > REENTRY_WINDOW_S or c["mint"] in self.just_closed or any(p["mint"] == c["mint"] for p in self.st["open"]):
+            if now - c["exit_ts"] > window or c["mint"] in self.just_closed or any(p["mint"] == c["mint"] for p in self.st["open"]):
+                continue
+            if dip_mode:
+                b = self.bars(c["chain"], c["mint"]) if self.bars else None
+                r = dip_rebound(b, self.a.dip, self.a.rebound) if b else None
+                if r and r["ok"]:
+                    self.enter(c["mint"], c["chain"], c.get("symbol"),
+                               f"ponowne wejscie na dolku: spadek {r['drop']:.0%} od szczytu, odbicie {r['up']:+.0%}", True)
                 continue
             f = self.trend(c["chain"], c["mint"])
             if is_rising(f):
@@ -260,7 +275,7 @@ class HoldBot:
         if unknown:
             raise SystemExit(f"nieznane strategie: {unknown}; dostepne: {list(self.STRATS)}")
         self.strats = [Strategy(k, self.STRATS[k], a, self.st["strategies"].setdefault(k, {}), self.price, self.alerts,
-                                self.trend) for k in keys]
+                                self.trend, self.bars) for k in keys]
         self.last_call = 0.0
 
     def http_get(self, url):
@@ -392,6 +407,11 @@ def parser():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default=os.environ.get("V2_2_PAPER_DIR", str(ROOT / "paper_trading")))
     ap.add_argument("--strategies", default="v0,v1,v3", help=f"lista strategii z: {', '.join(STRATEGIES)}")
+    ap.add_argument("--name", default=None, help="prefiks plikow i nazwa na stronie (kopia bota, np. holddip)")
+    ap.add_argument("--res", default="5m", choices=["15s", "30s", "1m", "5m"], help="swiece do oceny trendu / dolka")
+    ap.add_argument("--dip", type=float, default=0.05, help="ponowne wejscie na dolku: min. spadek od szczytu")
+    ap.add_argument("--rebound", type=float, default=0.02, help="ponowne wejscie na dolku: min. odbicie od dolka")
+    ap.add_argument("--dip-window-h", type=float, default=6.0, help="ile godzin po sprzedazy szukamy dolka")
     ap.add_argument("--take-profit", type=float, default=0.10, help="zysk po kosztach, przy ktorym sprzedajemy (v3: od ktorego dziala ruchomy cel)")
     ap.add_argument("--cost", type=float, default=0.03, help="koszt na strone (prowizja + priorytet + poslizg)")
     ap.add_argument("--stake", type=float, default=10.0, help="stawka na pozycje (USD, papier)")

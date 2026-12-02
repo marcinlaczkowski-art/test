@@ -211,3 +211,47 @@ def test_no_price_no_entry_and_stats(tmp_path):
     st = stats([{"result": 0.1, "entry_ts": 0, "exit_ts": 3600}], [{"unreal": -0.5, "reentry": True}], 10)
     assert st["realized_usd"] == 1.0 and st["unrealized_usd"] == -5.0 and st["equity_usd"] == -4.0 and st["open_underwater"] == 1
     assert st["entries"] == 2 and st["reentries"] == 1 and st["per_entry"] == -0.2
+
+
+def test_dip_rebound_function():
+    from tools.trend import dip_rebound
+    bar = lambda p: (p, p * 1.001, p * 0.999, p, 100)
+    up = [bar(1 + 0.01 * i) for i in range(30)]
+    assert not dip_rebound(up)["ok"]  # sam wzrost - brak dolka
+    dip_then_up = [bar(1.3)] * 10 + [bar(1.3 - 0.03 * i) for i in range(1, 8)] + [bar(1.09), bar(1.12), bar(1.15)]
+    r = dip_rebound(dip_then_up)
+    assert r["ok"] and r["drop"] < -0.05 and r["up"] >= 0.02
+    still_falling = [bar(1.3)] * 10 + [bar(1.3 - 0.03 * i) for i in range(1, 12)]
+    assert not dip_rebound(still_falling)["ok"]
+
+
+def test_holddip_reenters_only_after_dip_and_rebound(tmp_path):
+    shape = {"AAA": [1.0] * 40}
+
+    def get(url):
+        mint = url.split("/")[5].split("?")[0]
+        if "/candles/" in url:
+            t0 = int(time.time()) - len(shape[mint]) * 15
+            return {"candles": [{"openTimeMs": (t0 + i * 15) * 1000, "open": p, "high": p * 1.001, "low": p * 0.999, "close": p,
+                                 "volumeUsd": 100} for i, p in enumerate(shape[mint])]}
+        return {"trades": [{"priceUsd": str(price[mint]), "blockTimeMs": time.time() * 1000}]}
+    price = {"AAA": 1.0}
+    (tmp_path / "radar_summary.json").write_text(json.dumps({"events": [_ev("AAA")]}))
+    b = HoldBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--name", "holddip", "--strategies", "v0,d1",
+                                               "--res", "15s"]), get=get, alerts=Alerts())
+    b.trend_ttl = 0
+    b.step()
+    price["AAA"] = 1.2  # +10% po kosztach -> sprzedaz
+    shape["AAA"] = [1.0 + 0.01 * i for i in range(21)]
+    b.step()
+    d1 = S(b, "d1")
+    assert not d1["open"] and len(d1["closed"]) == 1
+    b.step()
+    assert not d1["open"]  # trend nadal rosnie, ale bez dolka - nie kupuje zaraz po sprzedazy
+    shape["AAA"] = [1.2] * 10 + [1.2 - 0.03 * i for i in range(1, 8)] + [1.01, 1.04, 1.07]
+    price["AAA"] = 1.07
+    b.step()
+    assert d1["open"] and d1["open"][0]["reentry"] and "dolku" in d1["open"][0]["why"]
+    s = json.loads((tmp_path / "holddip_summary.json").read_text(encoding="utf-8"))
+    rules = next(x for x in s["strategies"] if x["key"] == "d1")["rules"]
+    assert rules["reentry"] == "dip" and rules["res"] == "15s" and not S(b, "v0")["open"]

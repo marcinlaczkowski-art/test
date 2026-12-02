@@ -42,6 +42,7 @@
 <nav>
   <a href="/">Radar wzrostów</a>
   <a id="nav-holdbot" href="bot.html">Bot TRZYMA SIĘ</a>
+  <a id="nav-holddip" href="bot.html?bot=holddip">TRZYMA SIĘ — dołki</a>
   <a id="nav-popbot" href="bot.html?bot=popbot">Bot popularne</a>
   <a id="nav-popfast" href="bot.html?bot=popfast">Popularne — szybki</a>
   <a id="nav-popstream" href="bot.html?bot=popstream">Popularne — strumień 1 s</a>
@@ -98,8 +99,9 @@ const tok = p => `<a href="https://pump.fun/coin/${encodeURIComponent(p.mint)}${
 function table(id, head, rows, empty) {
   document.getElementById(id).innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.length ? rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('') : `<tr><td class="mut" colspan="${head.length}">${empty}</td></tr>`}</tbody>`;
 }
-const BOT = ['popbot', 'popfast', 'popstream', 'popsafe', 'popstop', 'gradbot', 'moverbot'].includes(new URLSearchParams(location.search).get('bot')) ? new URLSearchParams(location.search).get('bot') : 'holdbot';
-const POP = BOT !== 'holdbot';
+const BOT = ['holddip', 'popbot', 'popfast', 'popstream', 'popsafe', 'popstop', 'gradbot', 'moverbot'].includes(new URLSearchParams(location.search).get('bot')) ? new URLSearchParams(location.search).get('bot') : 'holdbot';
+const POP = !['holdbot', 'holddip'].includes(BOT);
+if (BOT === 'holddip') { document.getElementById('title').textContent = 'Bot TRZYMA SIĘ — dołki'; document.title = 'PUMPFUN Bot TRZYMA SIĘ dołki'; document.getElementById('cmpnote').textContent = 'Kopia bota TRZYMA SIĘ (te same sygnały z radaru, stawka i koszty). Strategie „na dołku” po sprzedaży nie kupują od razu (oryginał kupował 20–70 s po sprzedaży, prawie po cenie sprzedaży), tylko czekają na dołek: cena spada co najmniej 5% od szczytu z ostatnich 10 min, potem odbija od dołka o 2–30% i ostatnia świeca rośnie (świece 15 s z pump.fun, szukanie do 6 h po sprzedaży). Obok gra „+10% i koniec” bez ponownych wejść. Brak historii świec 15 s — wynik pokaże papier na żywo.'; }
 document.getElementById('nav-' + BOT).classList.add('active');
 if (POP) { document.getElementById('title').textContent = BOT === 'popfast' ? 'Bot POPULARNE — szybki' : BOT === 'popstream' ? 'Bot POPULARNE — strumień 1 s' : BOT === 'popsafe' ? 'Bot POPULARNE — z potwierdzeniem wejścia' : BOT === 'popstop' ? 'Bot POPULARNE — stop-loss −30%' : BOT === 'gradbot' ? 'Bot ŚWIEŻE PUMPSWAP' : BOT === 'moverbot' ? 'Bot NAJWIĘKSI GRACZE' : 'Bot POPULARNE'; document.getElementById('cmpnote').textContent = 'Kupno: szybka moneta z listy Popularne młodsza niż 12 h — w ostatniej godzinie cena przeszła zakres co najmniej 25%, a transakcje były w co najmniej 9 z 12 świec 5 min — z wystarczającym obrotem i płynnością, przy trendzie ROSNĄCYM (ocena 0–6). Bot traduje krótko: sprzedaje najpóźniej po 2 h, także ze stratą. Po sprzedaży kupuje ponownie, jeśli trend dalej rośnie — każda taka para kosztuje ok. 6% (3% za stronę). Ruchomy cel: po +10% sprzedaż przy spadku o 10% od szczytu, nigdy poniżej +10%. Lista Popularne nie ma historii, więc nie ma backtestu; w danych historycznych sama ocena trendu nie poprawiała wyników w kolejnych 2 h — papier na żywo pokaże, czy tu pomaga.'; document.getElementById('watchp').style.display = ''; document.title = BOT === 'popfast' ? 'PUMPFUN Bot popularne szybki' : 'PUMPFUN Bot popularne';
   if (BOT === 'popfast') document.getElementById('cmpnote').textContent = 'Wariant szybki: te same zasady co bot popularne (lista Popularne, monety < 12 h, filtry obrotu i płynności, ruch ceny w ostatniej godzinie ≥ 25%, sprzedaż najpóźniej po 2 h), ale trend liczony ze świec 1 min (okna 4 i 12 min zamiast 20 min i 1 h), a cena otwartych pozycji sprawdzana co 5 s zamiast co 20 s. Gra równolegle ze zwykłym botem popularne, żeby porównać wyniki. Każda para sprzedaż + ponowny zakup kosztuje ok. 6%. Brak historii — wynik pokaże papier na żywo.'; }
@@ -115,7 +117,7 @@ function ruleText(R) {
     + (R.confirm_s ? ` • wejście po potwierdzeniu: kupno, gdy ${R.confirm_s / 60} min po sygnale cena nie jest niższa niż przy sygnale` : '')
     + (R.stop_loss ? ` • stop-loss: sprzedaż, gdy cena spadnie o ${Math.round(R.stop_loss * 100)}% poniżej ceny wejścia` : '')
     + (R.max_hold_h ? `${R.stop_loss ? '' : ' • bez stop-lossa'}, sprzedaż najpóźniej po ${R.max_hold_h < 1 ? Math.round(R.max_hold_h * 60) + ' min' : R.max_hold_h + ' h'}` : ' • spadek: trzymamy (bez stop-lossa)')
-    + (R.reentry ? ` • ponowne wejście po każdej sprzedaży, gdy trend znów rośnie (do ${R.reentry_window_h} h)` : POP ? ' • ponowne kupno: przy kolejnym odczycie listy, jeśli moneta nadal spełnia warunki i trend rośnie' : ' • bez ponownych wejść');
+    + (R.reentry === 'dip' ? ` • ponowne wejście na dołku: spadek ≥ ${Math.round(R.dip * 100)}% od szczytu, potem odbicie ≥ ${Math.round(R.rebound * 100)}% (świece ${esc(R.res || '15s')}, do ${R.reentry_window_h} h po sprzedaży)` : R.reentry ? ` • ponowne wejście po każdej sprzedaży, gdy trend znów rośnie (do ${R.reentry_window_h} h)` : POP ? ' • ponowne kupno: przy kolejnym odczycie listy, jeśli moneta nadal spełnia warunki i trend rośnie' : ' • bez ponownych wejść');
 }
 function render() {
   const d = DATA, now = Date.now() / 1000, L = d.strategies || [];
