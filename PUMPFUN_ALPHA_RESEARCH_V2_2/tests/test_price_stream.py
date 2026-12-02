@@ -49,10 +49,10 @@ def test_decoders():
 
 
 def test_watchlist_solana_young_and_open_positions(tmp_path):
-    (tmp_path / "gradbot_summary.json").write_text(json.dumps({
+    (tmp_path / "realpaper_summary.json").write_text(json.dumps({
         "watch": [{"mint": "A", "chain": SOL, "symbol": "A", "complete": False}, {"mint": "E", "chain": "eip155:56"}],
         "strategies": [{"open": [{"mint": "B", "chain": SOL, "symbol": "B"}]}]}))
-    (tmp_path / "holdbot_summary.json").write_text(json.dumps({"strategies": [{"open": [{"mint": "C", "chain": SOL}]}]}))
+    (tmp_path / "livepart_summary.json").write_text(json.dumps({"strategies": [{"open": [{"mint": "C", "chain": SOL}]}]}))
     w = watchlist(tmp_path)
     assert set(w) == {"A", "B", "C"} and w["A"]["complete"] is False and w["B"]["why"] == "otwarta pozycja"
 
@@ -88,7 +88,7 @@ def _notify(s, account, data, sub_id):
 def test_curve_coin_ticks_and_prices_file(tmp_path):
     curve = bonding_curve_address(JELLY)
     s = _stream(tmp_path, {curve: (PUMP_PROGRAM, curve_bytes(800_000_000 * 10 ** 6, 40 * 10 ** 9))})
-    (tmp_path / "gradbot_summary.json").write_text(json.dumps({"watch": [{"mint": JELLY, "chain": SOL, "symbol": "JELLY"}]}))
+    (tmp_path / "realpaper_summary.json").write_text(json.dumps({"watch": [{"mint": JELLY, "chain": SOL, "symbol": "JELLY"}]}))
     s.sync_watch()
     assert s.subs[curve]["role"] == "curve" and s.ws.sent[0]["method"] == "accountSubscribe"
     _notify(s, curve, curve_bytes(800_000_000 * 10 ** 6, 40 * 10 ** 9), 7)
@@ -103,7 +103,7 @@ def test_graduated_coin_uses_pool_vaults_and_unwatch(tmp_path):
     pool, bv, qv = addr(3), addr(4), addr(5)
     curve = bonding_curve_address(JELLY)
     s = _stream(tmp_path, {curve: (PUMP_PROGRAM, curve_bytes(1, 1, complete=True)), pool: (PUMPSWAP_PROGRAM, pool_bytes(JELLY, bv, qv))})
-    (tmp_path / "holdbot_summary.json").write_text(json.dumps({"strategies": [{"open": [{"mint": JELLY, "chain": SOL}]}]}))
+    (tmp_path / "livepart_summary.json").write_text(json.dumps({"strategies": [{"open": [{"mint": JELLY, "chain": SOL}]}]}))
     s.http_orig = s.http
     s.http = lambda url, body=None: [{"dexId": "pumpswap", "pairAddress": pool, "quoteToken": {"address": WSOL}}] if "dexscreener" in url else s.http_orig(url, body)
     s.sync_watch()
@@ -112,7 +112,7 @@ def test_graduated_coin_uses_pool_vaults_and_unwatch(tmp_path):
     assert JELLY not in s.prices or not s.prices[JELLY].get("usd")  # jedna rezerwa to za malo
     _notify(s, qv, token_bytes(400 * 10 ** 9), 12)
     assert abs(s.prices[JELLY]["usd"] - 400 / 50_000_000 * 100) < 1e-12 and s.prices[JELLY]["liq_sol"] == 400
-    (tmp_path / "holdbot_summary.json").write_text(json.dumps({"strategies": [{"open": []}]}))
+    (tmp_path / "livepart_summary.json").write_text(json.dumps({"strategies": [{"open": []}]}))
     s.last_watch = 0
     s.sync_watch()
     assert not s.subs and s.ws.sent[-1]["method"] == "accountUnsubscribe" and JELLY not in s.prices
@@ -160,7 +160,7 @@ def test_meteora_damm_pool_price_and_liquidity(tmp_path):
     sqrt = int((5e-7 * 1e9 / 1e6) ** 0.5 * 2 ** 64)  # 5e-7 SOL za token (6 miejsc)
     assert abs(damm_price_sol(decode_damm(damm_bytes(met, qv, sqrt))["sqrt_price"]) - 5e-7) < 1e-12
     s = _stream(tmp_path, {bonding_curve_address(met): (None, b""), pool: (DAMM_PROGRAM, damm_bytes(met, qv, sqrt))})
-    (tmp_path / "gradbot_summary.json").write_text(json.dumps({"watch": [{"mint": met, "chain": SOL, "symbol": "MET", "pool": pool}]}))
+    (tmp_path / "realpaper_summary.json").write_text(json.dumps({"watch": [{"mint": met, "chain": SOL, "symbol": "MET", "pool": pool}]}))
     s.sync_watch()
     assert {v["role"] for v in s.subs.values()} == {"damm", "dquote"}
     _notify(s, pool, damm_bytes(met, qv, sqrt), 21)

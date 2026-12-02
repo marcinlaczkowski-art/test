@@ -42,6 +42,16 @@ def group(mint):
     return "pump" if mint.endswith("pump") else "inne"
 
 
+def open_value_usd(p, sol_usd):
+    """Realny wynik otwartej pozycji (USD), gdyby sprzedac teraz: SOL juz odzyskany + pozostale tokeny po ostatniej (realnej)
+    cenie - wydany SOL. None, gdy pozycja nie ma jeszcze wykonanego kupna."""
+    lv = p.get("live") or {}
+    if not lv.get("sol_in") or lv.get("pending_buy") or not sol_usd:
+        return None
+    toks = (lv.get("tokens_left") or 0) / 10 ** lv.get("dec", 6)
+    return lv.get("sol_out", 0) / 1e9 * sol_usd + toks * (p.get("last") or 0) - lv["sol_in"] / 1e9 * sol_usd
+
+
 def count_buys(buys, t0, mode):
     """Kupna od t0 w danym trybie (wpisy [czas, tryb]; stare wpisy bez trybu - sprzed handlu na zywo - pomijamy)."""
     return sum(1 for t in buys if isinstance(t, list) and t[0] >= t0 and t[1] == mode)
@@ -692,9 +702,12 @@ class LiveRunner:
                         g["pnl_usd"] = round(g["pnl_usd"] + lv["pnl_usd"], 2)
                         g["closed"] += 1
                         g["wins"] += lv["pnl_usd"] > 0
+                sol_usd = self.ex.sol_usd()
+                opn = [v for v in (open_value_usd(p, sol_usd) for p in s.st["open"] if (p.get("live") or {}).get("mode") == self.mode) if v is not None]
                 strategies.append({**s.summary(), "key": pid, "name": LP.PROFILES[pid]["label"], "active": pid in self.active,
                                    "live_stats": {"pnl_usd": round(sum(done), 2), "closed": len(done), "wins": sum(1 for x in done if x > 0),
-                                                  "by_group": by}})
+                                                  "open_pnl_usd": round(sum(opn), 2), "open": len(opn),
+                                                  "equity_usd": round(sum(done) + sum(opn), 2), "by_group": by}})
             if self.ex.live and bal is None:
                 bal = b.sol_balance()
         closed = [c for c in self.all_closed() if (c.get("live") or {}).get("mode") == self.mode and c["live"].get("pnl_usd") is not None]
@@ -720,6 +733,8 @@ class LiveRunner:
                          "pnl_today_usd": round(self.pnl_since(day_start(now)), 2),
                          "pending": [x for b in self.bots.values() for x in b.lv.get("pending") or []],
                          "pnl_total_usd": round(sum(x["live"]["pnl_usd"] for x in closed), 2), "closed": len(closed),
+                         "open_pnl_usd": round(sum(x["live_stats"]["open_pnl_usd"] for x in strategies), 2),
+                         "equity_usd": round(sum(x["live"]["pnl_usd"] for x in closed) + sum(x["live_stats"]["open_pnl_usd"] for x in strategies), 2),
                          "wins": sum(1 for x in closed if x["live"]["pnl_usd"] > 0), "blocked": sum(b.lv["blocked"] for b in self.bots.values()),
                          "retry": retry, "failed": failed, "slippage_bps": self.a.slippage_bps,
                          "max_entry_gap": c["max_entry_gap"], "max_impact": c["max_impact"]}}
