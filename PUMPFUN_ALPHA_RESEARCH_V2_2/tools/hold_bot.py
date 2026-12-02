@@ -41,7 +41,8 @@ PF = "https://frontend-api-v3.pump.fun"
 SOL_CHAIN = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
 SIGNAL = "TRZYMA SIĘ"
 REENTRY_WINDOW_S = 24 * 3600
-TREND_TTL_S = 60  # swiece 5 min - wystarczy odswiezac co minute
+TREND_TTL_S = 60  # swiece odswiezamy najwyzej co minute (i nie czesciej niz trwa jedna swieca)
+RES_SLOT = {"15s": 15, "30s": 30, "1m": 60, "5m": 300}  # rozdzielczosci swiec pump.fun v3 (5s nie istnieje)
 
 STRATEGIES = {
     "v0": {"name": "+10% i koniec", "trail": 0.0, "reentry": False},
@@ -207,6 +208,9 @@ class HoldBot:
 
     def __init__(self, d, a, get=None, alerts=None):
         self.dir, self.a = d, a
+        self.NAME = getattr(a, "name", None) or self.NAME  # druga instancja (np. popfast) - osobne pliki
+        self.res = getattr(a, "res", None) or "5m"
+        self.slot = RES_SLOT[self.res]
         self.get = get or self.http_get
         self.alerts = alerts or Alerts(d / f"alerts_{self.NAME}.jsonl")
         self.state_path = d / f"{self.NAME}_state.json"
@@ -220,7 +224,7 @@ class HoldBot:
         if "open" in self.st or "closed" in self.st:  # stan sprzed strategii -> v0
             old = {"open": self.st.pop("open", []), "closed": self.st.pop("closed", [])}
             self.st["strategies"].setdefault("v0", old)
-        self.cache, self.bars_cache, self.trend_ttl = {}, {}, TREND_TTL_S
+        self.cache, self.bars_cache, self.trend_ttl = {}, {}, min(TREND_TTL_S, self.slot)
         keys = [k.strip() for k in a.strategies.split(",") if k.strip()]
         unknown = [k for k in keys if k not in self.STRATS]
         if unknown:
@@ -253,17 +257,18 @@ class HoldBot:
         return self.cache[mint]
 
     def bars(self, chain, mint):
-        """Swiece 5 min z pump.fun v3 -> slupki (tools/trend.py); pamiec podreczna na TREND_TTL_S."""
+        """Swiece (self.res, domyslnie 5 min) z pump.fun v3 -> slupki (tools/trend.py); pamiec podreczna na trend_ttl."""
         now = time.time()
         hit = self.bars_cache.get(mint)
         if hit and now - hit[0] < self.trend_ttl:
             return hit[1]
-        j = self.get(f"{PF}/candles/{chain}/{mint}?res=5m&to={int(now * 1000)}&limit=60")
+        limit = min(300, max(60, 3600 // self.slot + 20))  # co najmniej godzina swiec (filtr ruchu ceny)
+        j = self.get(f"{PF}/candles/{chain}/{mint}?res={self.res}&to={int(now * 1000)}&limit={limit}")
         candles = (j or {}).get("candles") if isinstance(j, dict) else j
         bars = None
         if isinstance(candles, list) and candles:
             try:
-                bars = candles_to_bars(candles, 300)
+                bars = candles_to_bars(candles, self.slot)
             except (KeyError, TypeError, ValueError):
                 bars = None
         self.bars_cache[mint] = (now, bars)

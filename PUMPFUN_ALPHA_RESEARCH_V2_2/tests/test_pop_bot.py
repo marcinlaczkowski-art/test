@@ -30,7 +30,7 @@ class Alerts:
 
 class Market:
     def __init__(self):
-        self.price, self.board, self.shape, self.calls = {}, [], {}, []
+        self.price, self.board, self.shape, self.calls, self.res = {}, [], {}, [], []
 
     def get(self, url):
         self.calls.append(url)
@@ -41,7 +41,10 @@ class Market:
                               for m, ch, age_h in self.board]}
         mint = url.split("/")[5].split("?")[0]
         if "/candles/" in url:
-            return {"candles": candles(self.shape.get(mint, UP))}
+            self.res.append(url.split("res=")[1].split("&")[0])
+            step = {"1m": 60, "5m": 300}[self.res[-1]]
+            shape = self.shape.get(mint, UP)
+            return {"candles": candles(shape * (5 if step == 60 and len(shape) >= 30 else 1), step)}
         if mint not in self.price:
             return None
         return {"trades": [{"priceUsd": str(self.price[mint]), "blockTimeMs": time.time() * 1000}]}
@@ -160,3 +163,26 @@ def test_board_read_not_every_cycle_and_unavailable(tmp_path):
     b.step()
     b.step()
     assert sum("/boards/" in u for u in m.calls) == 1 and not S(b, "v0")["open"]
+
+
+def test_fast_variant_separate_files_and_1m_candles(tmp_path):
+    b, m = _bot(tmp_path, "--strategies", "v0", "--name", "popfast", "--res", "1m", "--interval", "5")
+    m.board = [("YNG", SOL, 5.0)]
+    m.price["YNG"] = 1.0
+    b.step()
+    assert set(m.res) == {"1m"} and S(b, "v0")["open"]
+    s = json.loads((tmp_path / "popfast_summary.json").read_text(encoding="utf-8"))
+    assert s["bot"] == "popfast" and s["res"] == "1m" and s["win_short"] == "4 min" and s["watch"][0]["move"]["n"] == 60
+    assert (tmp_path / "popfast_state.json").exists() and not (tmp_path / "popbot_summary.json").exists()
+
+
+def test_young_coin_uses_available_bars_and_records_listing(tmp_path):
+    b, m = _bot(tmp_path, "--strategies", "v0", "--name", "popfast", "--res", "1m")
+    m.board = [("OLD", SOL, 30.0)]
+    b.step()  # pierwszy odczyt listy - monety z niego sa "przed startem bota"
+    m.board = [("NEW", SOL, 0.4)]
+    m.shape["NEW"] = UP[:25]  # tylko 25 swiec 1 min - mniej niz godzina
+    m.price["NEW"] = 1.0
+    b.step()
+    w = json.loads((tmp_path / "popfast_summary.json").read_text(encoding="utf-8"))["watch"][0]
+    assert w["buy"] and w["move"]["n"] <= 25 and w["listed"]["age_h"] == 0.4 and not w["listed"]["at_start"]

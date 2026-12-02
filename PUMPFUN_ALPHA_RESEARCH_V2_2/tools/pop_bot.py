@@ -11,11 +11,14 @@ Kupno, gdy moneta z listy spelnia WSZYSTKIE warunki (sprawdzane przy kazdym odcz
   * trend ROSNĄCY i nie przegrzany (tools/trend.py, swiece 5 min z pump.fun v3).
 Po sprzedazy ta sama moneta jest kupowana ponownie przy kolejnym odczycie, jesli nadal spelnia warunki (trend rosnie).
 Krotkie trzymanie: pozycja jest sprzedawana najpozniej po --max-hold-h (domyslnie 2 h), takze ze strata.
+Wariant szybki (usluga popfast): --name popfast --res 1m --interval 5 - trend ze swiec 1 min (okna 4 i 12 min),
+cena otwartych pozycji co 5 s; pozostale zasady te same, osobne pliki popfast_*.
 Strategie wyjscia (rownolegle, osobne wyniki): v0 sprzedaz przy +10% po kosztach, v3 ruchomy cel
 (po +10% sprzedaz przy -10% od szczytu, nie nizej niz +10%).
 
   python tools/pop_bot.py --dir paper_trading
 """
+import math
 import sys
 import time
 from pathlib import Path
@@ -23,7 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from tools.hold_bot import PF, HoldBot, log, parser as hold_parser  # noqa: E402
-from tools.trend import activity, is_rising, trend_features  # noqa: E402
+from tools.trend import MIN_BARS, activity, is_rising, trend_features  # noqa: E402
 
 BOARD = f"{PF}/coins/boards/trending"
 POP_STRATEGIES = {
@@ -69,11 +72,17 @@ class PopBot(HoldBot):
 
     def __init__(self, d, a, get=None, alerts=None):
         super().__init__(d, a, get, alerts)
+        mins = self.slot / 60
+        self.TITLE = "Bot POPULARNE" + ("" if self.res == "5m" else f" — szybki (świece {self.res}, cena co {a.interval:g} s)")
+        self.win_short, self.win_long = f"{4 * mins:g} min", f"{12 * mins:g} min"
+        self.act_n = 3600 // self.slot  # filtr ruchu ceny zawsze z ostatniej godziny
+        self.act_min = math.ceil(a.min_active_bars / 12 * self.act_n)
         self.ENTRY_RULE = (f"moneta z listy Popularne młodsza niż {a.max_age_h:g} h, MC ≥ ${a.min_mc / 1000:g}k, obrót 1 h ≥ ${a.min_vol_1h / 1000:g}k, "
                            f"płynność ≥ ${a.min_liq / 1000:g}k, ≥ {a.min_holders} posiadaczy, top 10 ≤ {a.max_top10:.0%}, "
-                           f"szybka (zakres ceny w 1 h ≥ {a.min_range_1h:.0%}, obrót w ≥ {a.min_active_bars}/12 świecach 5 min), "
-                           f"trend ROSNĄCY; sprzedaż najpóźniej po {a.max_hold_h:g} h; po sprzedaży kupuje ponownie, jeśli trend dalej rośnie")
+                           f"szybka (zakres ceny w 1 h ≥ {a.min_range_1h:.0%}, obrót w ≥ {self.act_min}/{self.act_n} świecach {self.res}), "
+                           f"trend ROSNĄCY (świece {self.res}, okna {self.win_short} i {self.win_long}); sprzedaż najpóźniej po {a.max_hold_h:g} h; po sprzedaży kupuje ponownie, jeśli trend dalej rośnie")
         self.st.setdefault("board", {"ts": 0})
+        self.st["board"].setdefault("first_seen", {})  # mint -> kiedy bot pierwszy raz zobaczyl monete na liscie
         self.next_board = 0.0
         self.watch = []
 
@@ -86,7 +95,11 @@ class PopBot(HoldBot):
         if not rows:
             log("lista Popularne niedostepna - pomijam cykl")
             return []
+        first_read = not self.st["board"]["ts"]
         self.st["board"]["ts"] = int(now)
+        seen = self.st["board"]["first_seen"]
+        for k in [k for k, v in seen.items() if now - v["ts"] > 48 * 3600]:
+            del seen[k]
         out, watch = [], []
         for rank, c in rows:
             age_h, why = basic_check(c, self.a, now)
@@ -94,21 +107,24 @@ class PopBot(HoldBot):
                 continue  # stare monety pomijamy calkiem (nie pokazujemy)
             m, ch = c["mint"], c["chain_id"]
             sym = (c.get("symbol") or "").strip() or None
+            fs = seen.setdefault(m, {"ts": int(now), "age_h": round(age_h, 2), "at_start": first_read})
             bars = None if why else self.bars(ch, m)
-            f, act = (trend_features(bars), activity(bars)) if bars else (None, None)
+            n = min(self.act_n, len(bars or []))  # mloda moneta: ruch ceny z tylu swiec, ile ma (min. MIN_BARS)
+            f, act = (trend_features(bars), activity(bars, n)) if bars and len(bars) >= MIN_BARS else (None, None)
+            need = math.ceil(self.act_min * n / self.act_n)
             if not why:
                 if not f or not act:
                     why.append("za mało świec do oceny trendu")
                 elif act["range"] < self.a.min_range_1h:
-                    why.append(f"wolna: zakres ceny w 1 h {act['range']:.0%}")
-                elif act["active"] < self.a.min_active_bars:
+                    why.append(f"wolna: zakres ceny {act['range']:.0%} w {act['n'] * self.slot // 60} min")
+                elif act["active"] < need:
                     why.append(f"mało transakcji: obrót w {act['active']}/{act['n']} świecach")
                 elif not is_rising(f):
                     why.append(f"trend {f['label']} ({f['score']}/6)" + (" — przegrzany" if f["overheated"] else ""))
             watch.append({"rank": rank, "mint": m, "chain": ch, "symbol": sym, "age_h": round(age_h, 2), "mc": c.get("usd_market_cap"),
                           "vol_1h": c.get("volume_1h_usd"), "liq": c.get("canonical_pool_liquidity_usd"), "holders": c.get("holder_count"),
                           "trend": f and {k: f[k] for k in ("label", "score", "overheated", "change_short", "change_long")},
-                          "move": act,
+                          "move": act, "listed": fs,
                           "buy": not why, "why_not": why})
             if not why:
                 out.append({"mint": m, "chain": ch, "symbol": sym,
@@ -118,7 +134,8 @@ class PopBot(HoldBot):
         return out
 
     def extra_summary(self):
-        return {"watch": self.watch, "board_ts": self.st["board"]["ts"]}
+        return {"watch": self.watch, "board_ts": self.st["board"]["ts"], "res": self.res, "interval_s": self.a.interval,
+                "win_short": self.win_short, "win_long": self.win_long}
 
 
 def parser():
@@ -132,7 +149,10 @@ def parser():
     ap.add_argument("--min-holders", type=int, default=100)
     ap.add_argument("--max-top10", type=float, default=0.5, help="maks. udzial 10 najwiekszych portfeli (gdy znany)")
     ap.add_argument("--min-range-1h", type=float, default=0.25, help="min. zakres ceny w ostatniej godzinie (najwyzsza/najnizsza - 1)")
-    ap.add_argument("--min-active-bars", type=int, default=9, help="min. liczba swiec 5 min z obrotem w ostatnich 12")
+    ap.add_argument("--min-active-bars", type=int, default=9,
+                    help="ile z 12 swiec 5 min ma miec obrot (przy innych swiecach przeliczane proporcjonalnie na godzine)")
+    ap.add_argument("--res", default="5m", choices=["15s", "30s", "1m", "5m"], help="swiece do oceny trendu")
+    ap.add_argument("--name", default="popbot", help="prefiks plikow i nazwa na stronie (popfast = wariant szybki)")
     ap.add_argument("--board-every", type=float, default=60.0, help="co ile sekund czytamy liste")
     return ap
 
@@ -141,7 +161,7 @@ def main():
     a = parser().parse_args()
     d = Path(a.dir)
     d.mkdir(parents=True, exist_ok=True)
-    log(f"start bota POPULARNE (PAPIER): szybkie monety < {a.max_age_h:g} h z trendem rosnacym, maks. {a.max_hold_h:g} h w pozycji, strategie {a.strategies}, bez stop-lossa")
+    log(f"start bota {a.name} (PAPIER, swiece {a.res}, cena co {a.interval:g} s): szybkie monety < {a.max_age_h:g} h z trendem rosnacym, maks. {a.max_hold_h:g} h w pozycji, strategie {a.strategies}, bez stop-lossa")
     PopBot(d, a).run()
 
 
