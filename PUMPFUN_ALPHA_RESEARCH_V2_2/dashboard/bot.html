@@ -99,6 +99,11 @@
   <div class="sub" style="margin-top:8px" id="cmpnote">Ponowne wejście: po każdej sprzedaży bot kupuje ten sam token ponownie, gdy jego trend znów jest ROSNĄCY (ocena ≥ 5/6 ze świec 5 min, nie przegrzany), do 24 h od sprzedaży — także gdy cena rośnie dalej bez cofnięcia albo wcześniej spadła poniżej pierwszego zakupu. Każda para sprzedaż + ponowny zakup kosztuje ok. 6%. Ruchomy cel: po osiągnięciu +10% bot sprzedaje, gdy cena spadnie o 10% od szczytu — nigdy poniżej poziomu +10%. <span id="bt">Backtest (2 dni, 83 sygnały) dotyczył poprzednich zasad: +10% i koniec −5,8%, ponowne wejścia ok. −2,5%, ruchomy cel ok. +2,8% na wejście. Obecnych zasad nie testowano — porównanie na żywo.</span></div>
 </div>
 
+<div class="panel" id="dumpp" style="display:none">
+  <h3 style="margin-top:0">Czarna lista — portfele zrzucające (najaktywniejsze)</h3>
+  <div class="wrap"><table id="dumpt"></table></div>
+  <div class="sub">Portfele, które sprzedawały w zrzutach (spadek ≥ 90% w 15 min od szczytu), wcześni kupujący, którzy sprzedali przed dnem, twórcy oraz portfele z ustawionych startów (monitor forensics). Bot V3 odrzuca monetę, gdy twórca jest na liście albo ≥ 2 z pierwszych 20 kupujących.</div>
+</div>
 <div class="panel" id="watchp" style="display:none">
   <h3 style="margin-top:0" id="watchh">Młode monety z listy Popularne — ocena przy ostatnim odczycie</h3>
   <div class="wrap"><table id="watch"></table></div>
@@ -256,6 +261,12 @@ function render() {
       + ((LV.failed || []).length ? 'Ostatnie błędy: ' + LV.failed.slice(0, 5).map(f => `${tm(f.ts)} ${esc(f.symbol || f.mint.slice(0, 6))} ${esc(f.side)}: ${esc(f.error)}`).join(' • ') : 'Brak błędów.');
   }
   if (d.config && d.profiles && !(d.sim && d.sim.static)) ctlFill(d);
+  if (d.dump_wallets && d.dump_wallets.length) {
+    document.getElementById('dumpp').style.display = '';
+    table('dumpt', ['portfel', 'monet', 'sprzedane w zrzutach', 'rola', 'monety'], d.dump_wallets.map(w => [
+      `<a href="https://solscan.io/account/${esc(w.wallet)}" target="_blank" rel="noopener">${esc(w.wallet.slice(0, 6))}…${esc(w.wallet.slice(-4))}</a>`,
+      w.n_coins, w.sold_sol ? w.sold_sol.toFixed(2) + ' SOL' : '–', esc(w.roles.join(', ')), esc(w.coins.join(', '))]), 'brak');
+  }
   if (d.sim && d.sim.static) document.getElementById('resetp').style.display = '';
   [...document.querySelectorAll('#cmp tbody tr')].forEach((tr, i) => tr.classList.toggle('sel', !!L[i] && L[i].key === SEL));
   document.getElementById('tabs').innerHTML = L.map(s => `<button data-k="${esc(s.key)}" class="${s.key === SEL ? 'active' : ''}">${esc(s.name)}</button>`).join('');

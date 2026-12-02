@@ -39,6 +39,26 @@ from tools.live_bot import CachedGet, day_start, group  # noqa: E402
 from tools.live_exec import WSOL, Executor  # noqa: E402
 
 LAMPORTS = 10 ** 9
+SEED = Path(__file__).resolve().parent.parent / "data" / "wallet_memory_seed.json"  # tools/build_wallet_seed.py
+DETAILS = Path(__file__).resolve().parent.parent / "data" / "dump_wallets.json"
+
+
+def top_dumpers(paths, n=25):
+    """Najaktywniejsze portfele z listy zrzucajacych (pliki szczegolow z repozytorium i z serwera) - do strony."""
+    W = {}
+    for p in paths:
+        try:
+            for a, v in (json.loads(Path(p).read_text(encoding="utf-8")).get("wallets") or {}).items():
+                w = W.setdefault(a, {"coins": {}, "sold_sol": 0.0, "roles": set()})
+                for c in v.get("coins", []):
+                    w["coins"][c["mint"]] = c.get("symbol") or c["mint"][:6]
+                w["sold_sol"] = max(w["sold_sol"], v.get("sold_sol", 0))
+                w["roles"] |= set(v.get("roles", []))
+        except (OSError, ValueError):
+            continue
+    rows = [{"wallet": a, "n_coins": len(w["coins"]), "sold_sol": round(w["sold_sol"], 2), "roles": sorted(w["roles"]),
+             "coins": list(w["coins"].values())[:6]} for a, w in W.items()]
+    return sorted(rows, key=lambda r: (-r["n_coins"], -r["sold_sol"]))[:n]
 POST_VENUES = ("pump_amm", "meteora_damm_v2")
 SOL_CHAIN = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
 ENTRIES = {"A": "migracja (2–8 s)", "B": "potwierdzenie (+30 s)"}
@@ -146,7 +166,7 @@ def kelly_stake(results, base, capital_usd, min_n=200):
 # ---------------------------------------------------------------- pamiec portfeli
 
 class Memory:
-    def __init__(self, path):
+    def __init__(self, path, seed=None):
         self.path = path
         try:
             self.d = json.loads(path.read_text(encoding="utf-8"))
@@ -154,6 +174,22 @@ class Memory:
             self.d = {}
         for k in ("bad", "bad_creators", "good", "bad_names"):
             self.d.setdefault(k, {})
+        if seed:
+            self.merge_seed(seed)
+
+    def merge_seed(self, path):
+        """Startowa czarna lista z repozytorium (zrzuty z danych historycznych): dopisuje brakujace wpisy z ich czasem zrzutu."""
+        try:
+            seed = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return 0
+        n = 0
+        for k in ("bad", "bad_creators"):
+            for a, t in (seed.get(k) or {}).items():
+                if a not in self.d[k]:
+                    self.d[k][a] = t
+                    n += 1
+        return n
 
     def prune(self, now):
         """Tworcy - 90 dni; portfele wczesnych kupujacych i sprzedajacych w zrzucie - 30 dni (zrzucil raz != zrzuca zawsze); nazwy - 24 h."""
@@ -203,7 +239,7 @@ class V3Bot:
         self.dir, self.a, self.clock = d, a, clock
         self.get = get or CachedGet()
         self.ex = executor or Executor.from_args(a, {})
-        self.mem = Memory(d / "wallet_memory.json")
+        self.mem = Memory(d / "wallet_memory.json", SEED)
         self.state_path = d / f"{self.NAME}_state.json"
         self.st = {"started": int(clock()), "strategies": {}}
         try:
@@ -523,6 +559,7 @@ class V3Bot:
                           "grad_min": (now - c["t0"]) / 60, "holders": f.get("buyers"), "buy": any(v is None for v in c["why"].values()),
                           "why_not": why or (["czekam na 2/30 s po migracji"] if not c["why"] else []), "pool": c["pool"], "complete": True})
         return {"updated_at_ms": int(now * 1000), "mode": "NA SUCHO", "started": self.st["started"], "bot": self.NAME, "title": "Bot V3",
+                "dump_wallets": getattr(self, "dumpers", []),
                 "prereg": {"primary": list(PRIMARY), "text": "porównanie pierwotne: BR (z wyjściem przed zrzutem) vs BR0 (bez), łącznie pump.fun + inne; "
                            "pierwsza pełna doba = wybór wariantów, druga doba = holdout (bez zmian parametrów)"},
                 "entry_rule": "wszystkie migracje Solany • wejścia A (2–8 s) i B (+30 s) • filtry portfeli • wyjście przed zrzutem",
@@ -573,6 +610,12 @@ class V3Bot:
     def step(self):
         now = self.clock()
         self.maybe_reset(now)
+        if now - getattr(self, "seed_ts", 0) >= 3600:  # czarna lista przebudowana przez nagrywanie (tools/recorder.py)
+            self.seed_ts = now
+            n = self.mem.merge_seed(self.dir / "wallet_memory_seed_live.json")
+            self.dumpers = top_dumpers([DETAILS, self.dir / "dump_wallets.json"])
+            if n:
+                log(f"[{self.NAME}] czarna lista: +{n} wpisow z nagranych danych")
         self.board(now)
         self.candidates(now)
         self.run_queue(now)
