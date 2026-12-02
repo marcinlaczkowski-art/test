@@ -48,7 +48,7 @@ class GradBot(PopBot):
         super().__init__(d, a, get, alerts)
         self.TITLE = "Bot ŚWIEŻE PUMPSWAP"
         self.ENTRY_RULE = (f"moneta Solana tuż po migracji na PumpSwap (< {a.max_grad_min:g} min), ≥ {a.min_holders} posiadaczy, "
-                           f"top 10 ≤ {a.max_top10:.0%}, cena rośnie w ostatnich {a.momentum_bars} min (nie więcej niż +100%); "
+                           f"top 10 ≤ {a.max_top10:.0%}, cena rośnie w ostatnich {a.momentum_bars} min (nie więcej niż +{a.max_momentum:.0%}); "
                            f"sprzedaż najpóźniej po {a.max_hold_h * 60:g} min")
 
     def new_signals(self):
@@ -83,7 +83,7 @@ class GradBot(PopBot):
                     why.append("za mało świec")
                 elif mom <= 0:
                     why.append(f"cena nie rośnie ({mom:+.0%} w {self.a.momentum_bars} min)")
-                elif mom > 1.0:
+                elif mom > self.a.max_momentum:
                     why.append(f"przegrzana ({mom:+.0%} w {self.a.momentum_bars} min)")
             watch.append({"rank": rank, "mint": m, "chain": ch, "symbol": sym, "age_h": round(age_h, 2), "grad_min": round(grad_min, 1),
                           "mc": c.get("usd_market_cap"), "vol_1h": c.get("volume_1h_usd"), "liq": c.get("canonical_pool_liquidity_usd"),
@@ -104,6 +104,8 @@ def parser():
                     max_hold_h=0.25, min_mc=0.0, min_vol_1h=0.0, min_liq=0.0, min_holders=50)  # MC, obrot i plynnosc z pump.fun tuz po migracji sa niepelne (np. MC $0k) - nie filtrujemy po nich
     ap.add_argument("--max-grad-min", type=float, default=10.0, help="kupujemy tylko monety do tylu minut po migracji")
     ap.add_argument("--momentum-bars", type=int, default=3, help="cena ma rosnac w tylu ostatnich swiecach 1 min")
+    ap.add_argument("--max-momentum", type=float, default=1.0,
+                    help="nie kupujemy, gdy cena wzrosla bardziej niz tyle w --momentum-bars swiecach (gradsafe: 0.30)")
     return ap
 
 

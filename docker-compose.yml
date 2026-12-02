@@ -10,6 +10,7 @@
 # - gradbot: fast-trading experiment on Solana coins less than 10 min after migration to PumpSwap (15 min max hold).
 # - moverbot: popstream rules on the pump.fun "movers" list (app tab "Najwieksi gracze").
 # - holddip: copy of holdbot re-entering only on a dip and rebound (15 s candles).
+# - gradsafe: copy of gradbot skipping coins up more than 30% in the last 3 min.
 # - pricestream: per-second prices of watched Solana coins from a Solana node (push, no polling) + tick recording for replay.
 # State lives in the host dir /opt/pumpfun-data (NOT in git): sudo mkdir -p /opt/pumpfun-data && sudo chown 10001 /opt/pumpfun-data
 # Removed in December 2026 (no edge in live paper results or inactive): paper (30-day V2.2 model), velocity scanner, operator tracker.
@@ -178,6 +179,21 @@ services:
       context: .
       dockerfile: Dockerfile.paper
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/hold_bot.py", "--dir", "/data/paper", "--name", "holddip", "--strategies", "v0,d1,d3", "--res", "15s", "--interval", "5", "--api-price-every", "5"]
+    restart: unless-stopped
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 128m
+    cpus: 0.2
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Copy of gradbot without overheated entries: skip coins up more than 30% in the last 3 min
+  gradsafe:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/grad_bot.py", "--dir", "/data/paper", "--name", "gradsafe", "--max-momentum", "0.30"]
     restart: unless-stopped
     volumes:
       - /opt/pumpfun-data:/data
