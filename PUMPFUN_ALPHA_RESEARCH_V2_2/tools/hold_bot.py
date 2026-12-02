@@ -99,7 +99,8 @@ class Strategy:
     def __init__(self, key, cfg, a, st, price, alerts, trend=None):
         self.key, self.name, self.a = key, cfg["name"], a
         self.trail, self.reentry = cfg["trail"], cfg.get("reentry", False)
-        self.confirm_s = cfg.get("confirm_s", 0)  # >0: wejscie dopiero, gdy po tylu s cena nie jest nizsza niz przy sygnale
+        self.confirm_s = cfg.get("confirm_s", 0)
+        self.stop = cfg.get("stop", 0.0)  # >0: wymuszona sprzedaz, gdy cena spadnie o tyle ponizej ceny wejscia (bot popstop)  # >0: wejscie dopiero, gdy po tylu s cena nie jest nizsza niz przy sygnale
         self.trend = trend
         self.just_closed = set()  # sprzedane w tym cyklu - ponowne wejscie najwczesniej w nastepnym
         self.st = st
@@ -109,7 +110,7 @@ class Strategy:
 
     def rules(self):
         a = self.a
-        return {"take_profit": a.take_profit, "cost_per_side": a.cost, "stake_usd": a.stake, "stop_loss": None,
+        return {"take_profit": a.take_profit, "cost_per_side": a.cost, "stake_usd": a.stake, "stop_loss": self.stop or None,
                 "trail": self.trail or None, "reentry": "trend" if self.reentry else None,
                 "reentry_window_h": REENTRY_WINDOW_S // 3600 if self.reentry else None,
                 "max_hold_h": a.max_hold_h or None, "max_open": a.max_open, "confirm_s": self.confirm_s or None}
@@ -177,6 +178,9 @@ class Strategy:
             p.update(last=price, last_ts=int(pts), max=max(p["max"], price), min=min(p["min"], price),
                      unreal=net_return(p["entry"], price, self.a.cost))
             timeout = self.a.max_hold_h and now - p["entry_ts"] >= self.a.max_hold_h * 3600
+            if self.stop and price <= p["entry"] * (1 - self.stop):
+                self.close(p, price, f"stop-loss -{self.stop:.0%}")
+                continue
             if not self.trail:
                 if price >= p["target"]:
                     self.close(p, price, "cel +%d%%" % round(self.a.take_profit * 100))

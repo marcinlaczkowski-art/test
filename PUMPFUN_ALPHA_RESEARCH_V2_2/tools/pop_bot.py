@@ -37,6 +37,9 @@ POP_STRATEGIES = {
     # z potwierdzeniem wejscia (bot popsafe): kupno dopiero, gdy po 2 min cena nie jest nizsza niz przy sygnale
     "c0": {"name": "+10% po potwierdzeniu", "trail": 0.0, "reentry": False, "confirm_s": 120},
     "c3": {"name": "ruchomy cel po potwierdzeniu", "trail": 0.10, "reentry": False, "confirm_s": 120},
+    # z wymuszona sprzedaza przy spadku ceny o 30% od wejscia (bot popstop)
+    "s0": {"name": "+10% ze stop-lossem −30%", "trail": 0.0, "reentry": False, "stop": 0.30},
+    "s3": {"name": "ruchomy cel ze stop-lossem −30%", "trail": 0.10, "reentry": False, "stop": 0.30},
 }
 
 
