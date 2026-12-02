@@ -15,10 +15,14 @@ Zabezpieczenia (blokuja tylko NOWE kupna; sprzedaz otwartych pozycji dziala zaws
   python tools/live_bot.py --dir paper_trading            # na sucho
   LIVE_TRADING=YES python tools/live_bot.py --dir /data/paper --live --keypair /data/keys/livepart.json
 """
+import copy
 import datetime as dt
+import json
 import os
 import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -26,8 +30,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from tools.grad_bot import GRAD_STRATEGIES, GradBot, parser as grad_parser  # noqa: E402
 from tools.hold_bot import Strategy, log  # noqa: E402
 from tools.live_exec import WSOL, Executor  # noqa: E402
+from tools import live_profiles as LP  # noqa: E402
 
 LAMPORTS = 10 ** 9
+NOT_SELECTED = "strategia nie jest wybrana"
+PF_TTL = (("/coins/boards/", 5.0), ("/candles/", 10.0), ("/trades/", 0.9))
 
 
 def day_start(now):
@@ -71,8 +78,9 @@ class LiveBot(GradBot):
     STRATS = GRAD_STRATEGIES
     STRATEGY_CLS = LiveStrategy
 
-    def __init__(self, d, a, get=None, alerts=None, executor=None):
+    def __init__(self, d, a, get=None, alerts=None, executor=None, runner=None, profile=None):
         super().__init__(d, a, get, alerts)
+        self.runner, self.profile = runner, profile
         if len(self.strats) != 1:
             raise SystemExit("bot livepart obsluguje dokladnie jedna strategie (np. --strategies p1)")
         self.ex = executor or Executor.from_args(a, os.environ)
@@ -86,7 +94,12 @@ class LiveBot(GradBot):
         self.lv = lv
         self.balance = (0.0, None)
         self.blocked_seen = set()
-        log(f"bot livepart: tryb {self.mode}" + (f" (powod: {self.ex.why_dry})" if not self.ex.live else f", portfel {self.ex.pubkey}"))
+        if not runner:
+            log(f"bot livepart: tryb {self.mode}" + (f" (powod: {self.ex.why_dry})" if not self.ex.live else f", portfel {self.ex.pubkey}"))
+
+    def lim(self, k):
+        """Limit z ustawien strony (bot z wyborem strategii) albo z argumentow."""
+        return self.runner.cfg[k] if self.runner else getattr(self.a, k)
 
     # --- zabezpieczenia ---
     def stop_file(self):
@@ -109,6 +122,8 @@ class LiveBot(GradBot):
         return v
 
     def buy_block(self):
+        if self.runner:
+            return self.runner.buy_block(self)
         now = time.time()
         if self.stop_file().exists():
             return f"wyłącznik awaryjny ({self.stop_file().name})"
@@ -127,7 +142,7 @@ class LiveBot(GradBot):
 
     def note_blocked(self, mint, symbol, why):
         """Sygnal pominiety przez zabezpieczenie - liczony i logowany raz na monete (sygnaly powtarzaja sie co cykl)."""
-        if mint in self.blocked_seen:
+        if mint in self.blocked_seen or why == NOT_SELECTED:
             return
         self.blocked_seen.add(mint)
         self.lv["blocked"] += 1
@@ -148,10 +163,10 @@ class LiveBot(GradBot):
         def gap(q):  # cena z wyceny Jupitera wobec ceny, przy ktorej bot podjal decyzje
             out = int(q["outAmount"]) / 10 ** dec
             fill = lam / LAMPORTS * sol_usd / out if out else float("inf")
-            if fill > p["entry"] * (1 + self.a.max_entry_gap):
-                return f"cena kupna {fill / p['entry'] - 1:+.0%} wobec ceny bota (limit +{self.a.max_entry_gap:.0%})"
+            if fill > p["entry"] * (1 + self.lim("max_entry_gap")):
+                return f"cena kupna {fill / p['entry'] - 1:+.0%} wobec ceny bota (limit +{self.lim('max_entry_gap'):.0%})"
             return None
-        r = self.ex.swap(WSOL, p["mint"], lam, max_impact=self.a.max_impact, check=gap)
+        r = self.ex.swap(WSOL, p["mint"], lam, max_impact=self.lim("max_impact"), check=gap)
         if not r.get("ok") or not r.get("out_amount"):
             self.fail(p, "kupno", r)
             return False
@@ -162,7 +177,8 @@ class LiveBot(GradBot):
                      "sol_out": 0, "refund": 0, "fill_entry": fill, "slip_entry": fill / p["entry"] - 1, "pnl_usd": None,
                      "fills": [{"ts": int(time.time()), "side": "kupno", "sol": spent, "tokens": tokens, "impact": r.get("impact"),
                                 "route": r.get("route"), "sig": r.get("sig")}]}
-        self.lv["buys"] = [t for t in self.lv["buys"] if t >= day_start(time.time()) - 86400] + [time.time()]
+        buys = self.runner.st if self.runner else self.lv
+        buys["buys"] = [t for t in buys["buys"] if t >= day_start(time.time()) - 86400] + [time.time()]
         self.balance = (0.0, None)
         self.alerts.send("LIVE KUPNO", f"{p.get('symbol') or p['mint'][:8]}: {self.mode} kupno za {spent / LAMPORTS:.4f} SOL "
                          f"(${spent / LAMPORTS * sol_usd:.2f}), cena {fill:.6g} USD ({p['live']['slip_entry']:+.1%} wobec ceny bota)",
@@ -177,7 +193,7 @@ class LiveBot(GradBot):
         if final and self.ex.live:
             bal = self.ex.token_balance(p["mint"])
             if bal is not None:
-                amount = bal
+                amount = min(amount, bal)  # nie wiecej niz wlasne tokeny - ta sama moneta moze byc w kilku strategiach
         if amount <= 0:
             lv["tokens_left"] = 0
             self.finish(p)
@@ -195,7 +211,9 @@ class LiveBot(GradBot):
             return False
         sold = int(r.get("tokens_sold") or amount)
         got = int(r.get("sol_received", r.get("out_amount") or 0))
-        lv["tokens_left"] = max(0, lv["tokens_left"] - sold) if not final else 0
+        lv["tokens_left"] = max(0, lv["tokens_left"] - sold)
+        if final and lv["tokens_left"] <= lv["tokens"] * 1e-6:  # resztki po zaokragleniach
+            lv["tokens_left"] = 0
         lv["sol_out"] += got
         lv["fills"].append({"ts": int(time.time()), "side": "sprzedaż", "sol": got, "tokens": sold, "impact": r.get("impact"),
                             "route": r.get("route"), "sig": r.get("sig")})
@@ -230,7 +248,7 @@ class LiveBot(GradBot):
                 continue
             amount = x["amount"]
             if x["final"] and self.ex.live:
-                amount = self.ex.token_balance(p["mint"]) or amount
+                amount = min(p["live"]["tokens_left"], self.ex.token_balance(p["mint"]) or amount)
             self.lv["retry"].remove(x)
             if not self.sell_amount(p, p["live"], amount, x["final"]):
                 y = next((r for r in self.lv["retry"] if r["key"] == x["key"]), None)
@@ -260,6 +278,212 @@ class LiveBot(GradBot):
                          "slippage_bps": self.a.slippage_bps}}
 
 
+class CachedGet:
+    """Wspolne pobieranie z pump.fun dla wszystkich strategii: jedno zapytanie na adres w krotkim czasie, odstep 0.4 s."""
+
+    def __init__(self, fetch=None):
+        self.fetch = fetch or self.http_get
+        self.cache, self.last = {}, 0.0
+
+    def http_get(self, url):
+        for a in range(3):
+            w = 0.4 - (time.time() - self.last)
+            if w > 0:
+                time.sleep(w)
+            self.last = time.time()
+            try:
+                req = urllib.request.Request(url, headers={"accept": "application/json", "User-Agent": "research-client"})
+                return json.load(urllib.request.urlopen(req, timeout=20))
+            except urllib.error.HTTPError as e:
+                if e.code != 429:
+                    return None
+                time.sleep(10 * (a + 1))
+            except Exception:  # noqa: BLE001
+                time.sleep(2)
+        return None
+
+    def __call__(self, url):
+        ttl = next((t for k, t in PF_TTL if k in url), 0.0)
+        key = url.split("&to=")[0]  # swiece: adres zawiera biezacy czas
+        hit = self.cache.get(key)
+        if hit and time.time() - hit[0] < ttl:
+            return hit[1]
+        j = self.fetch(url)
+        self.cache[key] = (time.time(), j)
+        if len(self.cache) > 2000:
+            self.cache = {k: v for k, v in self.cache.items() if time.time() - v[0] < 60}
+        return j
+
+
+class LiveRunner:
+    """Bot livepart z wyborem strategii na stronie: kazda strategia (tools/live_profiles.py) to osobny LiveBot z wlasnym stanem
+    (livepart-<bot>-<strategia>_state.json); wspolne: portfel, ustawienia (livepart_config.json - strategie, stawka, limity,
+    start/stop) i limity (dzienna strata, kupna dziennie, otwarte pozycje - lacznie dla wszystkich strategii).
+    Wylaczona albo zatrzymana strategia nie kupuje, ale dokancza otwarte pozycje."""
+
+    def __init__(self, d, a, get=None, alerts=None, executor=None):
+        self.dir, self.a = d, a
+        self.ex = executor or Executor.from_args(a, os.environ)
+        self.mode = "NA ŻYWO" if self.ex.live else "NA SUCHO"
+        self.get = get or CachedGet()
+        self.alerts = alerts
+        self.st_path = d / "livepart_runner.json"
+        self.st = {"buys": [], "started": int(time.time())}
+        try:
+            self.st.update(json.loads(self.st_path.read_text(encoding="utf-8")))
+        except (OSError, json.JSONDecodeError):
+            pass
+        old = d / "livepart_state.json"  # stan sprzed wyboru strategii = gradpart p1
+        new = d / "livepart-gradpart-p1_state.json"
+        if old.exists() and not new.exists():
+            os.replace(old, new)
+        self.cfg = LP.load(d, a.max_stake)
+        self.cfg_mtime = None
+        self.active = set()
+        self.bots = {}
+        for pid in LP.PROFILES:
+            if (d / f"{self.bot_name(pid)}_state.json").exists():
+                self.bot(pid)
+        log(f"bot livepart: tryb {self.mode}" + (f" (powod: {self.ex.why_dry})" if not self.ex.live else f", portfel {self.ex.pubkey}"))
+
+    @staticmethod
+    def bot_name(pid):
+        return "livepart-" + pid.replace(":", "-")
+
+    def bot(self, pid):
+        if pid not in self.bots:
+            prof = LP.PROFILES[pid]
+            a = copy.copy(self.a)
+            for k, v in prof["args"].items():
+                setattr(a, k, v)
+            a.name, a.strategies, a.max_open = self.bot_name(pid), prof["strategy"], 1000  # limit otwartych - lacznie, w buy_block
+            a.stake = self.cfg["stake"]
+            self.bots[pid] = LiveBot(self.dir, a, get=self.get, alerts=self.alerts, executor=self.ex, runner=self, profile=pid)
+        return self.bots[pid]
+
+    def reload(self):
+        p = LP.config_path(self.dir)
+        try:
+            m = p.stat().st_mtime
+        except OSError:
+            m = None
+        if m != self.cfg_mtime:
+            self.cfg_mtime = m
+            new = LP.load(self.dir, self.a.max_stake)
+            if {k: v for k, v in new.items() if k != "updated_at"} != {k: v for k, v in self.cfg.items() if k != "updated_at"}:
+                log(f"[live] ustawienia: {new}")
+            self.cfg = new
+        self.active = set(LP.active_ids(self.cfg))
+        for pid in self.active:
+            self.bot(pid)
+        for b in self.bots.values():
+            b.a.stake = self.cfg["stake"]
+
+    def all_closed(self):
+        return [c for b in self.bots.values() for s in b.strats for c in s.st["closed"]]
+
+    def open_count(self):
+        return sum(len(s.st["open"]) for b in self.bots.values() for s in b.strats)
+
+    def pnl_since(self, t0):
+        return sum(c["live"]["pnl_usd"] for c in self.all_closed()
+                   if c.get("exit_ts", 0) >= t0 and (c.get("live") or {}).get("mode") == self.mode and c["live"].get("pnl_usd") is not None)
+
+    def buy_block(self, b):
+        now, c = time.time(), self.cfg
+        if b.profile not in self.active:
+            return NOT_SELECTED
+        if not c["running"]:
+            return "bot zatrzymany (STOP na stronie)"
+        if (self.dir / "livepart_STOP").exists():
+            return "wyłącznik awaryjny (livepart_STOP)"
+        if -self.pnl_since(day_start(now)) >= c["daily_loss_usd"]:
+            return f"dzienny limit straty ${c['daily_loss_usd']:g}"
+        if sum(1 for t in self.st["buys"] if t >= day_start(now)) >= c["max_buys_day"]:
+            return f"limit {c['max_buys_day']} kupn dziennie"
+        if self.open_count() >= c["max_open"]:
+            return f"limit {c['max_open']} otwartych pozycji"
+        if not self.ex.sol_usd():
+            return "brak kursu SOL"
+        if self.ex.live:
+            bal = b.sol_balance()
+            need = (c["stake"] / self.ex.sol_usd() + self.a.reserve_sol) * LAMPORTS
+            if bal is None or bal < need:
+                return f"za mało SOL w portfelu ({(bal or 0) / LAMPORTS:.4f} SOL)"
+        return None
+
+    def busy(self, b):
+        return b.profile in self.active or any(s.st["open"] for s in b.strats) or b.lv["retry"]
+
+    def step(self):
+        self.reload()
+        for pid, b in list(self.bots.items()):
+            if not self.busy(b):
+                continue
+            try:
+                b.step()
+            except Exception as e:  # noqa: BLE001
+                log(f"[live] {pid}: blad cyklu: {type(e).__name__}: {e}")
+        self.save()
+
+    def save(self):
+        now = time.time()
+        p = self.st_path
+        p.with_suffix(".tmp").write_text(json.dumps(self.st), encoding="utf-8")
+        os.replace(p.with_suffix(".tmp"), p)
+        strategies, watch, seen = [], [], set()
+        bal = None
+        for pid in LP.PROFILES:
+            b = self.bots.get(pid)
+            if not b:
+                continue
+            s = b.strats[0]
+            done = [c["live"]["pnl_usd"] for c in s.st["closed"]
+                    if (c.get("live") or {}).get("mode") == self.mode and c["live"].get("pnl_usd") is not None]
+            if pid in self.active:
+                for w in getattr(b, "watch", None) or []:
+                    if w["mint"] not in seen:
+                        seen.add(w["mint"])
+                        watch.append(w)
+            if pid in self.active or s.st["open"] or s.st["closed"]:
+                strategies.append({**s.summary(), "key": pid, "name": LP.PROFILES[pid]["label"], "active": pid in self.active,
+                                   "live_stats": {"pnl_usd": round(sum(done), 2), "closed": len(done), "wins": sum(1 for x in done if x > 0)}})
+            if self.ex.live and bal is None:
+                bal = b.sol_balance()
+        closed = [c for c in self.all_closed() if (c.get("live") or {}).get("mode") == self.mode and c["live"].get("pnl_usd") is not None]
+        failed = sorted((f for b in self.bots.values() for f in b.lv["failed"]), key=lambda f: -f["ts"])[:20]
+        retry = [r for b in self.bots.values() for r in b.lv["retry"]]
+        c = self.cfg
+        any_bot = next(iter(self.bots.values()), None)
+        summ = {"updated_at_ms": int(now * 1000), "mode": self.mode, "started": self.st["started"], "bot": "livepart",
+                "title": "Bot LIVE — świeże PumpSwap",
+                "entry_rule": "wybrane strategie: " + ", ".join(LP.PROFILES[x]["label"] for x in LP.active_ids(c)),
+                "watch": watch, "res": "1m", "interval_s": self.a.interval, "price_sources": dict(any_bot.src) if any_bot else {},
+                "strategies": strategies, "config": c, "limits": {k: list(v) for k, v in LP.LIMITS.items()}, "max_stake": self.a.max_stake,
+                "profiles": [{"id": k, "label": v["label"]} for k, v in LP.PROFILES.items()],
+                "live": {"mode": self.mode, "why_dry": None if self.ex.live else self.ex.why_dry, "wallet": self.ex.pubkey,
+                         "sol_balance": None if bal is None else bal / LAMPORTS, "sol_usd": self.ex.sol_usd(), "stake_usd": c["stake"],
+                         "running": c["running"], "stop": (self.dir / "livepart_STOP").exists(), "daily_loss_usd": c["daily_loss_usd"],
+                         "max_buys_day": c["max_buys_day"], "max_open": c["max_open"], "open": self.open_count(),
+                         "buys_today": sum(1 for t in self.st["buys"] if t >= day_start(now)),
+                         "pnl_today_usd": round(self.pnl_since(day_start(now)), 2),
+                         "pnl_total_usd": round(sum(x["live"]["pnl_usd"] for x in closed), 2), "closed": len(closed),
+                         "wins": sum(1 for x in closed if x["live"]["pnl_usd"] > 0), "blocked": sum(b.lv["blocked"] for b in self.bots.values()),
+                         "retry": retry, "failed": failed, "slippage_bps": self.a.slippage_bps,
+                         "max_entry_gap": c["max_entry_gap"], "max_impact": c["max_impact"]}}
+        p = self.dir / "livepart_summary.json"
+        p.with_suffix(".tmp").write_text(json.dumps(summ), encoding="utf-8")
+        os.replace(p.with_suffix(".tmp"), p)
+
+    def run(self):
+        while True:
+            try:
+                self.step()
+            except Exception as e:  # noqa: BLE001
+                log(f"blad cyklu bota livepart: {type(e).__name__}: {e}")
+            time.sleep(self.a.interval)
+
+
 def parser():
     ap = grad_parser()
     ap.set_defaults(name="livepart", strategies="p1", max_hold_h=1.0, stake=5.0, max_open=3)
@@ -278,6 +502,8 @@ def parser():
     ap.add_argument("--max-entry-gap", type=float, default=0.10,
                     help="nie kupujemy, gdy cena z wyceny jest wyzsza od ceny bota o wiecej niz tyle (0.10 = 10%%)")
     ap.add_argument("--max-sell-impact", type=float, default=0.50, help="sprzedaz z wiekszym wplywem na cene jest ponawiana pozniej")
+    ap.add_argument("--max-stake", type=float, default=float(os.environ.get("LIVE_MAX_STAKE") or 20),
+                    help="najwyzsza stawka mozliwa do ustawienia na stronie (USD)")
     ap.add_argument("--retry-every-s", type=float, default=15.0, help="co ile s ponawiamy nieudana sprzedaz")
     return ap
 
@@ -286,7 +512,7 @@ def main():
     a = parser().parse_args()
     d = Path(a.dir)
     d.mkdir(parents=True, exist_ok=True)
-    LiveBot(d, a).run()
+    LiveRunner(d, a).run()
 
 
 if __name__ == "__main__":

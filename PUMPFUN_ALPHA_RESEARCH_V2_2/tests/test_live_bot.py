@@ -200,3 +200,87 @@ def test_executor_dry_and_live_swap():
 def test_quote_rejects_mismatch(bad):
     a = SimpleNamespace(jup_url="J", slippage_bps=1000)
     assert Executor(a, http=lambda u, b=None: bad).quote(WSOL, "X", 100) is None
+
+
+# --- wybor strategii na stronie (LiveRunner) i usluga ustawien ---
+from tools import live_profiles as LP  # noqa: E402
+from tools.live_bot import LiveRunner  # noqa: E402
+from tools.live_config_server import ConfigApp  # noqa: E402
+
+
+def runner(tmp_path, ex=None, board=(("NEW", SOL, 1.5, "POOL1", 300),)):
+    m = Market("/coins/boards/graduated")
+    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--api-price-every", "0"])
+    r = LiveRunner(tmp_path, a, get=m.get, alerts=Alerts(), executor=ex or FakeEx())
+    m.board = list(board)
+    for b in board:
+        m.price[b[0]] = 1.0
+    return r, m
+
+
+def opened(r):
+    return {pid: [p["mint"] for p in b.strats[0].st["open"]] for pid, b in r.bots.items() if b.strats[0].st["open"]}
+
+
+def test_runner_default_strategy_and_all(tmp_path):
+    r, m = runner(tmp_path, board=(("NEW", SOL, 1.5, "POOL1", 300), ("LATE", SOL, 4.0, "POOL2", 300)))
+    r.step()
+    assert opened(r) == {"gradpart2:p1": ["NEW"]}  # domyslnie ostry filtr: LATE (4 min po migracji) odpada
+    s = json.loads((tmp_path / "livepart_summary.json").read_text(encoding="utf-8"))
+    assert s["config"]["profiles"] == ["gradpart2:p1"] and len(s["profiles"]) == 12 and s["strategies"][0]["active"]
+    LP.save(tmp_path, {**LP.DEFAULT, "profiles": ["all"], "max_open": 5}, 20)
+    r.step()
+    assert r.open_count() == 5 and len(r.bots) == 12  # wszystkie strategie, limit otwartych lacznie
+
+
+def test_runner_stop_keeps_selling_and_switch_keeps_open(tmp_path):
+    r, m = runner(tmp_path)
+    r.step()
+    LP.save(tmp_path, {**LP.DEFAULT, "profiles": ["gradbot:v0"], "running": False}, 20)
+    m.board.append(("NEW2", SOL, 1.0, "POOL3", 300))
+    m.price["NEW2"] = 1.0
+    r.step()
+    assert opened(r) == {"gradpart2:p1": ["NEW"]}  # STOP: brak nowych kupn; stara strategia dalej trzyma pozycje
+    m.price["NEW"] = 3.0  # +150% -> strategia wylaczona sprzedaje mimo STOP
+    r.step()
+    assert not opened(r) and r.bots["gradpart2:p1"].strats[0].st["closed"][0]["live"]["tokens_left"] == 0
+    LP.save(tmp_path, {**LP.DEFAULT, "profiles": ["gradbot:v0"], "running": True}, 20)
+    r.step()
+    assert "gradbot:v0" in opened(r)
+
+
+def test_runner_page_limits_and_stake(tmp_path):
+    ex = FakeEx()
+    r, m = runner(tmp_path, ex)
+    LP.save(tmp_path, {**LP.DEFAULT, "stake": 10, "max_buys_day": 1}, 20)
+    r.step()
+    assert ex.calls[0][2] == 100_000_000  # $10 / $100 za SOL
+    m.board.append(("NEW2", SOL, 1.0, "POOL3", 300))
+    m.price["NEW2"] = 1.0
+    r.step()
+    assert r.open_count() == 1 and r.buy_block(r.bots["gradpart2:p1"]).startswith("limit 1 kupn")
+
+
+def test_runner_migrates_old_state(tmp_path):
+    (tmp_path / "livepart_state.json").write_text(json.dumps({"strategies": {"p1": {"open": [], "closed": []}}}))
+    r, m = runner(tmp_path)
+    assert (tmp_path / "livepart-gradpart-p1_state.json").exists() and "gradpart:p1" in r.bots
+
+
+def test_config_app_password_lockout_and_merge(tmp_path):
+    now = [1000.0]
+    app = ConfigApp(tmp_path, "sekretne-haslo", 20, clock=lambda: now[0])
+    assert ConfigApp(tmp_path, "krotkie", 20).update({"password": "krotkie"})[0] == 403
+    assert app.update({"password": "sekretne-haslo", "stake": 50})[0] == 400
+    code, j = app.update({"password": "sekretne-haslo", "profiles": ["all"], "max_open": 6})
+    assert code == 200 and j["config"]["profiles"] == ["all"] and j["config"]["stake"] == 5.0
+    code, j = app.update({"password": "sekretne-haslo", "running": False})
+    assert j["config"]["max_open"] == 6 and j["config"]["running"] is False  # pozostale pola bez zmian
+    for _ in range(5):
+        assert app.update({"password": "zle"})[0] == 401
+    assert app.update({"password": "sekretne-haslo", "running": True})[0] == 429
+    now[0] += 601
+    assert app.update({"password": "sekretne-haslo", "running": True})[0] == 200
+    assert app.update({"password": "sekretne-haslo", "profiles": ["nie:ma"]})[0] == 400
+    assert app.update({"password": "sekretne-haslo", "running": "false"})[0] == 400
+    assert app.info()["config"]["running"] is True and "password" not in json.dumps(app.info())
