@@ -167,6 +167,8 @@ if (BOT === 'v3sim') { document.getElementById('cmpnote').textContent = 'Bot V3 
   + 'Odrzuca: twórca coś sprzedał, portfele z czarnej listy (wcześniejsze zrzuty), nazwy zrzucone w 24 h, wpływ na cenę > 2%, natychmiastowa sprzedaż oddałaby < 90% (drogie początki pul). '
   + 'Wyjścia: R +50% albo 2 min; M — połowa przy spadku napływu nowych kupujących, całość gdy spadek nie zostaje wchłonięty; S — 45% przy +25%, 45% przy +50%, 10% na loterię. '
   + 'BP2/BP5/BP30/BP60 — wejście B, 1/3 przy +50%, 1/3 przy +100%, reszta przy +150%, najpóźniej po 2 / 5 / 30 / 60 min. '
+  + 'AT5/AT30/AT60 (wejście A) i BT5/BT30 (wejście B) — polowanie na najwyższy zysk: ruchomy cel od +20%, sprzedaż przy −20% od szczytu (nie niżej niż +10%), najpóźniej po 5 / 30 / 60 min. '
+  + 'AD30/BD30 — ruchomy cel, a po zyskownej sprzedaży obserwacja trendu i ponowne wejścia na dołkach (spadek ≥ 20%, odbicie ≥ 5%, kupno ≥ 1,2× sprzedaży, cena nad pierwszym wejściem): 1/3 przy +10%, 1/3 przy +20%, reszta przy +30%, strata −15% albo 10 min; do 5 cykli w 60 min. '
   + 'Każdy wariant: natychmiastowe wyjście przed zrzutem (sprzedaje twórca / duży wczesny kupujący / seria podobnych sprzedaży z różnych portfeli), kapitał 1 SOL, dzienny limit straty 10%, maks. 5 pozycji, '
   + 'po 3 stratach z rzędu 30 min pauzy; stawka $5 (pół Kelly dopiero po 100 transakcjach z istotnym zyskiem). Opóźnienie 2 s, opłaty i napiwek Jito wliczone.'; document.getElementById('watchh').textContent = 'Migracje z ostatnich 2 min — ocena wejść A i B'; }
 if (BOT === 'realpaper2') { document.getElementById('cmpnote').textContent = 'Druga symulacja realna — te same 16 strategii, wyceny Jupitera, opóźnienie 5 s i opłaty co w „Symulacji realnej”, '

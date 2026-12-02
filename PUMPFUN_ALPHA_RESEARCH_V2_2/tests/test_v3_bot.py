@@ -253,3 +253,35 @@ def test_partial_variants_levels_and_time_limits(tmp_path):
     b.step()
     b.step()
     assert not s["BP60"]["open"] and s["BP60"]["closed"][0]["live"]["pnl_usd"] > 0
+
+
+def test_find_dip_and_trailing_and_ladder(tmp_path):
+    from tools.v3_bot import find_dip
+    base = [tr(T0 + i, "buy", f"U{i}", 0.5, px=1.0 + i * 0.05) for i in range(10)]  # wzrost do 1.45
+    fall = [tr(T0 + 10 + i, "sell", f"S{i}", 0.5, px=1.45 - i * 0.08) for i in range(5)]  # spadek do 1.13 (-22%)
+    rebound = [tr(T0 + 16 + i, "buy", f"R{i}", 1.0, px=1.13 + i * 0.03) for i in range(4)]  # odbicie do 1.22 przy przewadze kupna
+    d = find_dip(base + fall + rebound, T0, 1.0, T0 + 20)
+    assert d and d["low"] < d["peak"] * 0.8 and d["last"] >= d["low"] * 1.05
+    assert find_dip(base + fall + rebound, T0, 1.3, T0 + 20) is None  # cena ponizej pierwszego wejscia - brak trendu
+    assert find_dip(base + fall, T0, 1.0, T0 + 20) is None  # brak odbicia
+    b, clk, m, ex = bot(tmp_path)
+    m.trades = [tr(T0 + 1 + i, "buy", f"W{i}", 0.4, px=1 + i / 20) for i in range(20)]
+    clk.t = T0 + 31
+    b.step()
+    s = b.st["strategies"]
+    assert s["BT5"]["open"] and s["BD30"]["open"]
+    ex.px = 0.02  # +100%: ruchomy cel uzbrojony
+    clk.t += 5
+    b.step()
+    ex.px = 0.0155  # -22,5% od szczytu -> sprzedaz
+    clk.t += 5
+    b.step()
+    assert s["BT5"]["closed"][0]["reason"].startswith("ruchomy cel") and s["BT5"]["closed"][0]["live"]["pnl_usd"] > 0
+    assert "AAApump" in s["BD30"]["dipwatch"]  # po zyskownej sprzedazy - obserwacja dolkow
+    p = {"mint": "AAApump", "levels": 0, "cycle": 1, "live": {"tokens": 3000, "tokens_left": 3000}}
+    sold = []
+    b.sell = lambda st, pos, frac, reason, now, emergency=False, final=False: sold.append((round(frac, 3), reason))
+    b.ladder(s["BD30"], p, 0.11, 30, clk.t)
+    b.ladder(s["BD30"], p, 0.21, 40, clk.t)
+    b.ladder(s["BD30"], p, 0.31, 50, clk.t)
+    assert [x[0] for x in sold] == [0.333, 0.333, 1.0] and "+30%" in sold[-1][1]
