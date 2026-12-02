@@ -4,6 +4,7 @@
 # - holdbot: paper trading on "TRZYMA SIE" signals, strategy v0 only (+10%; re-entry variants removed 2.12 as losing).
 # - gradbot: fast-trading experiment on Solana coins less than 10 min after migration to PumpSwap (15 min max hold).
 # - holddip: copy of holdbot re-entering only on a dip and rebound (15 s candles).
+# - holdpart: copy of holdbot selling in parts at +10/+30/+60% or at +30%, instead of everything at +10%.
 # - gradsafe: copy of gradbot skipping coins up more than 30% in the last 3 min.
 # - gradpart: copy of gradbot taking profit in parts at +50%, +100%, +150% (up to 60 min).
 # - pricestream: per-second prices of watched Solana coins from a Solana node (push, no polling) + tick recording for replay.
@@ -70,6 +71,21 @@ services:
       context: .
       dockerfile: Dockerfile.paper
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/grad_bot.py", "--dir", "/data/paper"]
+    restart: unless-stopped
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 128m
+    cpus: 0.2
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Copy of the hold bot holding longer when in profit: parts at +10/+30/+60% (with and without protection) and +30% and done
+  holdpart:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/hold_bot.py", "--dir", "/data/paper", "--name", "holdpart", "--strategies", "v0,h1,h2,h3"]
     restart: unless-stopped
     volumes:
       - /opt/pumpfun-data:/data

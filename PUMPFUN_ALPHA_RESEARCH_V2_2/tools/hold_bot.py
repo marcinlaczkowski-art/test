@@ -51,6 +51,12 @@ STRATEGIES = {
     # kopia holddip: ponowne wejscie dopiero na dolku po odbiciu (swiece 15 s), nie zaraz po sprzedazy
     "d1": {"name": "+10% i ponowne wejścia na dołku", "trail": 0.0, "reentry": "dip"},
     "d3": {"name": "ruchomy cel i ponowne wejścia na dołku", "trail": 0.10, "reentry": "dip"},
+    # kopia holdpart: dluzsze trzymanie przy zysku - sprzedaz czesciami albo wyzszy cel
+    "h1": {"name": "częściowo +10/+30/+60%, reszta chroniona na +10%", "trail": 0.0, "reentry": False,
+           "partials": [[0.10, 1 / 3], [0.30, 1 / 3], [0.60, 1 / 3]], "protect": 0.10},
+    "h2": {"name": "częściowo +10/+30/+60%, bez ochrony", "trail": 0.0, "reentry": False,
+           "partials": [[0.10, 1 / 3], [0.30, 1 / 3], [0.60, 1 / 3]]},
+    "h3": {"name": "+30% i koniec", "trail": 0.0, "reentry": False, "partials": [[0.30, 1.0]]},
 }
 
 
