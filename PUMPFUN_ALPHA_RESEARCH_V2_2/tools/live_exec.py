@@ -77,6 +77,7 @@ class Executor:
         self.live = bool(signing_key and pubkey)
         self.sol_cache = (0.0, None)
         self.dec_cache = {}
+        self.px_cache, self.cooldown = {}, 0.0
 
     @classmethod
     def from_args(cls, a, env):
@@ -181,6 +182,30 @@ class Executor:
         return sum(x[1] for x in self.token_accounts(mint)) if self.live else None
 
     # --- transakcje ---
+    def exec_price(self, mint, amount, dec, ttl):
+        """Realna cena tokena (USD): ile SOL dalaby sprzedaz `amount` teraz (wycena Jupitera, z oplatami pul i wplywem na cene).
+        Pamiec na `ttl` s na monete. Brak trasy = moneta bez plynnosci -> cena prawie 0. Blad sieci / limit -> None."""
+        hit = self.px_cache.get(mint)
+        if hit and time.time() - hit[0] < ttl:
+            return hit[1]
+        if time.time() < self.cooldown or amount <= 0:
+            return hit[1] if hit else None
+        q = self.http(f"{self.a.jup_url}/quote?inputMint={mint}&outputMint={WSOL}&amount={int(amount)}"
+                      f"&slippageBps={self.a.slippage_bps}&restrictIntermediateTokens=true")
+        sol = self.sol_usd()
+        if isinstance(q, dict) and "outAmount" in q and sol:
+            px = int(q["outAmount"]) / 1e9 * sol / (amount / 10 ** dec)
+        elif isinstance(q, dict) and "ROUTE" in str(q.get("errorCode") or q.get("error") or "").upper():
+            px = 1e-15  # nikt nie kupi - tokeny bez wartosci
+        else:
+            if "429" in str((q or {}).get("error")):
+                self.cooldown = time.time() + 10
+            return hit[1] if hit else None
+        self.px_cache[mint] = (time.time(), px)
+        if len(self.px_cache) > 500:
+            self.px_cache = {k: v for k, v in self.px_cache.items() if time.time() - v[0] < 600}
+        return px
+
     def quote(self, in_mint, out_mint, amount):
         if amount <= 0:
             return None

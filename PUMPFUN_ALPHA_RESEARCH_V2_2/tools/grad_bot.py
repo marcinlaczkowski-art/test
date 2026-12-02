@@ -95,6 +95,8 @@ class GradBot(PopBot):
             m, ch = c["mint"], c["chain_id"]
             sym = (c.get("symbol") or "").strip() or None
             age_h, why = basic_check(c, self.a, now)
+            if getattr(self.a, "pump_only", False) and not (m.endswith("pump") and c.get("pump_swap_pool")):
+                why.insert(0, "nie pump.fun (inny launchpad - płynność można wycofać)")
             created_ts = (c.get("created_timestamp") or 0) / 1000
             launch_grad = (grad_ts - created_ts) / 60 if created_ts else None
             if self.a.min_launch_grad_min and (launch_grad is None or launch_grad < self.a.min_launch_grad_min):
@@ -167,6 +169,7 @@ def parser():
     ap.add_argument("--block-copies", action="store_true", help="pomijaj monety o nazwie wczesniejszej, innej monety")
     ap.add_argument("--rug-loss", type=float, default=0.50, help="strata, po ktorej blokujemy nazwe monety (kazdy mint)")
     ap.add_argument("--rug-block-h", type=float, default=24.0, help="na ile godzin blokujemy nazwe po takiej stracie")
+    ap.add_argument("--pump-only", action="store_true", help="tylko monety pump.fun (pula PumpSwap z migracji, adres ...pump)")
     ap.add_argument("--max-momentum", type=float, default=1.0,
                     help="nie kupujemy, gdy cena wzrosla bardziej niz tyle w --momentum-bars swiecach (gradsafe: 0.30)")
     return ap
