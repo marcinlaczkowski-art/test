@@ -15,6 +15,9 @@
   nav a { background:var(--panel); color:var(--muted); border:1px solid var(--border); padding:7px 12px; border-radius:6px; font-weight:600; font-size:.82rem; text-decoration:none; }
   nav a.active { color:var(--accent); border-color:var(--accent); background:#1e293b; }
   .sub { font-size:.8rem; color:var(--muted); margin-bottom:10px; }
+  th.em, td.em { background: rgba(56,189,248,.10); border-left: 2px solid var(--accent); font-weight: 700; }
+  th.em { text-decoration: underline; text-underline-offset: 3px; color: var(--text); }
+  td.em { font-size: 1.02rem; }
   .ctl { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; }
   .ctl label { display:flex; flex-direction:column; font-size:.78rem; color:var(--muted); gap:3px; }
   .ctl input, .ctl select { font:inherit; font-size:.9rem; padding:5px 7px; border-radius:6px; border:1px solid var(--border); background:transparent; color:inherit; max-width:100%; }
@@ -129,7 +132,8 @@ const evm = c => String(c || '').startsWith('eip155:');
 const net = c => NETS[c] || 'sieć ' + String(c).split(':')[1];
 const tok = p => `<a href="https://pump.fun/coin/${encodeURIComponent(p.mint)}${evm(p.chain) ? '?chain=' + encodeURIComponent(p.chain) : ''}" target="_blank" rel="noopener noreferrer">${esc(p.symbol || p.mint.slice(0, 8) + '…')}</a>${evm(p.chain) ? ` <span class="mut">${esc(net(p.chain))}</span>` : ''}${p.reentry ? ' <span class="mut">(ponowne)</span>' : ''}`;
 function table(id, head, rows, empty) {
-  document.getElementById(id).innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.length ? rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('') : `<tr><td class="mut" colspan="${head.length}">${empty}</td></tr>`}</tbody>`;
+  const cell = (t, c) => c && typeof c === 'object' && 'em' in c ? `<${t} class="em">${c.em}</${t}>` : `<${t}>${c}</${t}>`;
+  document.getElementById(id).innerHTML = `<thead><tr>${head.map(h => cell('th', h)).join('')}</tr></thead><tbody>${rows.length ? rows.map(r => `<tr>${r.map(c => cell('td', c)).join('')}</tr>`).join('') : `<tr><td class="mut" colspan="${head.length}">${empty}</td></tr>`}</tbody>`;
 }
 const BOT = ['livepart', 'realpaper', 'realpaper2'].includes(new URLSearchParams(location.search).get('bot')) ? new URLSearchParams(location.search).get('bot') : 'livepart';
 const POP = !['holdbot', 'holddip', 'holdpart'].includes(BOT);
@@ -219,10 +223,14 @@ function render() {
   if (!L.some(s => s.key === SEL)) SEL = L[0].key;
   const S0 = L[0].rules;
   document.getElementById('rules').innerHTML = `Wejście: ${esc(d.entry_rule || 'każdy nowy sygnał TRZYMA SIĘ z radaru')} • stawka $${S0.stake_usd} • koszt ${Math.round(S0.cost_per_side * 100)}%/stronę • działa od ${tm(d.started)} • aktualizacja ${Math.round(now - d.updated_at_ms / 1000)} s temu${d.price_sources && BOT === 'popstream' ? ` • ceny: strumień co ~1 s ${d.price_sources.stream} / API ${d.price_sources.api} (od startu)` : ''}`;
-  table('cmp', ['strategia', 'wejść (ponownych)', 'zamknięte', 'trafność', 'zrealizowane', 'otwarte (na minusie)', 'niezrealizowane', 'wynik łączny', 'na wejście', ...(d.live ? ['wynik realny (zamknięte)', 'pump.fun', 'inne launchpady'] : [])],
-    L.map(s => { const t = s.stats; return [`<a href="#${esc(s.key)}" data-k="${esc(s.key)}">${esc(s.name)}</a>` + (s.active === false ? ' <span class="mut">(wyłączona — dokańcza pozycje)</span>' : ''), `${t.entries} (${t.reentries})`, t.closed,
+  table('cmp', ['strategia', ...(d.live ? [{em: 'ZYSK REALNY<br><span class="mut">zamknięte</span>'}, {em: 'STAN TERAZ<br><span class="mut">zamknięte + otwarte</span>'}] : []),
+    'wejść (ponownych)', 'zamknięte', 'trafność', 'zrealizowane', 'otwarte (na minusie)', 'niezrealizowane', 'wynik łączny', 'na wejście', ...(d.live ? ['pump.fun', 'inne launchpady'] : [])],
+    L.map(s => { const t = s.stats, ls = s.live_stats || {}; return [`<a href="#${esc(s.key)}" data-k="${esc(s.key)}">${esc(s.name)}</a>` + (s.active === false ? ' <span class="mut">(wyłączona — dokańcza pozycje)</span>' : ''),
+      ...(d.live ? [{em: s.live_stats ? `${usd(ls.pnl_usd)} <span class="mut">(${ls.closed})</span>` : '–'},
+                    {em: ls.equity_usd != null ? `${usd(ls.equity_usd)} <span class="mut">(+${ls.open || 0} otw.)</span>` : '–'}] : []),
+      `${t.entries} (${t.reentries})`, t.closed,
       t.win_rate == null ? '–' : Math.round(t.win_rate * 100) + '%', usd(t.realized_usd), `${t.open} (${t.open_underwater})`, usd(t.unrealized_usd),
-      usd(t.equity_usd), pct(t.per_entry), ...(d.live ? [s.live_stats ? `${usd(s.live_stats.pnl_usd)} <span class="mut">(${s.live_stats.closed})</span>` : '–',
+      usd(t.equity_usd), pct(t.per_entry), ...(d.live ? [
         ...['pump', 'inne'].map(g => { const x = s.live_stats && s.live_stats.by_group && s.live_stats.by_group[g]; return x ? `${usd(x.pnl_usd)} <span class="mut">(${x.wins}/${x.closed})</span>` : '–'; })] : [])]; }), 'brak strategii');
   const LV = d.live;
   if (LV) {
@@ -230,7 +238,7 @@ function render() {
     document.getElementById('livek').style.display = ''; document.getElementById('livenote').style.display = '';
     document.getElementById('livek').innerHTML = [['tryb', esc(LV.mode) + (LV.running === false ? ' <span class="neg">— STOP</span>' : LV.running ? ' <span class="pos">— działa</span>' : '') + (LV.stop ? ' <span class="neg">(wyłącznik)</span>' : '')],
       ['otwarte pozycje', LV.max_open ? `${LV.open} / ${LV.max_open}` : '–'],
-      ['wynik realny łącznie', usd(LV.pnl_total_usd)], ['wynik realny dziś', usd(LV.pnl_today_usd)], ['zamknięte realnie (z zyskiem)', `${LV.closed} (${LV.wins})`],
+      ['zysk realny (zamknięte)', usd(LV.pnl_total_usd)], ['stan teraz (zamknięte + otwarte)', usd(LV.equity_usd)], ['wynik realny dziś', usd(LV.pnl_today_usd)], ['zamknięte realnie (z zyskiem)', `${LV.closed} (${LV.wins})`],
       ['kupna dziś', `${LV.buys_today} / ${LV.max_buys_day}`], ['saldo portfela', LV.sol_balance == null ? '–' : LV.sol_balance.toFixed(4) + ' SOL'],
       ['pominięte przez zabezpieczenia', LV.blocked], ['sprzedaże do ponowienia', (LV.retry || []).length], ['kupna w sprawdzaniu', (LV.pending || []).length]]
       .map(([k, v]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');

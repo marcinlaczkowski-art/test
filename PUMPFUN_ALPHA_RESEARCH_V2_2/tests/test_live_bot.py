@@ -578,3 +578,15 @@ def test_reset_endpoint_for_both_simulations(tmp_path):
     app = ConfigApp(tmp_path, "sekretne-haslo", 20)
     assert app.reset({"password": "sekretne-haslo"}, "realpaper2")[0] == 200 and (tmp_path / "realpaper2_RESET").exists()
     assert app.reset({"password": "sekretne-haslo"}, "livepart")[0] == 404 and not (tmp_path / "livepart_RESET").exists()
+
+
+def test_summary_has_equity_with_open_positions(tmp_path):
+    r, m = runner(tmp_path)
+    r.step()
+    m.price["NEW"] = 2.0  # otwarta pozycja wyceniona wyzej
+    m.board = []
+    r.step()
+    s = json.loads((tmp_path / "livepart_summary.json").read_text(encoding="utf-8"))
+    ls = s["strategies"][0]["live_stats"]
+    assert ls["open"] == 1 and ls["open_pnl_usd"] > 0 and ls["equity_usd"] == round(ls["pnl_usd"] + ls["open_pnl_usd"], 2)
+    assert s["live"]["equity_usd"] == ls["equity_usd"]
