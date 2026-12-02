@@ -25,6 +25,13 @@ class FakeEx:
     def __init__(self, live=False):
         self.live, self.pubkey, self.why_dry = live, OWNER if live else None, None if live else "test"
         self.calls, self.fail_next, self.sol_per_token, self.gap = [], 0, 1.0, 1.0
+        self.unknown_next, self.st, self.balance_tokens = 0, {}, None
+
+    def status(self, sig, history=True):
+        return self.st.get(sig)
+
+    def deltas(self, sig, i, o):
+        return {"sol_spent": 60_000_000, "out_amount": 40_000_000_000} if i == WSOL else {"sol_received": 7, "out_amount": 7, "tokens_sold": 1}
 
     def sol_usd(self):
         return 100.0
@@ -36,7 +43,7 @@ class FakeEx:
         return 10 ** 9
 
     def token_balance(self, mint):
-        return None
+        return self.balance_tokens
 
     def close_empty(self, mint):
         return 2_000_000 if self.live else 0
@@ -50,6 +57,10 @@ class FakeEx:
         if self.fail_next:
             self.fail_next -= 1
             return {"ok": False, "error": "test"}
+        if self.unknown_next:
+            self.unknown_next -= 1
+            return {"ok": False, "unknown": True, "sig": f"S{len(self.calls)}", "quote_out": amount * 1000 if i == WSOL else amount // 1000,
+                    "error": "brak potwierdzenia"}
         if i == WSOL:
             return {"ok": True, "out_amount": amount * 1000, "sol_spent": amount, "impact": 0.01, "route": "Pump.fun Amm"}
         return {"ok": True, "out_amount": int(amount * self.sol_per_token / 1000), "tokens_sold": amount}
@@ -284,3 +295,71 @@ def test_config_app_password_lockout_and_merge(tmp_path):
     assert app.update({"password": "sekretne-haslo", "profiles": ["nie:ma"]})[0] == 400
     assert app.update({"password": "sekretne-haslo", "running": "false"})[0] == 400
     assert app.info()["config"]["running"] is True and "password" not in json.dumps(app.info())
+
+
+# --- transakcje bez potwierdzenia, limity tylko z biezacego trybu ---
+def test_unconfirmed_buy_kept_then_confirmed(tmp_path):
+    ex = FakeEx(live=True)
+    b, m = bot(tmp_path, ex)
+    ex.unknown_next = 1
+    b.step()
+    p = b.strats[0].st["open"][0]
+    assert p["live"]["unconfirmed"] == "S1" and b.lv["pending"]
+    ex.st["S1"] = "ok"
+    b.step()
+    assert not b.lv["pending"] and p["live"]["tokens"] == 40_000_000_000 and p["live"]["sol_in"] == 60_000_000 and "unconfirmed" not in p["live"]
+
+
+def test_unconfirmed_buy_rejected_or_decided_by_balance(tmp_path):
+    ex = FakeEx(live=True)
+    b, m = bot(tmp_path, ex, "--pending-max-s", "0")
+    ex.unknown_next = 1
+    b.step()
+    ex.st["S1"] = "failed"
+    m.board = []
+    b.step()
+    assert not b.strats[0].st["open"]  # kupno nie weszlo - pozycja usunieta
+    m.board = [("NEW", SOL, 3.0, "POOL1", 300)]
+    ex.unknown_next, ex.balance_tokens = 1, 123
+    b.step()
+    m.board = []
+    b.step()  # brak odpowiedzi wezla, ale tokeny sa w portfelu - pozycja zostaje z faktyczna iloscia
+    assert b.strats[0].st["open"][0]["live"]["tokens_left"] == 123
+
+
+def test_unconfirmed_sell_not_sent_twice(tmp_path):
+    ex = FakeEx(live=True)
+    b, m = bot(tmp_path, ex, "--retry-every-s", "0")
+    b.step()
+    ex.unknown_next = 1
+    b.strats[0].close(b.strats[0].st["open"][0], 1.0, "test")
+    assert b.lv["retry"][0]["sig"]
+    n = len(ex.calls)
+    m.board = []
+    b.step()  # status nieznany - czekamy, nie wysylamy drugi raz
+    assert len(ex.calls) == n and b.lv["retry"]
+    ex.st[b.lv["retry"][0]["sig"]] = "ok"
+    b.step()
+    assert len(ex.calls) == n and not b.lv["retry"] and b.strats[0].st["closed"][0]["live"]["tokens_left"] == 0
+
+
+def test_dry_positions_do_not_count_in_live_limits(tmp_path):
+    r, m = runner(tmp_path, ex=FakeEx(live=True))
+    b = r.bot("gradbot:v0")
+    b.strats[0].st["open"].append({"mint": "X", "live": {"mode": "NA SUCHO"}})
+    r.st["buys"] = [1e12, [1e12, "NA SUCHO"]]
+    assert r.open_count() == 0 and r.buys_since(0) == 0
+
+
+def test_executor_unknown_after_short_timeout():
+    k = SigningKey.generate()
+    me = b58encode(bytes(k.verify_key))
+    base = _http(me, me)
+
+    def http(url, body=None):
+        if body and body.get("method") == "getSignatureStatuses":
+            return {"result": {"value": [None]}}
+        return base(url, body)
+    a = SimpleNamespace(jup_url="J", rpc_url="R", slippage_bps=1000, max_priority_lamports=1, confirm_timeout_s=0.5)
+    r = Executor(a, http=http, signing_key=k, pubkey=me).swap(WSOL, "TOK", 100)
+    assert not r["ok"] and r["unknown"] and r["sig"] == "SIG" and r["quote_out"] == 100_000
