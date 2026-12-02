@@ -59,8 +59,6 @@ def basic_check(c, a, now):
     why = []
     if age_h >= a.max_age_h:
         why.append(f"starsza niż {a.max_age_h:g} h")
-    if age_h < getattr(a, "min_age_h", 0):
-        why.append(f"młodsza niż {a.min_age_h:g} h (wariant tylko dla starych monet)")
     mc, vol = c.get("usd_market_cap") or 0, c.get("volume_1h_usd") or 0
     liq, holders, top10 = c.get("canonical_pool_liquidity_usd"), c.get("holder_count"), c.get("top10_share_bps")
     if mc < a.min_mc:

@@ -18,9 +18,6 @@ BOTS = {
     # bez limitu wieku monety: takze stare monety, ktore po dniach nagle migruja (np. MoonMan 3.12 - 66 h od startu)
     "gradold": ("Świeże PumpSwap — także stare monety (bez limitu wieku)", {"max_hold_h": 0.25, "max_age_h": 1e6}, ("v0", "v3")),
     "gradpartold": ("Świeże PumpSwap — zysk częściami, także stare monety", {"max_hold_h": 1.0, "max_age_h": 1e6}, ("p0", "p1")),
-    # TYLKO stare monety (>= 12 h od startu w chwili migracji) i ruchomy cel z dluzszym trzymaniem - pozne migracje bywaja dluzszymi ruchami
-    "gradlate1h": ("Późne migracje (moneta ≥ 12 h) — ruchomy cel do 1 h", {"max_hold_h": 1.0, "max_age_h": 1e6, "min_age_h": 12.0}, ("v3",)),
-    "gradlate4h": ("Późne migracje (moneta ≥ 12 h) — ruchomy cel do 4 h", {"max_hold_h": 4.0, "max_age_h": 1e6, "min_age_h": 12.0}, ("v3",)),
 }
 STRAT_NAMES = {"v0": "sprzedaż przy +10%", "v3": "ruchomy cel", "p0": "częściowo +50/+100/+150%",
                "p1": "częściowo +50/+100/+150%, reszta chroniona na +10%"}

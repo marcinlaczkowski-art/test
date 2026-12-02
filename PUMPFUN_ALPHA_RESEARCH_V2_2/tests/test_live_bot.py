@@ -641,14 +641,3 @@ def test_realpaper3_blacklist_rejects_flagged_creator(tmp_path):
     m.price.update(NEW=1.0, GOOD=1.0)
     r.step()
     assert opened(r) == {"gradbot:v0": ["GOOD"]}
-
-
-def test_late_migration_profiles_only_old_coins():
-    from tools.pop_bot import basic_check
-    a = parser().parse_args(["--dir", "x"])
-    a.max_age_h, a.min_age_h = 1e6, 12.0
-    now = time.time()
-    young = {"created_timestamp": (now - 3600) * 1000}
-    old = {"created_timestamp": (now - 66 * 3600) * 1000}
-    assert any("młodsza" in w for w in basic_check(young, a, now)[1]) and not any("młodsza" in w for w in basic_check(old, a, now)[1])
-    assert LP.PROFILES["gradlate4h:v3"]["args"]["max_hold_h"] == 4.0 and LP.PROFILES["gradlate1h:v3"]["strategy"] == "v3"

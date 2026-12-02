@@ -191,7 +191,6 @@ def parser():
     ap.add_argument("--fast-migrations", action="store_true", help="reaguj od razu na migracje wykryte na zywo (migrations.json)")
     ap.add_argument("--fast-board-every", type=float, default=2.0, help="po wykryciu migracji lista co tyle s")
     ap.add_argument("--fast-board-s", type=float, default=45.0, help="przez tyle s po wykryciu migracji")
-    ap.add_argument("--min-age-h", type=float, default=0.0, help="tylko monety starsze niz tyle h w chwili migracji (0 = bez)")
     ap.add_argument("--pump-only", action="store_true", help="tylko monety pump.fun (pula PumpSwap z migracji, adres ...pump)")
     ap.add_argument("--max-momentum", type=float, default=1.0,
                     help="nie kupujemy, gdy cena wzrosla bardziej niz tyle w --momentum-bars swiecach (gradsafe: 0.30)")
