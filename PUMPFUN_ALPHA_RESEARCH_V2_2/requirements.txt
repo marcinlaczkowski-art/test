@@ -6,3 +6,4 @@ pandas>=2.2
 scipy>=1.12
 openpyxl>=3.1
 pytest>=8.0
+pynacl>=1.5  # podpis transakcji bota livepart (ed25519)

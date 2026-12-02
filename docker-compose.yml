@@ -9,6 +9,7 @@
 # - gradpart: copy of gradbot taking profit in parts at +50%, +100%, +150% (up to 60 min).
 # - gradfilt / gradpartf: copies of gradbot / gradpart with filters (migration >= 5 min after launch, MC >= $30k).
 # - gradpart2: copy of gradpartf buying only <= 2 min after migration and after a rise <= 30% in 3 min.
+# - livepart: gradpart p1 decisions executed for real ($5) through Jupiter - dry run (quotes only) unless enabled.
 # - moonbot: young biggest-gainers coins after a +100..300% hour, exit at +500% or after 24 h.
 # - pricestream: per-second prices of watched Solana coins from a Solana node (push, no polling) + tick recording for replay.
 # State lives in the host dir /opt/pumpfun-data (NOT in git): sudo mkdir -p /opt/pumpfun-data && sudo chown 10001 /opt/pumpfun-data
@@ -182,6 +183,27 @@ services:
     restart: unless-stopped
     volumes:
       - /opt/pumpfun-data:/data
+    mem_limit: 128m
+    cpus: 0.2
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # LIVE test of gradpart p1 with $5 trades via Jupiter. DRY RUN (quotes only) unless LIVE_TRADING=YES in /opt/pumpfun/.env
+  # AND the wallet key file exists: /opt/pumpfun-keys/livepart.json (Solana CLI format, owner 10001, chmod 400). Never commit keys.
+  # Emergency stop for new buys: touch /opt/pumpfun-data/paper/livepart_STOP (open positions are still sold).
+  livepart:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/live_bot.py", "--dir", "/data/paper", "--live", "--keypair", "/keys/livepart.json"]
+    restart: unless-stopped
+    environment:
+      - LIVE_TRADING=${LIVE_TRADING:-NO}
+      - SOLANA_RPC=${SOLANA_RPC:-}
+    volumes:
+      - /opt/pumpfun-data:/data
+      - /opt/pumpfun-keys:/keys:ro
     mem_limit: 128m
     cpus: 0.2
     logging:

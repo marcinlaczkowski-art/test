@@ -291,6 +291,7 @@ class HoldBot:
     TITLE = "Bot TRZYMA SIĘ"
     ENTRY_RULE = "każdy nowy sygnał TRZYMA SIĘ z radaru"
     STRATS = STRATEGIES
+    STRATEGY_CLS = Strategy  # bot livepart: strategia z wykonaniem transakcji
 
     def __init__(self, d, a, get=None, alerts=None):
         self.dir, self.a = d, a
@@ -316,7 +317,7 @@ class HoldBot:
         unknown = [k for k in keys if k not in self.STRATS]
         if unknown:
             raise SystemExit(f"nieznane strategie: {unknown}; dostepne: {list(self.STRATS)}")
-        self.strats = [Strategy(k, self.STRATS[k], a, self.st["strategies"].setdefault(k, {}), self.price, self.alerts,
+        self.strats = [self.STRATEGY_CLS(k, self.STRATS[k], a, self.st["strategies"].setdefault(k, {}), self.price, self.alerts,
                                 self.trend, self.bars) for k in keys]
         self.last_call = 0.0
 
