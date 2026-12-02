@@ -12,6 +12,8 @@ Kupno, gdy moneta spelnia WSZYSTKIE warunki:
     (50%) w ostatnich --rug-block-h (24) h - np. po zerze na jednej 'Jellykit' bot nie kupuje kolejnej kopii 'Jellykit',
   * opcjonalnie (--block-copies, domyslnie wylaczone): nazwa nie jest kopia innej, wczesniejszej monety (48 h; lista po migracji
     i Popularne). W danych z 2.12 taka blokada pominelaby 9 wejsc z wynikiem lacznym +$5,9 - dlatego tylko jako opcja,
+  * opcjonalnie (--min-launch-grad-min, kopie gradfilt/gradpartf: 5): migracja co najmniej tyle minut po starcie monety -
+    monety, ktore migrowaly w kilka minut od startu, czesto zeruja sie zaraz po migracji (2.12: 62% zer przy < 5 min),
   * cena rosnie: ostatnia swieca 1 min wyzej niz --momentum-bars swiec wczesniej i nie wiecej niz +100% (przegrzanie).
 Szybkie wyjscie: +10% po kosztach albo ruchomy cel (-10% od szczytu, nie nizej niz +10%), najpozniej po --max-hold-h
 (domyslnie 15 min), takze ze strata. Bez stop-lossa. Po sprzedazy ponowne kupno przy kolejnym odczycie, jesli moneta
@@ -93,6 +95,10 @@ class GradBot(PopBot):
             m, ch = c["mint"], c["chain_id"]
             sym = (c.get("symbol") or "").strip() or None
             age_h, why = basic_check(c, self.a, now)
+            created_ts = (c.get("created_timestamp") or 0) / 1000
+            launch_grad = (grad_ts - created_ts) / 60 if created_ts else None
+            if self.a.min_launch_grad_min and (launch_grad is None or launch_grad < self.a.min_launch_grad_min):
+                why.insert(0, "migracja " + (f"{launch_grad:.1f} min" if launch_grad is not None else "?") + " po starcie monety")
             nm = norm_name(sym)
             if nm and nm in blocked:
                 why.insert(0, f"nazwa {sym} po stracie {blocked[nm]:.0%} w ostatnich {self.a.rug_block_h:g} h")
@@ -108,7 +114,7 @@ class GradBot(PopBot):
                     why.append(f"cena nie rośnie ({mom:+.0%} w {self.a.momentum_bars} min)")
                 elif mom > self.a.max_momentum:
                     why.append(f"przegrzana ({mom:+.0%} w {self.a.momentum_bars} min)")
-            watch.append({"rank": rank, "mint": m, "chain": ch, "symbol": sym, "age_h": round(age_h, 2), "grad_min": round(grad_min, 1),
+            watch.append({"rank": rank, "mint": m, "chain": ch, "symbol": sym, "age_h": round(age_h, 2), "grad_min": round(grad_min, 1), "launch_grad_min": None if launch_grad is None else round(launch_grad, 1),
                           "mc": c.get("usd_market_cap"), "vol_1h": c.get("volume_1h_usd"), "liq": c.get("canonical_pool_liquidity_usd"),
                           "holders": c.get("holder_count"), "momentum": None if mom is None else round(mom, 4), "listed": fs,
                           "bonding_curve": c.get("bonding_curve"), "complete": True, "pool": pool, "dec": c.get("base_decimals"),
@@ -156,6 +162,8 @@ def parser():
                     max_hold_h=0.25, min_mc=0.0, min_vol_1h=0.0, min_liq=0.0, min_holders=50)  # MC, obrot i plynnosc z pump.fun tuz po migracji sa niepelne (np. MC $0k) - nie filtrujemy po nich
     ap.add_argument("--max-grad-min", type=float, default=10.0, help="kupujemy tylko monety do tylu minut po migracji")
     ap.add_argument("--momentum-bars", type=int, default=3, help="cena ma rosnac w tylu ostatnich swiecach 1 min")
+    ap.add_argument("--min-launch-grad-min", type=float, default=0.0,
+                    help="kupujemy tylko monety, ktore migrowaly co najmniej tyle minut po starcie (0 = bez filtra)")
     ap.add_argument("--block-copies", action="store_true", help="pomijaj monety o nazwie wczesniejszej, innej monety")
     ap.add_argument("--rug-loss", type=float, default=0.50, help="strata, po ktorej blokujemy nazwe monety (kazdy mint)")
     ap.add_argument("--rug-block-h", type=float, default=24.0, help="na ile godzin blokujemy nazwe po takiej stracie")

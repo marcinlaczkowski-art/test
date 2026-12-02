@@ -7,6 +7,7 @@
 # - holdpart: copy of holdbot selling in parts at +10/+30/+60% or at +30%, instead of everything at +10%.
 # - gradsafe: copy of gradbot skipping coins up more than 30% in the last 3 min.
 # - gradpart: copy of gradbot taking profit in parts at +50%, +100%, +150% (up to 60 min).
+# - gradfilt / gradpartf: copies of gradbot / gradpart with filters (migration >= 5 min after launch, MC >= $30k).
 # - pricestream: per-second prices of watched Solana coins from a Solana node (push, no polling) + tick recording for replay.
 # State lives in the host dir /opt/pumpfun-data (NOT in git): sudo mkdir -p /opt/pumpfun-data && sudo chown 10001 /opt/pumpfun-data
 # Removed in December 2026 (no edge in live paper results or inactive): paper (30-day V2.2 model), velocity scanner, operator tracker,
@@ -131,6 +132,36 @@ services:
       context: .
       dockerfile: Dockerfile.paper
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/grad_bot.py", "--dir", "/data/paper", "--name", "gradpart", "--strategies", "p0,p1", "--max-hold-h", "1"]
+    restart: unless-stopped
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 128m
+    cpus: 0.2
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Copy of gradbot with filters: migration >= 5 min after launch and MC >= $30k at entry
+  gradfilt:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/grad_bot.py", "--dir", "/data/paper", "--name", "gradfilt", "--min-launch-grad-min", "5", "--min-mc", "30000"]
+    restart: unless-stopped
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 128m
+    cpus: 0.2
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Copy of gradpart with the same filters
+  gradpartf:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/grad_bot.py", "--dir", "/data/paper", "--name", "gradpartf", "--strategies", "p0,p1", "--max-hold-h", "1", "--min-launch-grad-min", "5", "--min-mc", "30000"]
     restart: unless-stopped
     volumes:
       - /opt/pumpfun-data:/data

@@ -250,3 +250,29 @@ def test_grad_bot_skips_copycat_names_and_names_after_rug(tmp_path):
     b.step()
     w = {x["mint"]: x for x in b.watch}
     assert w["JELLYa"]["why_not"][0].startswith("nazwa JELL po stracie") and not st["open"]
+
+
+def test_gradfilt_skips_fast_migrations_and_low_mc(tmp_path):
+    m = Market("/coins/boards/graduated")
+    b = GradBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--name", "gradfilt",
+                                               "--min-launch-grad-min", "5", "--min-mc", "30000"]), get=m.get, alerts=Alerts())
+    b.trend_ttl = 0
+    base = m.get
+
+    def get(url):
+        j = base(url)
+        if "/coins/boards/graduated" in url:
+            for c in j["coins"]:
+                if c["mint"] == "FAST":  # start 3 min przed migracja
+                    c["created_timestamp"] = c["graduated_timestamp"] - 3 * 60000
+                if c["mint"] == "CHEAP":
+                    c["usd_market_cap"] = 12000
+        return j
+    b.get = get
+    m.board = [("OK", SOL, 3.0, "P1", 300), ("FAST", SOL, 3.0, "P2", 300), ("CHEAP", SOL, 3.0, "P3", 300)]
+    m.price.update(OK=1.0, FAST=1.0, CHEAP=1.0)
+    b.step()
+    assert [p["mint"] for p in S(b, "v0")["open"]] == ["OK"]
+    w = {x["mint"]: x for x in b.watch}
+    assert w["FAST"]["why_not"][0].startswith("migracja 3.0 min po starcie") and w["OK"]["launch_grad_min"] > 5
+    assert any(x.startswith("MC $12k") for x in w["CHEAP"]["why_not"])
