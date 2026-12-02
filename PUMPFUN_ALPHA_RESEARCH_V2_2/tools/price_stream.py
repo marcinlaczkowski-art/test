@@ -39,6 +39,7 @@ from tools.operator_tracker import log  # noqa: E402
 
 PUMP_PROGRAM = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
 PUMPSWAP_PROGRAM = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA"
+DAMM_PROGRAM = "cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG"  # Meteora DAMM v2 (pule monet z launchpadow Meteora po migracji)
 WSOL = "So11111111111111111111111111111111111111112"
 SOL_PREFIX = "solana:"
 BOTS = ("holdbot", "holddip", "holdpart", "gradbot", "gradsafe", "gradpart", "gradfilt", "gradpartf", "gradpart2", "livepart", "realpaper", "moonbot")
@@ -117,6 +118,22 @@ def decode_pool(data):
         out[k] = b58encode(data[o:o + 32])
         o += 32
     return out
+
+
+def decode_damm(data):
+    """Konto puli Meteora DAMM v2 -> {token_a_mint, token_b_mint, a_vault, b_vault, liquidity, sqrt_price}.
+    Uklad sprawdzony na zywych pulach (cena z sqrt_price zgodna z wycena Jupitera): mint A @168, mint B @200, skarbce @232/@264,
+    liquidity u128 @360, sqrt_min/max_price @424/@440 (stale programu), sqrt_price u128 @456 (Q64.64)."""
+    if len(data) < 472:
+        return None
+    return {"token_a_mint": b58encode(data[168:200]), "token_b_mint": b58encode(data[200:232]),
+            "a_vault": b58encode(data[232:264]), "b_vault": b58encode(data[264:296]),
+            "liquidity": int.from_bytes(data[360:376], "little"), "sqrt_price": int.from_bytes(data[456:472], "little")}
+
+
+def damm_price_sol(sqrt_price, dec=6):
+    """Cena tokena A w SOL (token B = SOL, 9 miejsc) z sqrt_price Q64.64."""
+    return (sqrt_price / 2 ** 64) ** 2 * 10 ** dec / 1e9 if sqrt_price else None
 
 
 def token_amount(data):
@@ -265,7 +282,7 @@ class PriceStream:
     def resolve(self, mint, info):
         """mint -> {"src": "curve", "curve": adres} albo {"src": "pool", "base_vault", "quote_vault"} (zapamietane)."""
         known = self.accounts.get(mint)
-        if known and known.get("src") == "pool":
+        if known and known.get("src") in ("pool", "damm"):
             return known
         curve = info.get("bonding_curve") or (known or {}).get("curve") or bonding_curve_address(mint)
         complete = info.get("complete")
@@ -278,10 +295,16 @@ class PriceStream:
         else:
             pool = info.get("pool") or self.find_pool(mint)
             owner, data = self.account_data(pool) if pool else (None, None)
-            p = decode_pool(data) if owner == PUMPSWAP_PROGRAM and data else None
-            if not p or p["base_mint"] != mint or p["quote_mint"] != WSOL:
-                return None
-            r = {"src": "pool", "pool": pool, "base_vault": p["base_vault"], "quote_vault": p["quote_vault"], "dec": info.get("dec") or 6}
+            if owner == DAMM_PROGRAM and data:  # Meteora DAMM v2: cena z konta puli, plynnosc = SOL w skarbcu puli
+                dm = decode_damm(data)
+                if not dm or dm["token_a_mint"] != mint or dm["token_b_mint"] != WSOL:
+                    return None
+                r = {"src": "damm", "pool": pool, "quote_vault": dm["b_vault"], "dec": info.get("dec") or 6}
+            else:
+                p = decode_pool(data) if owner == PUMPSWAP_PROGRAM and data else None
+                if not p or p["base_mint"] != mint or p["quote_mint"] != WSOL:
+                    return None
+                r = {"src": "pool", "pool": pool, "base_vault": p["base_vault"], "quote_vault": p["quote_vault"], "dec": info.get("dec") or 6}
         self.accounts[mint] = r
         self.acc_path.write_text(json.dumps(self.accounts), encoding="utf-8")
         return r
@@ -289,8 +312,12 @@ class PriceStream:
     def find_pool(self, mint):
         """Pula PumpSwap monety spoza listy Popularne (np. pozycja z radaru) - DexScreener, raz na monete."""
         j = self.http(f"https://api.dexscreener.com/tokens/v1/solana/{mint}")
-        for p in j if isinstance(j, list) else []:
-            if p.get("dexId") == "pumpswap" and (p.get("quoteToken") or {}).get("address") == WSOL:
+        pairs = [p for p in (j if isinstance(j, list) else []) if (p.get("quoteToken") or {}).get("address") == WSOL]
+        for p in pairs:
+            if p.get("dexId") == "pumpswap":
+                return p.get("pairAddress")
+        for p in pairs:  # Meteora DAMM v2 (sprawdzane po wlascicielu konta w resolve)
+            if str(p.get("dexId", "")).startswith("meteora") and "dbc" not in str(p.get("dexId")):
                 return p.get("pairAddress")
         return None
 
@@ -335,6 +362,9 @@ class PriceStream:
                 continue
             if r["src"] == "curve":
                 need[r["curve"]] = (mint, "curve")
+            elif r["src"] == "damm":
+                need[r["pool"]] = (mint, "damm")
+                need[r["quote_vault"]] = (mint, "dquote")
             else:
                 need[r["base_vault"]] = (mint, "base")
                 need[r["quote_vault"]] = (mint, "quote")
@@ -381,6 +411,20 @@ class PriceStream:
                 self.last_watch = 0
                 return
             self.tick(mint, curve_price_sol(c[0], c[1], dec), c[1] / 1e9, "curve")
+        elif role in ("damm", "dquote"):
+            vv = self.vault.setdefault(mint, {})
+            if role == "damm":
+                dm = decode_damm(data)
+                if not dm:
+                    return
+                vv["sqrt"] = dm["sqrt_price"]
+            else:
+                amt = token_amount(data)
+                if amt is None:
+                    return
+                vv["quote"] = amt
+            if vv.get("sqrt") and vv.get("quote") is not None:
+                self.tick(mint, damm_price_sol(vv["sqrt"], dec), vv["quote"] / 1e9, "damm")
         else:
             amt = token_amount(data)
             if amt is None:

@@ -62,12 +62,19 @@ class LiveStrategy(Strategy):
                 return None
             self.bot.note_blocked(mint, symbol, block)
             return None
+        cb = self.bot.coin_block(mint) if self.bot else None
+        if cb:
+            self.bot.note_blocked(mint, symbol, cb)
+            return None
         p = super().enter(mint, chain, symbol, why, reentry, confirmed)
         if not p:
             return None
         if not self.bot.execute_buy(p):
             self.st["open"].remove(p)
             return None
+        sp = self.bot.stream.get(mint) or {}
+        if sp.get("src") == "damm" and sp.get("liq_sol") is not None:
+            p["live"]["liq_max"] = p["live"]["liq_entry"] = sp["liq_sol"]  # punkt odniesienia dla odplywu plynnosci
         return p
 
     def update_partials(self, p, price, timeout):
@@ -150,6 +157,34 @@ class LiveBot(GradBot):
             if bal is None or bal < need:
                 return f"za mało SOL w portfelu ({(bal or 0) / LAMPORTS:.4f} SOL)"
         return None
+
+    def coin_block(self, mint):
+        """Monety spoza pump.fun (Meteora): kupno tylko, gdy strumien widzi pule i jest w niej co najmniej --min-pool-sol SOL."""
+        if group(mint) == "pump" or self.a.min_pool_sol <= 0:
+            return None
+        sp = self.stream.get(mint) or {}
+        if sp.get("src") != "damm" or sp.get("liq_sol") is None:
+            return "brak danych o płynności puli (strumień)"
+        if sp["liq_sol"] < self.a.min_pool_sol:
+            return f"mało SOL w puli ({sp['liq_sol']:.1f} < {self.a.min_pool_sol:g})"
+        return None
+
+    def liquidity_exits(self):
+        """Odplyw SOL z puli (wyciagniecie plynnosci albo zrzut) - sprzedaz calosci od razu (monety spoza pump.fun)."""
+        if self.a.liq_drop_exit <= 0:
+            return
+        for s in self.strats:
+            for p in list(s.st["open"]):
+                lv = p.get("live") or {}
+                sp = self.stream.get(p["mint"]) or {}
+                if group(p["mint"]) == "pump" or sp.get("src") != "damm" or sp.get("liq_sol") is None or not lv.get("tokens_left"):
+                    continue
+                liq = sp["liq_sol"]
+                lv["liq_max"] = max(lv.get("liq_max") or 0, liq)
+                lv["liq_now"] = liq
+                if liq <= lv["liq_max"] * (1 - self.a.liq_drop_exit):
+                    price, _ = self.price(p["chain"], p["mint"])
+                    s.close(p, price or p["last"], f"odpływ płynności: SOL w puli {lv['liq_max']:.1f} → {liq:.1f}")
 
     def note_blocked(self, mint, symbol, why):
         """Sygnal pominiety przez zabezpieczenie - liczony i logowany raz na monete (sygnaly powtarzaja sie co cykl)."""
@@ -300,7 +335,9 @@ class LiveBot(GradBot):
 
     def held_price(self, mint, lv):
         amount, dec = lv["tokens_left"], lv.get("dec", 6)
-        sp = self.stream.get(mint) if group(mint) == "pump" else None
+        sp = self.stream.get(mint)
+        if sp and group(mint) != "pump" and sp.get("src") != "damm":
+            sp = None
         if sp and sp.get("usd"):
             mid = float(sp["usd"])
             px = self.ex.exec_price(mint, amount, dec, self.a.pump_quote_every_s)
@@ -413,6 +450,11 @@ class LiveBot(GradBot):
             self.alerts.send("LIVE BLAD", f"{p.get('symbol') or p['mint'][:8]}: kupno nie weszlo - pozycja usunieta", mint=p["mint"])
 
     def step(self):
+        try:
+            self.load_stream()
+            self.liquidity_exits()
+        except Exception as e:  # noqa: BLE001
+            log(f"[live] blad kontroli plynnosci: {type(e).__name__}: {e}")
         try:
             self.process_sim()
         except Exception as e:  # noqa: BLE001
@@ -703,6 +745,9 @@ def parser():
                     help="monety pump.fun: cena ze strumienia co ~1 s, wycena Jupitera (korekta do realnej ceny sprzedazy) co tyle s")
     ap.add_argument("--sim-latency-s", type=float, default=5.0, help="symulacja: opoznienie wykonania transakcji (s)")
     ap.add_argument("--sim-fee-lamports", type=int, default=100000, help="symulacja: oplata sieci za transakcje (100000 = 0.0001 SOL)")
+    ap.add_argument("--min-pool-sol", type=float, default=10.0, help="monety spoza pump.fun: min. SOL w puli przy kupnie (0 = bez)")
+    ap.add_argument("--liq-drop-exit", type=float, default=0.40,
+                    help="monety spoza pump.fun: sprzedaz calosci, gdy SOL w puli spadnie o tyle od maksimum w trakcie pozycji (0 = bez)")
     ap.add_argument("--max-stake", type=float, default=float(os.environ.get("LIVE_MAX_STAKE") or 20),
                     help="najwyzsza stawka mozliwa do ustawienia na stronie (USD)")
     ap.add_argument("--retry-every-s", type=float, default=15.0, help="co ile s ponawiamy nieudana sprzedaz")

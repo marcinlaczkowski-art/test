@@ -72,7 +72,7 @@ class FakeEx:
 
 def bot(tmp_path, ex, *extra):
     m = Market("/coins/boards/graduated")
-    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--sim-latency-s", "0", "--quote-prices", "0", *extra])
+    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--min-pool-sol", "0", "--sim-latency-s", "0", "--quote-prices", "0", *extra])
     b = LiveBot(tmp_path, a, get=m.get, alerts=Alerts(), executor=ex)
     b.a.api_price_every = 0
     m.board = [("NEW", SOL, 3.0, "POOL1", 300)]
@@ -227,7 +227,7 @@ DEF = {**LP.DEFAULT, "pump_only": False}  # monety testowe nie maja adresow ...p
 
 def runner(tmp_path, ex=None, board=(("NEW", SOL, 1.5, "POOL1", 300),)):
     m = Market("/coins/boards/graduated")
-    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--api-price-every", "0", "--sim-latency-s", "0", "--quote-prices", "0"])
+    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--min-pool-sol", "0", "--api-price-every", "0", "--sim-latency-s", "0", "--quote-prices", "0"])
     LP.save(tmp_path, DEF, 20)
     r = LiveRunner(tmp_path, a, get=m.get, alerts=Alerts(), executor=ex or FakeEx())
     m.board = list(board)
@@ -397,7 +397,7 @@ class SimEx(FakeEx):
 def test_sim_latency_fills_at_later_price_and_charges_fees(tmp_path):
     m = Market("/coins/boards/graduated")
     ex = SimEx(m)
-    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--sim-latency-s", "0.2", "--api-price-every", "0"])
+    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--min-pool-sol", "0", "--sim-latency-s", "0.2", "--api-price-every", "0"])
     b = LiveBot(tmp_path, a, get=m.get, alerts=Alerts(), executor=ex)
     m.board, m.price["NEW"] = [("NEW", SOL, 3.0, "POOL1", 300)], 1.0
     b.step()
@@ -422,7 +422,7 @@ def test_sim_latency_fills_at_later_price_and_charges_fees(tmp_path):
 def test_quote_price_reveals_dead_pool(tmp_path):
     m = Market("/coins/boards/graduated")
     ex = SimEx(m)
-    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--sim-latency-s", "0", "--api-price-every", "0", "--max-hold-h", "0.0006"])
+    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--min-pool-sol", "0", "--sim-latency-s", "0", "--api-price-every", "0", "--max-hold-h", "0.0006"])
     b = LiveBot(tmp_path, a, get=m.get, alerts=Alerts(), executor=ex)
     m.board, m.price["NEW"] = [("NEW", SOL, 3.0, "POOL1", 300)], 1.0
     b.step()
@@ -438,7 +438,7 @@ def test_quote_price_reveals_dead_pool(tmp_path):
 
 def test_pump_only_filter(tmp_path):
     m = Market("/coins/boards/graduated")
-    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--sim-latency-s", "0", "--quote-prices", "0", "--pump-only"])
+    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--min-pool-sol", "0", "--sim-latency-s", "0", "--quote-prices", "0", "--pump-only"])
     b = LiveBot(tmp_path, a, get=m.get, alerts=Alerts(), executor=FakeEx())
     m.board = [("AAApump", SOL, 3.0, "POOL1", 300), ("METEORA", SOL, 3.0, "POOL2", 300)]
     m.price.update(AAApump=1.0, METEORA=1.0)
@@ -449,7 +449,7 @@ def test_pump_only_filter(tmp_path):
 
 def test_realpaper_static_runner(tmp_path):
     m = Market("/coins/boards/graduated")
-    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--api-price-every", "0", "--sim-latency-s", "0", "--quote-prices", "0",
+    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--min-pool-sol", "0", "--api-price-every", "0", "--sim-latency-s", "0", "--quote-prices", "0",
                              "--runner-name", "realpaper", "--static-profiles", "all"])
     r = LiveRunner(tmp_path, a, get=m.get, alerts=Alerts(), executor=FakeEx())
     m.board, m.price["NEW"] = [("NEW", SOL, 1.5, "POOL1", 300)], 1.0
@@ -487,7 +487,7 @@ def test_pump_coin_uses_stream_with_quote_correction(tmp_path):
             return 0.98
     ex = Ex()
     m = Market("/coins/boards/graduated")
-    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--sim-latency-s", "0", "--api-price-every", "0"])
+    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--min-pool-sol", "0", "--sim-latency-s", "0", "--api-price-every", "0"])
     b = LiveBot(tmp_path, a, get=m.get, alerts=Alerts(), executor=ex)
     mint = "AAApump"
     lv = {"tokens_left": 10, "dec": 6}
@@ -500,3 +500,28 @@ def test_pump_coin_uses_stream_with_quote_correction(tmp_path):
     ex.px = {}
     px, _ = b.held_price("METEORA", {"tokens_left": 10, "dec": 6})  # inne monety - wycena Jupitera
     assert px == 0.98 and ex.q == 2
+
+
+# --- Meteora DAMM v2: cena i plynnosc ze strumienia ---
+def test_liquidity_rules_for_non_pump_coins(tmp_path):
+    m = Market("/coins/boards/graduated")
+    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--sim-latency-s", "0", "--quote-prices", "0", "--api-price-every", "0"])
+    b = LiveBot(tmp_path, a, get=m.get, alerts=Alerts(), executor=FakeEx())
+    m.board, m.price["MET"] = [("MET", SOL, 3.0, "POOL1", 300)], 1.0
+    sp = {"updated_at_ms": time.time() * 1000, "connected": True, "prices": {"MET": {"usd": 1.0, "ts": time.time(), "liq_sol": 4.0, "src": "damm"}}}
+    (tmp_path / "stream_prices.json").write_text(json.dumps(sp))
+    b.step()
+    assert not b.strats[0].st["open"]  # 4 SOL w puli < 10
+    sp["prices"]["MET"]["liq_sol"] = 30.0
+    sp["updated_at_ms"] = time.time() * 1000
+    (tmp_path / "stream_prices.json").write_text(json.dumps(sp))
+    b.blocked_seen.clear()
+    b.step()
+    assert len(b.strats[0].st["open"]) == 1
+    sp["prices"]["MET"].update(liq_sol=12.0, ts=time.time())  # odplyw 60% SOL z puli -> sprzedaz calosci
+    sp["updated_at_ms"] = time.time() * 1000
+    (tmp_path / "stream_prices.json").write_text(json.dumps(sp))
+    m.board = []
+    b.step()
+    c = b.strats[0].st["closed"][0]
+    assert c["reason"].startswith("odpływ płynności") and c["live"]["tokens_left"] == 0
