@@ -4,6 +4,7 @@
 # - livepart: gradpart p1 decisions executed for real ($5) through Jupiter - dry run (quotes only) unless enabled.
 # - realpaper: realistic simulation (Jupiter quotes, 5 s delay, fees) of all 12 fresh-PumpSwap strategies, with Meteora liquidity rules.
 # - realpaper2: the same simulation WITHOUT the liquidity rules (no min pool SOL, no exit on SOL outflow) - for comparison.
+# - realpaper3: realpaper2 + rejects coins with blacklisted creator/early buyers (Bot V3 wallet memory).
 # - v3sim: Bot V3 simulation (fast post-migration entries, wallet filters, dump-watch exits, capital protection).
 # - recorder: research data (all migrations + launch sample, full tapes with wallets).
 # - pricestream: per-second prices of watched Solana coins from a Solana node (push, no polling) + tick recording for replay.
@@ -97,6 +98,25 @@ services:
       dockerfile: Dockerfile.paper
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/live_bot.py", "--dir", "/data/paper", "--runner-name", "realpaper2", "--static-profiles", "all",
               "--min-pool-sol", "0", "--liq-drop-exit", "0", "--quote-every-s", "6"]
+    restart: unless-stopped
+    environment:
+      - SOLANA_RPC=${SOLANA_RPC:-}
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 192m
+    cpus: 0.3
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Third realistic simulation: realpaper2 (no liquidity rules) + rejects coins whose creator or >= 2 of the first 20 buyers are on
+  # the Bot V3 blacklist (dumpers, early sellers before the bottom, rigged-launch wallets).
+  realpaper3:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/live_bot.py", "--dir", "/data/paper", "--runner-name", "realpaper3", "--static-profiles", "all",
+              "--min-pool-sol", "0", "--liq-drop-exit", "0", "--quote-every-s", "6", "--blacklist", "1"]
     restart: unless-stopped
     environment:
       - SOLANA_RPC=${SOLANA_RPC:-}

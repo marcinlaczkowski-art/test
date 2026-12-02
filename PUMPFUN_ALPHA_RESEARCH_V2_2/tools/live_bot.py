@@ -28,11 +28,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from tools.grad_bot import GRAD_STRATEGIES, GradBot, parser as grad_parser  # noqa: E402
-from tools.hold_bot import Strategy, log, tp_price  # noqa: E402
+from tools.hold_bot import PF, Strategy, log, tp_price  # noqa: E402
 from tools.live_exec import WSOL, Executor  # noqa: E402
 from tools import live_profiles as LP  # noqa: E402
 
 LAMPORTS = 10 ** 9
+SOL_CHAIN = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
 NOT_SELECTED = "strategia nie jest wybrana"
 PF_TTL = (("/coins/boards/", 5.0), ("/candles/", 10.0), ("/trades/", 0.9))
 
@@ -122,6 +123,7 @@ class LiveBot(GradBot):
         self.balance = (0.0, None)
         self.blocked_seen = set()
         self.calib = {}  # mint -> (czas wyceny, wycena / cena strumienia)
+        self.bl_cache = {}
         if not runner:
             log(f"bot livepart: tryb {self.mode}" + (f" (powod: {self.ex.why_dry})" if not self.ex.live else f", portfel {self.ex.pubkey}"))
 
@@ -169,7 +171,13 @@ class LiveBot(GradBot):
         return None
 
     def coin_block(self, mint):
-        """Monety spoza pump.fun (Meteora): kupno tylko, gdy strumien widzi pule i jest w niej co najmniej --min-pool-sol SOL."""
+        """--blacklist: odrzuca monety z twórcą albo >= 2 z pierwszych 20 kupujących na czarnej liście (Bot V3, wallet_memory.json + lista
+        startowa z repozytorium + przebudowywana na serwerze). Monety spoza pump.fun (Meteora): kupno tylko, gdy strumien widzi pule
+        i jest w niej co najmniej --min-pool-sol SOL."""
+        if getattr(self.a, "blacklist", 0):
+            b = self.blacklist_block(mint)
+            if b:
+                return b
         if group(mint) == "pump" or self.a.min_pool_sol <= 0:
             return None
         sp = self.stream.get(mint) or {}
@@ -178,6 +186,25 @@ class LiveBot(GradBot):
         if sp["liq_sol"] < self.a.min_pool_sol:
             return f"mało SOL w puli ({sp['liq_sol']:.1f} < {self.a.min_pool_sol:g})"
         return None
+
+    def blacklist_block(self, mint):
+        from tools.v3_bot import features, parse_trades  # tu, nie na gorze - v3_bot importuje ten modul
+        mem = self.runner.memory() if self.runner else None
+        if mem is None:
+            return None
+        hit = self.bl_cache.get(mint)
+        if hit and time.time() - hit[0] < 60:
+            return hit[1]
+        j = self.get(f"{PF}/trades/{SOL_CHAIN}/{mint}?limit=100")
+        tr = parse_trades(j, self.ex.sol_usd() or 72.0)
+        post = [t for t in tr if t["venue"] in ("pump_amm", "meteora_damm_v2")]
+        t0 = min((t["ts"] for t in post), default=time.time())
+        creator = getattr(self, "creators", {}).get(mint)
+        f = features(tr, t0, creator, time.time())
+        why = mem.block(creator, f["first20"], None)
+        why = f"czarna lista: {why}" if why else None
+        self.bl_cache[mint] = (time.time(), why)
+        return why
 
     def liquidity_exits(self):
         """Odplyw SOL z puli (wyciagniecie plynnosci albo zrzut) - sprzedaz calosci od razu (monety spoza pump.fun)."""
@@ -604,6 +631,19 @@ class LiveRunner:
             b.a.stake = self.cfg["stake"]
             b.a.pump_only = self.cfg.get("pump_only", True)
 
+    def memory(self):
+        """Czarna lista (tylko odczyt): wallet_memory.json Bota V3 + lista startowa + lista z serwera; odswiezana co 10 min."""
+        if not getattr(self.a, "blacklist", 0):
+            return None
+        now = time.time()
+        if now - getattr(self, "mem_ts", 0) >= 600:
+            from tools.v3_bot import SEED, Memory
+            m = Memory(self.dir / "wallet_memory.json", SEED)
+            m.merge_seed(self.dir / "wallet_memory_seed_live.json")
+            m.prune(now)
+            self.mem, self.mem_ts = m, now
+        return self.mem
+
     def active_profiles(self):
         """Wybrane strategie; przy 'auto' - najlepsza z symulacji realnej (co --auto-every-s), albo zadna (bot nie kupuje)."""
         if LP.AUTO not in self.cfg["profiles"]:
@@ -806,6 +846,7 @@ def parser():
     ap.add_argument("--auto-every-s", type=float, default=3600.0)
     ap.add_argument("--auto-window-h", type=float, default=6.0)
     ap.add_argument("--auto-min-n", type=int, default=30)
+    ap.add_argument("--blacklist", type=int, default=0, help="1 = odrzucaj monety z portfelami z czarnej listy (Bot V3)")
     ap.add_argument("--runner-name", default="livepart", help="prefiks plikow uslugi (realpaper - symulacja wszystkich strategii)")
     ap.add_argument("--static-profiles", default="", help="stale strategie zamiast ustawien ze strony, np. all (usluga realpaper)")
     ap.add_argument("--static-pump-only", action="store_true", help="z --static-profiles: tylko monety pump.fun")
