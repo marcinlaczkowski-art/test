@@ -3,16 +3,17 @@ Bot TRZYMA SIE (PAPIER - tylko symulacja, bez kluczy i bez prawdziwych transakcj
 
 Kilka strategii gra rownolegle na tych samych sygnalach (osobne pozycje i wyniki, wspolne ceny):
   v0  "+10% i koniec"           - sprzedaz przy +10% po kosztach, bez ponownych wejsc (pierwotna strategia),
-  v1  "+10% i ponowne wejscia"  - jak v0, a po zyskownej sprzedazy ponowne wejscie w ten sam token,
-  v3  "ruchomy cel"             - po osiagnieciu +10% nie sprzedaje od razu: sprzedaje, gdy cena spadnie o 25% od szczytu
+  v1  "+10% i ponowne wejscia"  - jak v0, a po sprzedazy ponowne wejscie w ten sam token, gdy trend znow rosnie,
+  v3  "ruchomy cel"             - po osiagnieciu +10% nie sprzedaje od razu: sprzedaje, gdy cena spadnie o 10% od szczytu
                                   (ale nie nizej niz poziom +10%), potem ponowne wejscia jak w v1.
 Wspolne zasady:
   * wejscie: kazdy nowy sygnal TRZYMA SIE z radaru (radar_summary.json), Solana i Elysium,
   * spadek: pozycja jest trzymana (bez stop-lossa), az odrobi do progu zysku,
-  * ponowne wejscie (v1, v3): tylko po zamknieciu z zyskiem, gdy cena cofnie sie o reentry_drop od ceny wyjscia
-    I wciaz jest powyzej ceny pierwszego wejscia z sygnalu, najwyzej 24 h po wyjsciu.
-Backtest 29.11-1.12.2026 (22 tokeny, 83 sygnaly, ostrozne wypelnienia): v0 -5,8%, v1 ok. -2,5%, v3 ok. +2,8% na wejscie
-(z wycena pozycji, ktore utknely). Proba mala - stad porownanie na zywo.
+  * ponowne wejscie (v1, v3): po kazdej sprzedazy (z zyskiem albo po limicie czasu), gdy trend tokena jest ROSNĄCY
+    i nie przegrzany (tools/trend.py, swiece 5 min), najwyzej 24 h po sprzedazy. Nie czeka na cofniecie ceny
+    i nie wymaga ceny powyzej pierwszego wejscia - lapie zarowno dalszy wzrost, jak i nowa fale po dolku.
+Backtest 29.11-1.12.2026 (poprzednie zasady: wejscie po cofnieciu, ruchomy cel -25%): v0 -5,8%, v1 ok. -2,5%, v3 ok. +2,8%
+na wejscie. Obecnych zasad ponownych wejsc nie testowano - porownanie na zywo.
 
 Cena: ostatnia transakcja z pump.fun v3 (/trades/{chain}/{mint}?limit=1), co --interval s, raz na token na cykl.
 Koszt: --cost na strone (prowizja + priorytet + poslizg), wynik = cena_wyjscia/cena_wejscia * (1-koszt)/(1+koszt) - 1.
@@ -34,16 +35,18 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from tools.operator_tracker import Alerts, log  # noqa: E402
+from tools.trend import candles_to_bars, is_rising, trend_features  # noqa: E402
 
 PF = "https://frontend-api-v3.pump.fun"
 SOL_CHAIN = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
 SIGNAL = "TRZYMA SIĘ"
 REENTRY_WINDOW_S = 24 * 3600
+TREND_TTL_S = 60  # swiece 5 min - wystarczy odswiezac co minute
 
 STRATEGIES = {
-    "v0": {"name": "+10% i koniec", "trail": 0.0, "reentry_drop": 0.0},
-    "v1": {"name": "+10% i ponowne wejścia", "trail": 0.0, "reentry_drop": 0.05},
-    "v3": {"name": "ruchomy cel i ponowne wejścia", "trail": 0.25, "reentry_drop": 0.10},
+    "v0": {"name": "+10% i koniec", "trail": 0.0, "reentry": False},
+    "v1": {"name": "+10% i ponowne wejścia", "trail": 0.0, "reentry": True},
+    "v3": {"name": "ruchomy cel i ponowne wejścia", "trail": 0.10, "reentry": True},
 }
 
 
@@ -92,9 +95,11 @@ def stats(closed, open_pos, stake):
 class Strategy:
     """Jedna strategia: wlasne pozycje, wlasne zamkniecia, wlasne ceny pierwszego wejscia."""
 
-    def __init__(self, key, cfg, a, st, price, alerts):
+    def __init__(self, key, cfg, a, st, price, alerts, trend=None):
         self.key, self.name, self.a = key, cfg["name"], a
-        self.trail, self.reentry_drop = cfg["trail"], cfg["reentry_drop"]
+        self.trail, self.reentry = cfg["trail"], cfg.get("reentry", False)
+        self.trend = trend
+        self.just_closed = set()  # sprzedane w tym cyklu - ponowne wejscie najwczesniej w nastepnym
         self.st = st
         for k, v in (("open", []), ("closed", []), ("first_entry", {})):
             st.setdefault(k, v)
@@ -103,8 +108,8 @@ class Strategy:
     def rules(self):
         a = self.a
         return {"take_profit": a.take_profit, "cost_per_side": a.cost, "stake_usd": a.stake, "stop_loss": None,
-                "trail": self.trail or None, "reentry_drop": self.reentry_drop or None,
-                "reentry_window_h": REENTRY_WINDOW_S // 3600 if self.reentry_drop else None,
+                "trail": self.trail or None, "reentry": "trend" if self.reentry else None,
+                "reentry_window_h": REENTRY_WINDOW_S // 3600 if self.reentry else None,
                 "max_hold_h": a.max_hold_h or None, "max_open": a.max_open}
 
     def say(self, kind, text, **kw):
@@ -140,6 +145,7 @@ class Strategy:
 
     def update_positions(self):
         now = time.time()
+        self.just_closed = set()
         for p in list(self.st["open"]):
             price, pts = self.price(p["chain"], p["mint"])
             if not price:
@@ -165,15 +171,15 @@ class Strategy:
 
     def close(self, p, price, reason):
         self.st["open"].remove(p)
+        self.just_closed.add(p["mint"])
         c = {**p, "exit_ts": int(time.time()), "exit": price, "result": net_return(p["entry"], price, self.a.cost), "reason": reason}
         self.st["closed"] = ([c] + self.st["closed"])[:2000]
         self.say("BOT WYJSCIE", f"{p.get('symbol') or p['mint'][:8]}: sprzedaz (papier) po {price:.6g} USD, wynik {c['result']:+.1%} "
                  f"po {(c['exit_ts'] - p['entry_ts']) / 3600:.1f} h ({reason})", mint=p["mint"], result=c["result"])
 
     def reentries(self):
-        """Po zyskownym zamknieciu: ponowne wejscie, gdy cena jest >= reentry_drop ponizej ceny wyjscia
-        i wciaz powyzej ceny pierwszego wejscia z sygnalu (do 24 h po wyjsciu)."""
-        if not self.reentry_drop:
+        """Po sprzedazy (dowolny wynik): ponowne wejscie, gdy trend tokena jest ROSNĄCY i nie przegrzany (do 24 h po wyjsciu)."""
+        if not (self.reentry and self.trend):
             return
         now = time.time()
         done = set()
@@ -181,15 +187,11 @@ class Strategy:
             if c["mint"] in done:
                 continue
             done.add(c["mint"])
-            if c["result"] <= 0 or now - c["exit_ts"] > REENTRY_WINDOW_S:
+            if now - c["exit_ts"] > REENTRY_WINDOW_S or c["mint"] in self.just_closed or any(p["mint"] == c["mint"] for p in self.st["open"]):
                 continue
-            if any(p["mint"] == c["mint"] for p in self.st["open"]):
-                continue
-            first = self.st["first_entry"].get(c["mint"])
-            price, _ = self.price(c["chain"], c["mint"])
-            if price and first and first < price <= c["exit"] * (1 - self.reentry_drop):
-                self.enter(c["mint"], c["chain"], c.get("symbol"),
-                           f"ponowne wejscie: {1 - price / c['exit']:.0%} ponizej ceny wyjscia, nadal powyzej pierwszego wejscia", True)
+            f = self.trend(c["chain"], c["mint"])
+            if is_rising(f):
+                self.enter(c["mint"], c["chain"], c.get("symbol"), f"ponowne wejscie: trend {f['label']} {f['score']}/6", True)
 
     def summary(self):
         return {"key": self.key, "name": self.name, "rules": self.rules(),
@@ -201,6 +203,7 @@ class HoldBot:
     NAME = "holdbot"  # prefiks plikow: {NAME}_state.json, {NAME}_summary.json, alerts_{NAME}.jsonl
     TITLE = "Bot TRZYMA SIĘ"
     ENTRY_RULE = "każdy nowy sygnał TRZYMA SIĘ z radaru"
+    STRATS = STRATEGIES
 
     def __init__(self, d, a, get=None, alerts=None):
         self.dir, self.a = d, a
@@ -217,12 +220,13 @@ class HoldBot:
         if "open" in self.st or "closed" in self.st:  # stan sprzed strategii -> v0
             old = {"open": self.st.pop("open", []), "closed": self.st.pop("closed", [])}
             self.st["strategies"].setdefault("v0", old)
-        self.cache = {}
+        self.cache, self.bars_cache, self.trend_ttl = {}, {}, TREND_TTL_S
         keys = [k.strip() for k in a.strategies.split(",") if k.strip()]
-        unknown = [k for k in keys if k not in STRATEGIES]
+        unknown = [k for k in keys if k not in self.STRATS]
         if unknown:
-            raise SystemExit(f"nieznane strategie: {unknown}; dostepne: {list(STRATEGIES)}")
-        self.strats = [Strategy(k, STRATEGIES[k], a, self.st["strategies"].setdefault(k, {}), self.price, self.alerts) for k in keys]
+            raise SystemExit(f"nieznane strategie: {unknown}; dostepne: {list(self.STRATS)}")
+        self.strats = [Strategy(k, self.STRATS[k], a, self.st["strategies"].setdefault(k, {}), self.price, self.alerts,
+                                self.trend) for k in keys]
         self.last_call = 0.0
 
     def http_get(self, url):
@@ -247,6 +251,27 @@ class HoldBot:
         if mint not in self.cache:
             self.cache[mint] = latest_price(self.get, chain, mint)
         return self.cache[mint]
+
+    def bars(self, chain, mint):
+        """Swiece 5 min z pump.fun v3 -> slupki (tools/trend.py); pamiec podreczna na TREND_TTL_S."""
+        now = time.time()
+        hit = self.bars_cache.get(mint)
+        if hit and now - hit[0] < self.trend_ttl:
+            return hit[1]
+        j = self.get(f"{PF}/candles/{chain}/{mint}?res=5m&to={int(now * 1000)}&limit=60")
+        candles = (j or {}).get("candles") if isinstance(j, dict) else j
+        bars = None
+        if isinstance(candles, list) and candles:
+            try:
+                bars = candles_to_bars(candles, 300)
+            except (KeyError, TypeError, ValueError):
+                bars = None
+        self.bars_cache[mint] = (now, bars)
+        return bars
+
+    def trend(self, chain, mint):
+        b = self.bars(chain, mint)
+        return trend_features(b) if b else None
 
     def new_signals(self):
         try:
