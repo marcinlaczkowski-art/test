@@ -285,3 +285,21 @@ def test_find_dip_and_trailing_and_ladder(tmp_path):
     b.ladder(s["BD30"], p, 0.21, 40, clk.t)
     b.ladder(s["BD30"], p, 0.31, 50, clk.t)
     assert [x[0] for x in sold] == [0.333, 0.333, 1.0] and "+30%" in sold[-1][1]
+
+
+def test_v3_without_blacklist(tmp_path):
+    (tmp_path / "wallet_memory.json").write_text(json.dumps({"bad": {}, "bad_creators": {"CRE": T0}, "good": {}, "bad_names": {}}))
+    a = parser().parse_args(["--dir", str(tmp_path), "--latency-s", "0", "--fee-lamports", "0", "--name", "v3sim2", "--no-blacklist"])
+    clk, m, ex = Clock(), Market(), Ex()
+    b = V3Bot(tmp_path, a, get=m.get, executor=ex, clock=clk)
+    m.trades = [tr(T0 + 1 + i, "buy", f"W{i}", 0.4, px=1 + i / 20) for i in range(20)]
+    clk.t = T0 + 31
+    b.step()
+    assert b.st["strategies"]["BR"]["open"]  # tworca na czarnej liscie, ale ta kopia nie odrzuca
+    assert (tmp_path / "v3sim2_summary.json").exists() and (tmp_path / "research" / "v3sim2_shadow").exists()
+    a2 = parser().parse_args(["--dir", str(tmp_path / "main"), "--latency-s", "0", "--fee-lamports", "0"])
+    (tmp_path / "main").mkdir()
+    (tmp_path / "main" / "wallet_memory.json").write_text(json.dumps({"bad": {}, "bad_creators": {"CRE": T0}, "good": {}, "bad_names": {}}))
+    b2 = V3Bot(tmp_path / "main", a2, get=m.get, executor=ex, clock=clk)
+    b2.step()
+    assert not b2.st["strategies"]["BR"]["open"]  # glowny Bot V3 odrzuca

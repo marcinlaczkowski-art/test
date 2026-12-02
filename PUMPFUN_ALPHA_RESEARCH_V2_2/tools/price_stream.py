@@ -42,7 +42,7 @@ PUMPSWAP_PROGRAM = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA"
 DAMM_PROGRAM = "cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG"  # Meteora DAMM v2 (pule monet z launchpadow Meteora po migracji)
 WSOL = "So11111111111111111111111111111111111111112"
 SOL_PREFIX = "solana:"
-BOTS = ("livepart", "realpaper", "realpaper2", "realpaper3", "v3sim")  # boty papierowe wylaczone 2.12 wieczorem
+BOTS = ("livepart", "realpaper", "realpaper2", "realpaper3", "v3sim", "v3sim2")  # boty papierowe wylaczone 2.12 wieczorem
 B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
 # ---------------------------------------------------------------- adresy (czyste funkcje)

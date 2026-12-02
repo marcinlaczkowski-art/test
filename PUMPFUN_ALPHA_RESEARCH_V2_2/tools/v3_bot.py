@@ -273,9 +273,12 @@ class V3Bot:
 
     def __init__(self, d, a, get=None, executor=None, clock=time.time):
         self.dir, self.a, self.clock = d, a, clock
+        self.NAME = getattr(a, "name", None) or self.NAME
         self.get = get or CachedGet()
         self.ex = executor or Executor.from_args(a, {})
-        self.mem = Memory(d / "wallet_memory.json", SEED)
+        # --no-blacklist (Bot V3 bez czarnej listy): wlasna pamiec, bez odrzucania monet - do porownania z glownym Botem V3
+        self.mem = Memory(d / ("wallet_memory.json" if not getattr(a, "no_blacklist", False) else f"{self.NAME}_wallet_memory.json"),
+                          None if getattr(a, "no_blacklist", False) else SEED)
         self.state_path = d / f"{self.NAME}_state.json"
         self.st = {"started": int(clock()), "strategies": {}}
         try:
@@ -328,7 +331,8 @@ class V3Bot:
 
     # --- log wszystkich kandydatek (shadow): decyzja, powod, cechy - do kalibracji filtrow takze na odrzuconych
     def shadow(self, row):
-        p = self.dir / "research" / "v3_shadow" / f"{time.strftime('%Y-%m-%d', time.gmtime(row['ts']))}.jsonl"
+        sub = "v3_shadow" if self.NAME == "v3sim" else f"{self.NAME}_shadow"
+        p = self.dir / "research" / sub / f"{time.strftime('%Y-%m-%d', time.gmtime(row['ts']))}.jsonl"
         p.parent.mkdir(parents=True, exist_ok=True)
         with p.open("a", encoding="utf-8") as f:
             f.write(json.dumps(row) + "\n")
@@ -371,7 +375,7 @@ class V3Bot:
         c.update(early=f["early"], first20=f["first20"], feat=f)
         if f["creator_sold"]:
             return "twórca sprzedał"
-        b = self.mem.block(c["creator"], f["first20"], c["symbol"])
+        b = None if getattr(self.a, "no_blacklist", False) else self.mem.block(c["creator"], f["first20"], c["symbol"])
         if b:
             return b
         if e == "A":
@@ -676,7 +680,7 @@ class V3Bot:
             watch.append({"rank": len(watch) + 1, "mint": m, "chain": SOL_CHAIN, "symbol": c["symbol"], "age_h": (now - c["t0"]) / 3600,
                           "grad_min": (now - c["t0"]) / 60, "holders": f.get("buyers"), "buy": any(v is None for v in c["why"].values()),
                           "why_not": why or (["czekam na 2/30 s po migracji"] if not c["why"] else []), "pool": c["pool"], "complete": True})
-        return {"updated_at_ms": int(now * 1000), "mode": "NA SUCHO", "started": self.st["started"], "bot": self.NAME, "title": "Bot V3",
+        return {"updated_at_ms": int(now * 1000), "mode": "NA SUCHO", "started": self.st["started"], "bot": self.NAME, "title": "Bot V3" + (" — bez czarnej listy" if getattr(self.a, "no_blacklist", False) else ""),
                 "dump_wallets": getattr(self, "dumpers", []),
                 "prereg": {"primary": list(PRIMARY), "text": "porównanie pierwotne: BR (z wyjściem przed zrzutem) vs BR0 (bez), łącznie pump.fun + inne; "
                            "pierwsza pełna doba = wybór wariantów, druga doba = holdout (bez zmian parametrów)"},
@@ -741,7 +745,7 @@ class V3Bot:
     def step(self):
         now = self.clock()
         self.maybe_reset(now)
-        if now - getattr(self, "seed_ts", 0) >= 3600:  # czarna lista przebudowana przez nagrywanie (tools/recorder.py)
+        if now - getattr(self, "seed_ts", 0) >= 3600 and not getattr(self.a, "no_blacklist", False):  # czarna lista z nagrywania
             self.seed_ts = now
             n = self.mem.merge_seed(self.dir / "wallet_memory_seed_live.json")
             self.dumpers = top_dumpers([DETAILS, self.dir / "dump_wallets.json"])
@@ -767,6 +771,8 @@ class V3Bot:
 def parser():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dir", default="paper_trading")
+    ap.add_argument("--name", default="v3sim", help="nazwa uslugi (pliki, zakladka)")
+    ap.add_argument("--no-blacklist", action="store_true", help="bez odrzucania monet z czarnej listy (porownanie z glownym Botem V3)")
     ap.add_argument("--interval", type=float, default=1.0)
     ap.add_argument("--board-every", type=float, default=3.0)
     ap.add_argument("--max-age-s", type=float, default=120.0, help="sledzimy monety do tylu s po migracji (trzymane - dluzej)")
