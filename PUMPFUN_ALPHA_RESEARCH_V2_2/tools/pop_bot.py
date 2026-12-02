@@ -12,7 +12,9 @@ Kupno, gdy moneta z listy spelnia WSZYSTKIE warunki (sprawdzane przy kazdym odcz
 Po sprzedazy ta sama moneta jest kupowana ponownie przy kolejnym odczycie, jesli nadal spelnia warunki (trend rosnie).
 Krotkie trzymanie: pozycja jest sprzedawana najpozniej po --max-hold-h (domyslnie 2 h), takze ze strata.
 Wariant szybki (usluga popfast): --name popfast --res 1m --interval 5 - trend ze swiec 1 min (okna 4 i 12 min),
-cena otwartych pozycji co 5 s; pozostale zasady te same, osobne pliki popfast_*.
+cena otwartych pozycji co 5 s z API; osobne pliki popfast_*.
+Kopia ze strumieniem (usluga popstream): jak popfast, ale --interval 1 --use-stream --api-price-every 5 - ceny monet Solana
+co ~1 s ze strumienia (tools/price_stream.py), inne sieci z API co 5 s; osobne pliki popstream_*.
 Strategie wyjscia (rownolegle, osobne wyniki): v0 sprzedaz przy +10% po kosztach, v3 ruchomy cel
 (po +10% sprzedaz przy -10% od szczytu, nie nizej niz +10%).
 
@@ -125,6 +127,8 @@ class PopBot(HoldBot):
                           "vol_1h": c.get("volume_1h_usd"), "liq": c.get("canonical_pool_liquidity_usd"), "holders": c.get("holder_count"),
                           "trend": f and {k: f[k] for k in ("label", "score", "overheated", "change_short", "change_long")},
                           "move": act, "listed": fs,
+                          "bonding_curve": c.get("bonding_curve"), "complete": c.get("complete"),
+                          "pool": c.get("pump_swap_pool") or c.get("pool_address"), "dec": c.get("base_decimals"),
                           "buy": not why, "why_not": why})
             if not why:
                 out.append({"mint": m, "chain": ch, "symbol": sym,

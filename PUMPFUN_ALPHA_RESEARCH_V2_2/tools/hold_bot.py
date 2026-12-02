@@ -225,6 +225,7 @@ class HoldBot:
             old = {"open": self.st.pop("open", []), "closed": self.st.pop("closed", [])}
             self.st["strategies"].setdefault("v0", old)
         self.cache, self.bars_cache, self.trend_ttl = {}, {}, min(TREND_TTL_S, self.slot)
+        self.stream, self.api_cache, self.src = {}, {}, {"stream": 0, "api": 0}
         keys = [k.strip() for k in a.strategies.split(",") if k.strip()]
         unknown = [k for k in keys if k not in self.STRATS]
         if unknown:
@@ -251,10 +252,36 @@ class HoldBot:
         return None
 
     def price(self, chain, mint):
-        """Cena z pamieci podrecznej cyklu - jeden zapytanie na token, niezaleznie od liczby strategii."""
+        """Cena z pamieci podrecznej cyklu - jedno zrodlo na token, niezaleznie od liczby strategii.
+        Z --use-stream najpierw strumien (tools/price_stream.py, co ~1 s, bez odpytywania), gdy dziala; inaczej API pump.fun,
+        nie czesciej niz co --api-price-every s na token."""
         if mint not in self.cache:
-            self.cache[mint] = latest_price(self.get, chain, mint)
+            sp = self.stream.get(mint)
+            if sp and sp.get("usd"):
+                self.cache[mint] = (float(sp["usd"]), float(sp["ts"]))
+                self.src["stream"] += 1
+            else:
+                hit = self.api_cache.get(mint)
+                if hit and time.time() - hit[0] < self.a.api_price_every:
+                    self.cache[mint] = hit[1]
+                else:
+                    r = latest_price(self.get, chain, mint)
+                    self.api_cache[mint] = (time.time(), r)
+                    self.cache[mint] = r
+                    self.src["api"] += 1
         return self.cache[mint]
+
+    def load_stream(self):
+        """Ceny ze strumienia - tylko gdy plik byl odswiezony niedawno (strumien zyje)."""
+        self.stream = {}
+        if not getattr(self.a, "use_stream", False):
+            return  # istniejace boty bez zmian - strumien tylko w osobnej kopii (popstream)
+        try:
+            s = json.loads((self.dir / "stream_prices.json").read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return
+        if s.get("connected") and time.time() - s.get("updated_at_ms", 0) / 1000 <= self.a.stream_max_age_s:
+            self.stream = s.get("prices") or {}
 
     def bars(self, chain, mint):
         """Swiece (self.res, domyslnie 5 min) z pump.fun v3 -> slupki (tools/trend.py); pamiec podreczna na trend_ttl."""
@@ -300,6 +327,7 @@ class HoldBot:
         os.replace(self.state_path.with_suffix(".tmp"), self.state_path)
         summ = {"updated_at_ms": int(time.time() * 1000), "mode": "PAPIER", "started": self.st["started"],
                 "bot": self.NAME, "title": self.TITLE, "entry_rule": self.ENTRY_RULE, **self.extra_summary(),
+                "price_sources": dict(self.src), "interval_s": self.a.interval,
                 "strategies": [s.summary() for s in self.strats]}
         p = self.dir / f"{self.NAME}_summary.json"
         p.with_suffix(".tmp").write_text(json.dumps(summ), encoding="utf-8")
@@ -310,6 +338,7 @@ class HoldBot:
 
     def step(self):
         self.cache = {}
+        self.load_stream()
         for e in self.new_signals():
             for s in self.strats:
                 s.enter(e["mint"], e.get("chain") or SOL_CHAIN, e.get("symbol"), e.get("reason"))
@@ -340,6 +369,9 @@ def parser():
     ap.add_argument("--interval", type=float, default=20.0)
     ap.add_argument("--max-signal-age-s", type=int, default=900)
     ap.add_argument("--max-price-age-s", type=int, default=1800)
+    ap.add_argument("--use-stream", action="store_true", help="ceny ze strumienia (stream_prices.json), gdy zyje - tylko osobna kopia bota")
+    ap.add_argument("--stream-max-age-s", type=float, default=10.0, help="strumien cen uznajemy za zywy, gdy plik mlodszy niz tyle s")
+    ap.add_argument("--api-price-every", type=float, default=0.0, help="cena z API pump.fun najczesciej co tyle s na token (0 = co cykl)")
     return ap
 
 
