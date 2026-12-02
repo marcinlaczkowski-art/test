@@ -163,3 +163,40 @@ def test_mover_bot_reads_movers_list(tmp_path):
     assert [p["mint"] for p in S(b, "v0")["open"]] == ["BIG"] and "Najwięksi gracze #1" in S(b, "v0")["open"][0]["why"]
     s = json.loads((tmp_path / "moverbot_summary.json").read_text(encoding="utf-8"))
     assert s["title"] == "Bot NAJWIĘKSI GRACZE" and b.a.use_stream and b.a.res == "1m"
+
+
+def test_latest_price_skips_trades_without_price():
+    from tools.hold_bot import latest_price
+    j = {"trades": [{"priceUsd": None, "blockTimeMs": 3000}, {"priceUsd": "0", "blockTimeMs": 2000}, {"priceUsd": "1.5", "blockTimeMs": 1000}]}
+    assert latest_price(lambda url: j, SOL, "X") == (1.5, 1.0)
+    assert latest_price(lambda url: {"trades": [{"priceUsd": None, "blockTimeMs": 1}]}, SOL, "X") == (None, None)
+
+
+def test_time_limit_closes_even_without_new_price(tmp_path):
+    m = Market("/coins/boards/graduated")
+    b = GradBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--max-hold-h", "0.0001",
+                                               "--strategies", "v0"]), get=m.get, alerts=Alerts())
+    m.board = [("NEW", SOL, 3.0, "POOL1", 300)]
+    m.price["NEW"] = 1.0
+    b.step()
+    time.sleep(0.5)
+    m.board = []
+    del m.price["NEW"]  # brak transakcji z cena
+    b.a.api_price_every = 0  # bez ceny z pamieci podrecznej
+    b.step()
+    st = S(b, "v0")
+    assert not st["open"] and st["closed"][0]["reason"].startswith("limit czasu (brak nowej ceny")
+
+
+def test_gradsafe_skips_overheated(tmp_path):
+    m = Market("/coins/boards/graduated")
+    b = GradBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--name", "gradsafe",
+                                               "--max-momentum", "0.30"]), get=m.get, alerts=Alerts())
+    b.trend_ttl = 0
+    m.board = [("CALM", SOL, 3.0, "P1", 300), ("HOT", SOL, 3.0, "P2", 300)]
+    m.shape.update(CALM=[1.02 ** i for i in range(40)], HOT=[1.0] * 36 + [1.2, 1.4, 1.6, 1.8])
+    m.price.update(CALM=1.0, HOT=1.0)
+    b.step()
+    assert [p["mint"] for p in S(b, "v0")["open"]] == ["CALM"]
+    w = {x["mint"]: x for x in json.loads((tmp_path / "gradsafe_summary.json").read_text(encoding="utf-8"))["watch"]}
+    assert w["HOT"]["why_not"][0].startswith("przegrzana")

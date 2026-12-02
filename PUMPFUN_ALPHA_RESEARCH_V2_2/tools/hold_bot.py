@@ -65,15 +65,18 @@ def tp_price(entry, tp, cost):
 
 
 def latest_price(get, chain, mint):
-    """Cena ostatniej transakcji (USD) i jej czas (s) albo (None, None)."""
-    j = get(f"{PF}/trades/{chain}/{mint}?limit=1")
-    tr = (j or {}).get("trades") if isinstance(j, dict) else None
-    if not tr:
-        return None, None
-    try:
-        return float(tr[0]["priceUsd"]), tr[0]["blockTimeMs"] / 1000
-    except (KeyError, TypeError, ValueError):
-        return None, None
+    """Cena ostatniej transakcji z cena (USD) i jej czas (s) albo (None, None).
+    Bierzemy kilka ostatnich transakcji: zdarzaja sie drobne transakcje na innych gieldach bez ceny (priceUsd = null) -
+    gdy taka byla ostatnia, pozycja nie dostawala ceny i nie mogla zostac zamknieta (takze po limicie czasu)."""
+    j = get(f"{PF}/trades/{chain}/{mint}?limit=10")
+    for t in ((j or {}).get("trades") if isinstance(j, dict) else None) or []:
+        try:
+            price = float(t["priceUsd"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if price > 0:
+            return price, t["blockTimeMs"] / 1000
+    return None, None
 
 
 def stats(closed, open_pos, stake):
@@ -178,6 +181,8 @@ class Strategy:
         for p in list(self.st["open"]):
             price, pts = self.price(p["chain"], p["mint"])
             if not price:
+                if self.a.max_hold_h and now - p["entry_ts"] >= self.a.max_hold_h * 3600:
+                    self.close(p, p["last"], "limit czasu (brak nowej ceny - ostatnia znana)")
                 continue
             p.update(last=price, last_ts=int(pts), max=max(p["max"], price), min=min(p["min"], price),
                      unreal=net_return(p["entry"], price, self.a.cost))
