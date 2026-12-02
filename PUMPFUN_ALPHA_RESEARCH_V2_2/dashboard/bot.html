@@ -15,6 +15,13 @@
   nav a { background:var(--panel); color:var(--muted); border:1px solid var(--border); padding:7px 12px; border-radius:6px; font-weight:600; font-size:.82rem; text-decoration:none; }
   nav a.active { color:var(--accent); border-color:var(--accent); background:#1e293b; }
   .sub { font-size:.8rem; color:var(--muted); margin-bottom:10px; }
+  .ctl { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; }
+  .ctl label { display:flex; flex-direction:column; font-size:.78rem; color:var(--muted); gap:3px; }
+  .ctl input, .ctl select { font:inherit; font-size:.9rem; padding:5px 7px; border-radius:6px; border:1px solid var(--border); background:transparent; color:inherit; max-width:100%; }
+  .ctl select option { color:#000; }
+  .ctl input[type=number] { width:110px; }
+  .ctl button { font:inherit; padding:7px 14px; border-radius:6px; border:1px solid var(--border); background:transparent; color:inherit; cursor:pointer; }
+  .ctl button.okb { border-color:var(--ok); color:var(--ok); font-weight:700; } .ctl button.badb { border-color:var(--bad); color:var(--bad); font-weight:700; }
   .badge { display:inline-block; font-size:.72rem; font-weight:700; border:1px solid var(--warn); color:var(--warn); border-radius:4px; padding:1px 7px; margin-left:6px; vertical-align:middle; }
   .panel { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:14px; margin-bottom:14px; }
   .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin-bottom:10px; }
@@ -63,6 +70,26 @@
   <h3 style="margin-top:0">Porównanie strategii (te same sygnały, ta sama stawka)</h3>
   <div class="wrap"><table id="cmp"></table></div>
   <div class="kpis" id="livek" style="display:none;margin-top:10px"></div>
+  <div id="livectl" style="display:none;margin-top:12px">
+    <h3 style="margin:0 0 6px">Ustawienia bota (zapis wymaga hasła)</h3>
+    <div class="ctl">
+      <label>Strategia <select id="c_prof"></select></label>
+      <label>Stawka $ <input id="c_stake" type="number" step="0.5" min="1"></label>
+      <label>Maks. cena kupna ponad cenę bota % <input id="c_gap" type="number" step="1" min="0" max="100"></label>
+      <label>Maks. wpływ na cenę % <input id="c_imp" type="number" step="1" min="0" max="100"></label>
+      <label>Dzienny limit straty $ <input id="c_loss" type="number" step="1" min="1"></label>
+      <label>Kupna dziennie <input id="c_buys" type="number" step="1" min="1"></label>
+      <label>Maks. otwartych pozycji <input id="c_open" type="number" step="1" min="1"></label>
+      <label>Hasło <input id="c_pass" type="password" autocomplete="current-password"></label>
+    </div>
+    <div class="ctl" style="margin-top:8px">
+      <button id="c_save" type="button">Zapisz ustawienia</button>
+      <button id="c_start" type="button" class="okb">START</button>
+      <button id="c_stop" type="button" class="badb">STOP</button>
+      <span id="c_msg" class="sub"></span>
+    </div>
+    <div class="sub">STOP wstrzymuje tylko nowe kupna — otwarte pozycje są dalej sprzedawane według swojej strategii. Zmiana strategii też nie przerywa otwartych pozycji.</div>
+  </div>
   <div class="sub" id="livenote" style="display:none"></div>
   <div class="sub" style="margin-top:8px" id="cmpnote">Ponowne wejście: po każdej sprzedaży bot kupuje ten sam token ponownie, gdy jego trend znów jest ROSNĄCY (ocena ≥ 5/6 ze świec 5 min, nie przegrzany), do 24 h od sprzedaży — także gdy cena rośnie dalej bez cofnięcia albo wcześniej spadła poniżej pierwszego zakupu. Każda para sprzedaż + ponowny zakup kosztuje ok. 6%. Ruchomy cel: po osiągnięciu +10% bot sprzedaje, gdy cena spadnie o 10% od szczytu — nigdy poniżej poziomu +10%. <span id="bt">Backtest (2 dni, 83 sygnały) dotyczył poprzednich zasad: +10% i koniec −5,8%, ponowne wejścia ok. −2,5%, ruchomy cel ok. +2,8% na wejście. Obecnych zasad nie testowano — porównanie na żywo.</span></div>
 </div>
@@ -134,29 +161,63 @@ function ruleText(R) {
     + (R.max_hold_h ? `${R.stop_loss ? '' : ' • bez stop-lossa'}, sprzedaż najpóźniej po ${R.max_hold_h < 1 ? Math.round(R.max_hold_h * 60) + ' min' : R.max_hold_h + ' h'}` : ' • spadek: trzymamy (bez stop-lossa)')
     + (R.reentry === 'dip' ? ` • ponowne wejście na dołku: spadek ≥ ${Math.round(R.dip * 100)}% od szczytu, potem odbicie ≥ ${Math.round(R.rebound * 100)}% (świece ${esc(R.res || '15s')}, do ${R.reentry_window_h} h po sprzedaży)` : R.reentry ? ` • ponowne wejście po każdej sprzedaży, gdy trend znów rośnie (do ${R.reentry_window_h} h)` : POP ? ' • ponowne kupno: przy kolejnym odczycie listy, jeśli moneta nadal spełnia warunki i trend rośnie' : ' • bez ponownych wejść');
 }
+let CTL_FILLED = false;
+function ctlFill(d) {
+  document.getElementById('livectl').style.display = '';
+  if (CTL_FILLED) return;
+  CTL_FILLED = true;
+  const c = d.config, sel = document.getElementById('c_prof');
+  sel.innerHTML = '<option value="all">Wszystkie strategie (każda osobno swoją stawką)</option>' + d.profiles.map(p => `<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('');
+  sel.value = c.profiles.includes('all') ? 'all' : c.profiles[0];
+  document.getElementById('c_stake').value = c.stake; document.getElementById('c_stake').max = d.max_stake || 20;
+  document.getElementById('c_gap').value = Math.round(c.max_entry_gap * 100); document.getElementById('c_imp').value = Math.round(c.max_impact * 100);
+  document.getElementById('c_loss').value = c.daily_loss_usd; document.getElementById('c_buys').value = c.max_buys_day; document.getElementById('c_open').value = c.max_open;
+}
+async function ctlSend(extra) {
+  const msg = document.getElementById('c_msg'), pw = document.getElementById('c_pass').value;
+  if (!pw) { msg.innerHTML = '<span class="neg">Wpisz hasło.</span>'; return; }
+  msg.textContent = 'Zapisuję…';
+  try {
+    const r = await fetch('api/livepart/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw, ...extra }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { msg.innerHTML = `<span class="neg">${esc(j.error || ('błąd ' + r.status))}</span>`; return; }
+    msg.innerHTML = '<span class="pos">Zapisano — bot przyjmie ustawienia w ciągu kilku sekund.</span>';
+    setTimeout(refresh, 3000);
+  } catch { msg.innerHTML = '<span class="neg">Brak połączenia z usługą ustawień.</span>'; }
+}
+document.getElementById('c_save').addEventListener('click', () => {
+  const v = id => Number(document.getElementById(id).value);
+  ctlSend({ profiles: [document.getElementById('c_prof').value], stake: v('c_stake'), max_entry_gap: v('c_gap') / 100, max_impact: v('c_imp') / 100,
+            daily_loss_usd: v('c_loss'), max_buys_day: Math.round(v('c_buys')), max_open: Math.round(v('c_open')) });
+});
+document.getElementById('c_start').addEventListener('click', () => ctlSend({ running: true }));
+document.getElementById('c_stop').addEventListener('click', () => ctlSend({ running: false }));
 function render() {
   const d = DATA, now = Date.now() / 1000, L = d.strategies || [];
   if (!L.length) return;
   if (!L.some(s => s.key === SEL)) SEL = L[0].key;
   const S0 = L[0].rules;
   document.getElementById('rules').innerHTML = `Wejście: ${esc(d.entry_rule || 'każdy nowy sygnał TRZYMA SIĘ z radaru')} • stawka $${S0.stake_usd} • koszt ${Math.round(S0.cost_per_side * 100)}%/stronę • działa od ${tm(d.started)} • aktualizacja ${Math.round(now - d.updated_at_ms / 1000)} s temu${d.price_sources && BOT === 'popstream' ? ` • ceny: strumień co ~1 s ${d.price_sources.stream} / API ${d.price_sources.api} (od startu)` : ''}`;
-  table('cmp', ['strategia', 'wejść (ponownych)', 'zamknięte', 'trafność', 'zrealizowane', 'otwarte (na minusie)', 'niezrealizowane', 'wynik łączny', 'na wejście'],
-    L.map(s => { const t = s.stats; return [`<a href="#${esc(s.key)}" data-k="${esc(s.key)}">${esc(s.name)}</a>`, `${t.entries} (${t.reentries})`, t.closed,
+  table('cmp', ['strategia', 'wejść (ponownych)', 'zamknięte', 'trafność', 'zrealizowane', 'otwarte (na minusie)', 'niezrealizowane', 'wynik łączny', 'na wejście', ...(d.live ? ['wynik realny (zamknięte)'] : [])],
+    L.map(s => { const t = s.stats; return [`<a href="#${esc(s.key)}" data-k="${esc(s.key)}">${esc(s.name)}</a>` + (s.active === false ? ' <span class="mut">(wyłączona — dokańcza pozycje)</span>' : ''), `${t.entries} (${t.reentries})`, t.closed,
       t.win_rate == null ? '–' : Math.round(t.win_rate * 100) + '%', usd(t.realized_usd), `${t.open} (${t.open_underwater})`, usd(t.unrealized_usd),
-      usd(t.equity_usd), pct(t.per_entry)]; }), 'brak strategii');
+      usd(t.equity_usd), pct(t.per_entry), ...(d.live ? [s.live_stats ? `${usd(s.live_stats.pnl_usd)} <span class="mut">(${s.live_stats.closed})</span>` : '–'] : [])]; }), 'brak strategii');
   const LV = d.live;
   if (LV) {
     document.getElementById('badge').textContent = LV.mode === 'NA ŻYWO' ? 'NA ŻYWO — prawdziwe transakcje' : 'NA SUCHO — wycena Jupitera, bez transakcji';
     document.getElementById('livek').style.display = ''; document.getElementById('livenote').style.display = '';
-    document.getElementById('livek').innerHTML = [['tryb', esc(LV.mode) + (LV.stop ? ' <span class="neg">(STOP)</span>' : '')],
+    document.getElementById('livek').innerHTML = [['tryb', esc(LV.mode) + (LV.running === false ? ' <span class="neg">— STOP</span>' : LV.running ? ' <span class="pos">— działa</span>' : '') + (LV.stop ? ' <span class="neg">(wyłącznik)</span>' : '')],
+      ['otwarte pozycje', LV.max_open ? `${LV.open} / ${LV.max_open}` : '–'],
       ['wynik realny łącznie', usd(LV.pnl_total_usd)], ['wynik realny dziś', usd(LV.pnl_today_usd)], ['zamknięte realnie (z zyskiem)', `${LV.closed} (${LV.wins})`],
       ['kupna dziś', `${LV.buys_today} / ${LV.max_buys_day}`], ['saldo portfela', LV.sol_balance == null ? '–' : LV.sol_balance.toFixed(4) + ' SOL'],
       ['pominięte przez zabezpieczenia', LV.blocked], ['sprzedaże do ponowienia', (LV.retry || []).length]]
       .map(([k, v]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
     document.getElementById('livenote').innerHTML = (LV.why_dry ? `Tryb na sucho: ${esc(LV.why_dry)}. ` : '') + (LV.wallet ? `Portfel ${esc(LV.wallet)}. ` : '')
-      + `Stawka $${LV.stake_usd}, maks. poślizg ${(LV.slippage_bps / 100).toFixed(0)}%, dzienny limit straty $${LV.daily_loss_usd}. `
+      + `Stawka $${LV.stake_usd}, maks. poślizg ${(LV.slippage_bps / 100).toFixed(0)}%, dzienny limit straty $${LV.daily_loss_usd}`
+      + (LV.max_entry_gap != null ? `, maks. cena kupna +${Math.round(LV.max_entry_gap * 100)}% ponad cenę bota, maks. wpływ na cenę ${Math.round(LV.max_impact * 100)}%` : '') + '. '
       + ((LV.failed || []).length ? 'Ostatnie błędy: ' + LV.failed.slice(0, 5).map(f => `${tm(f.ts)} ${esc(f.symbol || f.mint.slice(0, 6))} ${esc(f.side)}: ${esc(f.error)}`).join(' • ') : 'Brak błędów.');
   }
+  if (d.config && d.profiles) ctlFill(d);
   [...document.querySelectorAll('#cmp tbody tr')].forEach((tr, i) => tr.classList.toggle('sel', !!L[i] && L[i].key === SEL));
   document.getElementById('tabs').innerHTML = L.map(s => `<button data-k="${esc(s.key)}" class="${s.key === SEL ? 'active' : ''}">${esc(s.name)}</button>`).join('');
   const s = L.find(x => x.key === SEL), R = s.rules, T = s.stats;

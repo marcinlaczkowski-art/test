@@ -192,6 +192,7 @@ services:
   # LIVE test of gradpart p1 with $5 trades via Jupiter. DRY RUN (quotes only) unless LIVE_TRADING=YES in /opt/pumpfun/.env
   # AND the wallet key file exists: /opt/pumpfun-keys/livepart.json (Solana CLI format, owner 10001, chmod 400). Never commit keys.
   # Emergency stop for new buys: touch /opt/pumpfun-data/paper/livepart_STOP (open positions are still sold).
+  # Strategy, stake, limits and START/STOP are chosen on the page (service liveconfig, password LIVE_CONFIG_PASSWORD in .env).
   livepart:
     build:
       context: .
@@ -201,11 +202,31 @@ services:
     environment:
       - LIVE_TRADING=${LIVE_TRADING:-NO}
       - SOLANA_RPC=${SOLANA_RPC:-}
+      - LIVE_MAX_STAKE=${LIVE_MAX_STAKE:-20}
     volumes:
       - /opt/pumpfun-data:/data
       - /opt/pumpfun-keys:/keys:ro
     mem_limit: 128m
     cpus: 0.2
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Settings API for the livepart page (strategy, stake, limits, START/STOP). Writes /data/paper/livepart_config.json.
+  # Saving needs LIVE_CONFIG_PASSWORD (>= 10 chars) in /opt/pumpfun/.env; without it the page is read-only.
+  liveconfig:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/live_config_server.py", "--dir", "/data/paper", "--port", "8080"]
+    restart: unless-stopped
+    environment:
+      - LIVE_CONFIG_PASSWORD=${LIVE_CONFIG_PASSWORD:-}
+      - LIVE_MAX_STAKE=${LIVE_MAX_STAKE:-20}
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 64m
+    cpus: 0.1
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
@@ -253,7 +274,7 @@ services:
       - /opt/pumpfun-data/paper:/live:ro
       - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     mem_limit: 128m
-    networks: [n8n_default]
+    networks: [n8n_default, default]
     labels:
       - traefik.enable=true
       - traefik.docker.network=n8n_default
@@ -265,3 +286,4 @@ services:
 networks:
   n8n_default:
     external: true
+  default: {}
