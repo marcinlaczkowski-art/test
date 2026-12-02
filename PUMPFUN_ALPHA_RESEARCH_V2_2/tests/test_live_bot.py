@@ -1,0 +1,202 @@
+"""Bot livepart: wykonanie decyzji gradpart p1 (na sucho / na zywo), zabezpieczenia, podpis i dekodowanie transakcji."""
+import base64
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from nacl.signing import SigningKey  # noqa: E402
+
+from tests.test_grad_bot import SOL, Alerts, Market  # noqa: E402
+from tools.live_bot import LiveBot, parser  # noqa: E402
+from tools.live_exec import WSOL, Executor, close_account_tx, read_compact_u16, sign_tx, tx_fee_payer  # noqa: E402
+from tools.price_stream import b58encode  # noqa: E402
+
+OWNER = b58encode(bytes([7]) * 32)
+ACC = b58encode(bytes([8]) * 32)
+PROG = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+BH = b58encode(bytes([9]) * 32)
+
+
+class FakeEx:
+    def __init__(self, live=False):
+        self.live, self.pubkey, self.why_dry = live, OWNER if live else None, None if live else "test"
+        self.calls, self.fail_next, self.sol_per_token, self.gap = [], 0, 1.0, 1.0
+
+    def sol_usd(self):
+        return 100.0
+
+    def decimals(self, mint):
+        return 6
+
+    def sol_balance(self):
+        return 10 ** 9
+
+    def token_balance(self, mint):
+        return None
+
+    def close_empty(self, mint):
+        return 2_000_000 if self.live else 0
+
+    def swap(self, i, o, amount, max_impact=None, check=None):
+        self.calls.append((i, o, amount))
+        if check and i == WSOL:
+            err = check({"outAmount": str(int(amount * 1000 * self.gap))})
+            if err:
+                return {"ok": False, "error": err}
+        if self.fail_next:
+            self.fail_next -= 1
+            return {"ok": False, "error": "test"}
+        if i == WSOL:
+            return {"ok": True, "out_amount": amount * 1000, "sol_spent": amount, "impact": 0.01, "route": "Pump.fun Amm"}
+        return {"ok": True, "out_amount": int(amount * self.sol_per_token / 1000), "tokens_sold": amount}
+
+
+def bot(tmp_path, ex, *extra):
+    m = Market("/coins/boards/graduated")
+    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", *extra])
+    b = LiveBot(tmp_path, a, get=m.get, alerts=Alerts(), executor=ex)
+    b.a.api_price_every = 0
+    m.board = [("NEW", SOL, 3.0, "POOL1", 300)]
+    m.price["NEW"] = 1.0
+    return b, m
+
+
+def test_dry_run_follows_p1_decisions_and_computes_result(tmp_path):
+    ex = FakeEx()
+    b, m = bot(tmp_path, ex)
+    b.step()
+    st = b.strats[0].st
+    assert [p["mint"] for p in st["open"]] == ["NEW"] and b.a.stake == 5.0 and b.strats[0].key == "p1"
+    lv = st["open"][0]["live"]
+    assert lv["mode"] == "NA SUCHO" and lv["sol_in"] == 50_000_000 and lv["tokens"] == 50_000_000_000
+    assert abs(lv["fill_entry"] - 0.0001) < 1e-12  # 0.05 SOL * $100 / 50 000 tokenow
+    m.board = []
+    m.price["NEW"] = 1.6  # +50% po kosztach -> sprzedaz 1/3
+    b.step()
+    assert ex.calls[-1][:2] == ("NEW", WSOL) and abs(ex.calls[-1][2] - 50_000_000_000 / 3) < 100 and st["open"][0]["live"]["tokens_left"] > 0
+    m.price["NEW"] = 2.7  # +100% i +150% -> reszta
+    b.step()
+    assert not st["open"] and st["closed"][0]["live"]["tokens_left"] == 0
+    c = st["closed"][0]["live"]
+    assert abs(c["sol_out"] - 50_000_000) <= 2 and abs(c["pnl_usd"]) < 1e-3 and len(c["fills"]) >= 3
+    s = json.loads((tmp_path / "livepart_summary.json").read_text(encoding="utf-8"))
+    assert s["mode"] == "NA SUCHO" and s["live"]["closed"] == 1 and s["live"]["why_dry"] == "test"
+
+
+def test_guards_block_new_buys_only(tmp_path):
+    ex = FakeEx()
+    b, m = bot(tmp_path, ex)
+    (tmp_path / "livepart_STOP").write_text("")
+    b.step()
+    assert not b.strats[0].st["open"] and b.lv["blocked"] == 1 and not ex.calls
+    (tmp_path / "livepart_STOP").unlink()
+    ex.fail_next = 1  # nieudane kupno - pozycji nie ma
+    b.step()
+    assert not b.strats[0].st["open"] and b.lv["failed"][0]["side"] == "kupno"
+    b.step()
+    assert len(b.strats[0].st["open"]) == 1
+
+
+def test_buy_skipped_when_quote_far_above_bot_price(tmp_path):
+    ex = FakeEx()
+    b, m = bot(tmp_path, ex)
+    m.price["NEW"] = 0.00008  # cena bota; wycena daje 0.0001 (+25%)
+    b.step()
+    assert not b.strats[0].st["open"] and "wobec ceny bota" in b.lv["failed"][0]["error"]
+    m.price["NEW"] = 0.000095  # +5% - kupuje
+    b.step()
+    assert len(b.strats[0].st["open"]) == 1
+
+
+def test_daily_loss_limit(tmp_path):
+    ex = FakeEx()
+    b, m = bot(tmp_path, ex, "--daily-loss-usd", "1")
+    b.step()
+    ex.sol_per_token = 0.5  # sprzedaz po polowie ceny
+    b.strats[0].close(b.strats[0].st["open"][0], 0.5, "test")
+    assert b.strats[0].st["closed"][0]["live"]["pnl_usd"] == -2.5
+    assert b.buy_block().startswith("dzienny limit")
+
+
+def test_failed_sell_is_retried(tmp_path):
+    ex = FakeEx()
+    b, m = bot(tmp_path, ex, "--retry-every-s", "0")
+    b.step()
+    ex.fail_next = 1
+    b.strats[0].close(b.strats[0].st["open"][0], 1.0, "test")
+    assert len(b.lv["retry"]) == 1 and b.strats[0].st["closed"][0]["live"]["tokens_left"] > 0
+    m.board = []
+    b.step()
+    assert not b.lv["retry"] and b.strats[0].st["closed"][0]["live"]["tokens_left"] == 0
+
+
+def test_live_requires_flag_env_and_key(tmp_path):
+    k = SigningKey.generate()
+    f = tmp_path / "k.json"
+    f.write_text(json.dumps(list(bytes(k) + bytes(k.verify_key))))
+    a = parser().parse_args(["--dir", str(tmp_path), "--keypair", str(f)])
+    assert not Executor.from_args(a, {"LIVE_TRADING": "YES"}).live  # bez --live
+    a.live = True
+    assert not Executor.from_args(a, {}).live  # bez LIVE_TRADING=YES
+    ex = Executor.from_args(a, {"LIVE_TRADING": "YES"})
+    assert ex.live and ex.pubkey == b58encode(bytes(k.verify_key))
+    a.keypair = str(tmp_path / "brak.json")
+    assert not Executor.from_args(a, {"LIVE_TRADING": "YES"}).live
+
+
+def test_close_account_tx_sign_and_payer():
+    k = SigningKey.generate()
+    owner = b58encode(bytes(k.verify_key))
+    raw = close_account_tx(owner, ACC, PROG, BH)
+    assert tx_fee_payer(raw) == owner
+    signed = sign_tx(raw, k)
+    n, i = read_compact_u16(signed, 0)
+    assert n == 1
+    k.verify_key.verify(signed[i + 64:], signed[i:i + 64])  # rzuca wyjatek, gdy podpis zly
+
+
+def _http(owner, payer, mint="TOK"):
+    def http(url, body=None):
+        if "/quote" in url:
+            amt = int(url.split("amount=")[1].split("&")[0])
+            i, o = url.split("inputMint=")[1].split("&")[0], url.split("outputMint=")[1].split("&")[0]
+            return {"inputMint": i, "outputMint": o, "inAmount": str(amt), "outAmount": str(amt * 1000), "priceImpactPct": "0.02",
+                    "routePlan": [{"swapInfo": {"label": "Pump.fun Amm"}}]}
+        if "/swap" in url:
+            return {"swapTransaction": base64.b64encode(close_account_tx(payer, ACC, PROG, BH)).decode()}
+        m = body["method"]
+        if m == "sendTransaction":
+            return {"result": "SIG"}
+        if m == "getSignatureStatuses":
+            return {"result": {"value": [{"confirmationStatus": "confirmed", "err": None}]}}
+        if m == "getTransaction":
+            return {"result": {"transaction": {"message": {"accountKeys": [{"pubkey": owner}]}},
+                               "meta": {"fee": 5000, "preBalances": [10 ** 9], "postBalances": [10 ** 9 - 52_000_000],
+                                        "preTokenBalances": [], "postTokenBalances": [{"owner": owner, "mint": mint, "uiTokenAmount": {"amount": "777"}}]}}}
+        return {}
+    return http
+
+
+def test_executor_dry_and_live_swap():
+    a = SimpleNamespace(jup_url="J", rpc_url="R", slippage_bps=1000, max_priority_lamports=1, confirm_timeout_s=5)
+    dry = Executor(a, http=_http(OWNER, OWNER))
+    r = dry.swap(WSOL, "TOK", 100)
+    assert r["ok"] and r["dry"] and r["out_amount"] == 100_000 and r["route"] == "Pump.fun Amm"
+    k = SigningKey.generate()
+    me = b58encode(bytes(k.verify_key))
+    live = Executor(a, http=_http(me, me), signing_key=k, pubkey=me)
+    r = live.swap(WSOL, "TOK", 100)
+    assert r["ok"] and r["sig"] == "SIG" and r["sol_spent"] == 52_000_000 and r["out_amount"] == 777
+    other = Executor(a, http=_http(me, OWNER), signing_key=k, pubkey=me)  # Jupiter zwraca transakcje z innym placacym
+    r = other.swap(WSOL, "TOK", 100)
+    assert not r["ok"] and "placacego" in r["error"]
+
+
+@pytest.mark.parametrize("bad", [{"inputMint": WSOL, "outputMint": "X", "inAmount": "99", "outAmount": "1"}, {"error": "no route"}])
+def test_quote_rejects_mismatch(bad):
+    a = SimpleNamespace(jup_url="J", slippage_bps=1000)
+    assert Executor(a, http=lambda u, b=None: bad).quote(WSOL, "X", 100) is None
