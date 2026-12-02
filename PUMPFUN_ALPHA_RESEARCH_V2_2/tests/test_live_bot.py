@@ -470,3 +470,33 @@ def test_burn_close_tx_layout():
     k.verify_key.verify(signed[i + 64:], signed[i:i + 64])
     msg = signed[i + 64:]
     assert msg[:3] == bytes([1, 0, 1]) and msg[-1] == 9 and int.from_bytes(msg[-15:-7], "little") == 123
+
+
+def test_pump_coin_uses_stream_with_quote_correction(tmp_path):
+    class Ex(FakeEx):
+        def __init__(self):
+            super().__init__()
+            self.px_cache, self.q = {}, 0
+
+        def exec_price(self, mint, amount, dec, ttl):
+            hit = self.px_cache.get(mint)
+            if hit and time.time() - hit[0] < ttl:
+                return hit[1]
+            self.q += 1
+            self.px_cache[mint] = (time.time(), 0.98)  # realna sprzedaz 2% ponizej ceny strumienia
+            return 0.98
+    ex = Ex()
+    m = Market("/coins/boards/graduated")
+    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--sim-latency-s", "0", "--api-price-every", "0"])
+    b = LiveBot(tmp_path, a, get=m.get, alerts=Alerts(), executor=ex)
+    mint = "AAApump"
+    lv = {"tokens_left": 10, "dec": 6}
+    b.stream = {mint: {"usd": 1.0, "ts": time.time()}}
+    px, _ = b.held_price(mint, lv)
+    assert abs(px - 0.98) < 1e-12 and ex.q == 1
+    b.stream = {mint: {"usd": 1.5, "ts": time.time()}}  # strumien sie rusza - cena co ~1 s bez nowej wyceny
+    px, _ = b.held_price(mint, lv)
+    assert abs(px - 1.47) < 1e-12 and ex.q == 1
+    ex.px = {}
+    px, _ = b.held_price("METEORA", {"tokens_left": 10, "dec": 6})  # inne monety - wycena Jupitera
+    assert px == 0.98 and ex.q == 2

@@ -104,6 +104,7 @@ class LiveBot(GradBot):
         self.lv = lv
         self.balance = (0.0, None)
         self.blocked_seen = set()
+        self.calib = {}  # mint -> (czas wyceny, wycena / cena strumienia)
         if not runner:
             log(f"bot livepart: tryb {self.mode}" + (f" (powod: {self.ex.why_dry})" if not self.ex.live else f", portfel {self.ex.pubkey}"))
 
@@ -282,18 +283,42 @@ class LiveBot(GradBot):
         self.balance = (0.0, None)
 
     def price(self, chain, mint):
-        """Z --quote-prices: dla trzymanych tokenow cena = realna wycena sprzedazy (Jupiter), nie cena ostatniej transakcji
-        (ta po wycofaniu plynnosci 'zamarza' i ukrywa wyzerowanie)."""
+        """Z --quote-prices, dla trzymanych tokenow:
+        * monety pump.fun (pula PumpSwap, plynnosci nie da sie wycofac): cena ze strumienia co ~1 s, przeliczona na realna cene
+          sprzedazy wspolczynnikiem z ostatniej wyceny Jupitera (oplaty pul, wplyw na cene; odswiezany co --pump-quote-every-s),
+        * inne monety: realna wycena sprzedazy z Jupitera co --quote-every-s (cena ostatniej transakcji po wycofaniu plynnosci
+          'zamarza' i ukrywa wyzerowanie)."""
         if self.a.quote_prices:
             for s in self.strats:
                 for p in s.st["open"]:
                     lv = p.get("live") or {}
                     if p["mint"] == mint and lv.get("tokens_left"):
-                        px = self.ex.exec_price(mint, lv["tokens_left"], lv.get("dec", 6), self.a.quote_every_s)
-                        if px:
-                            self.src["quote"] = self.src.get("quote", 0) + 1
-                            return px, time.time()
+                        r = self.held_price(mint, lv)
+                        if r:
+                            return r
         return super().price(chain, mint)
+
+    def held_price(self, mint, lv):
+        amount, dec = lv["tokens_left"], lv.get("dec", 6)
+        sp = self.stream.get(mint) if group(mint) == "pump" else None
+        if sp and sp.get("usd"):
+            mid = float(sp["usd"])
+            px = self.ex.exec_price(mint, amount, dec, self.a.pump_quote_every_s)
+            hit = getattr(self.ex, "px_cache", {}).get(mint)
+            cal = self.calib.get(mint)
+            if px and hit and (not cal or cal[0] != hit[0]):  # nowa wycena - nowy wspolczynnik (wycena / cena strumienia teraz)
+                cal = self.calib[mint] = (hit[0], px / mid)
+            if cal and 0.5 <= cal[1] <= 1.05:
+                self.src["stream_real"] = self.src.get("stream_real", 0) + 1
+                return mid * cal[1], float(sp["ts"])
+            if px:  # wycena mocno rozni sie od strumienia - wierzymy wycenie
+                self.src["quote"] = self.src.get("quote", 0) + 1
+                return px, time.time()
+        px = self.ex.exec_price(mint, amount, dec, self.a.quote_every_s)
+        if px:
+            self.src["quote"] = self.src.get("quote", 0) + 1
+            return px, time.time()
+        return None
 
     def process_sim(self):
         """Symulacja: zlecenia kupna i sprzedazy wykonywane po opoznieniu (cena z wyceny w chwili wykonania)."""
@@ -673,7 +698,9 @@ def parser():
     ap.add_argument("--static-profiles", default="", help="stale strategie zamiast ustawien ze strony, np. all (usluga realpaper)")
     ap.add_argument("--static-pump-only", action="store_true", help="z --static-profiles: tylko monety pump.fun")
     ap.add_argument("--quote-prices", type=int, default=1, help="1 = decyzje od realnej ceny kupna i realnych wycen sprzedazy (Jupiter)")
-    ap.add_argument("--quote-every-s", type=float, default=10.0, help="co ile s wycena sprzedazy trzymanej monety")
+    ap.add_argument("--quote-every-s", type=float, default=4.0, help="co ile s wycena sprzedazy trzymanej monety spoza pump.fun")
+    ap.add_argument("--pump-quote-every-s", type=float, default=15.0,
+                    help="monety pump.fun: cena ze strumienia co ~1 s, wycena Jupitera (korekta do realnej ceny sprzedazy) co tyle s")
     ap.add_argument("--sim-latency-s", type=float, default=5.0, help="symulacja: opoznienie wykonania transakcji (s)")
     ap.add_argument("--sim-fee-lamports", type=int, default=100000, help="symulacja: oplata sieci za transakcje (100000 = 0.0001 SOL)")
     ap.add_argument("--max-stake", type=float, default=float(os.environ.get("LIVE_MAX_STAKE") or 20),
