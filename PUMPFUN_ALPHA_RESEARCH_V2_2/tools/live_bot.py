@@ -632,7 +632,28 @@ class LiveRunner:
         return (b.profile in self.active or any(s.st["open"] for s in b.strats) or b.lv["retry"] or b.lv.get("pending")
                 or any((p.get("live") or {}).get("sim_sells") for s in b.strats for p in s.st["closed"][:100]))
 
+    def maybe_reset(self):
+        """Plik {name}_RESET (przycisk na stronie symulacji realnej): stare wyniki do archiwum/, start z czysta lista transakcji.
+        Tylko symulacja (--static-profiles) - bot LIVE z prawdziwymi pozycjami nigdy nie kasuje stanu."""
+        f = self.dir / f"{self.name}_RESET"
+        if not f.exists():
+            return
+        f.unlink()
+        if not self.a.static_profiles or self.ex.live:
+            log(f"[{self.name}] reset pominiety - dozwolony tylko w symulacji")
+            return
+        arch = self.dir / "archive" / f"{self.name}-{time.strftime('%Y%m%d-%H%M%S')}"
+        arch.mkdir(parents=True, exist_ok=True)
+        for p in list(self.dir.glob(f"{self.name}-*_state.json")) + list(self.dir.glob(f"{self.name}-*_summary.json")) + \
+                [self.dir / f"{self.name}_runner.json", self.dir / f"{self.name}_summary.json"]:
+            if p.exists():
+                os.replace(p, arch / p.name)
+        self.bots = {}
+        self.st = {"buys": [], "started": int(time.time())}
+        log(f"[{self.name}] wyniki wyczyszczone - poprzednie w {arch}")
+
     def step(self):
+        self.maybe_reset()
         self.reload()
         for pid, b in list(self.bots.items()):
             if not self.busy(b):

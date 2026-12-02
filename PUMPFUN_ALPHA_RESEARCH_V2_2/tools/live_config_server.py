@@ -41,6 +41,27 @@ class ConfigApp:
                 "min_stake": LP.MIN_STAKE, "limits": {k: list(v) for k, v in LP.LIMITS.items()},
                 "profiles": [{"id": k, "label": v["label"]} for k, v in LP.PROFILES.items()]}
 
+    def check(self, body, now):
+        """None (haslo dobre) albo (kod HTTP, odpowiedz). Wolac pod self.lock."""
+        self.fails = [t for t in self.fails if now - t < FAIL_WINDOW_S]
+        if not self.enabled:
+            return 403, {"error": "zapis wyłączony - ustaw LIVE_CONFIG_PASSWORD na serwerze"}
+        if len(self.fails) >= FAIL_LIMIT:
+            return 429, {"error": "za dużo błędnych haseł - spróbuj za 10 min"}
+        if not isinstance(body, dict) or not hmac.compare_digest(str(body.get("password", "")).encode(), self.password.encode()):
+            self.fails.append(now)
+            return 401, {"error": "złe hasło"}
+        return None
+
+    def reset(self, body):
+        """Symulacja realna od nowa: bot przenosi wyniki do archiwum i zaczyna z czysta lista (plik realpaper_RESET)."""
+        with self.lock:
+            err = self.check(body, self.clock())
+            if err:
+                return err
+            (self.dir / "realpaper_RESET").write_text(str(int(self.clock())), encoding="utf-8")
+            return 200, {"ok": True}
+
     def update(self, body):
         """(kod HTTP, odpowiedz)."""
         with self.lock:
@@ -81,7 +102,8 @@ def handler(app):
             self.send(200, app.info())
 
         def do_POST(self):  # noqa: N802
-            if self.path.split("?")[0] != "/api/livepart/config":
+            path = self.path.split("?")[0]
+            if path not in ("/api/livepart/config", "/api/realpaper/reset"):
                 return self.send(404, {"error": "brak"})
             n = int(self.headers.get("Content-Length") or 0)
             if n <= 0 or n > MAX_BODY:
@@ -90,7 +112,7 @@ def handler(app):
                 body = json.loads(self.rfile.read(n))
             except (ValueError, UnicodeDecodeError):
                 return self.send(400, {"error": "zły JSON"})
-            self.send(*app.update(body))
+            self.send(*(app.reset(body) if path == "/api/realpaper/reset" else app.update(body)))
 
         def log_message(self, fmt, *args):  # bez hasel i tresci zapytan w logach
             sys.stderr.write(f"{self.log_date_time_string()} {self.command} {self.path.split('?')[0]}\n")

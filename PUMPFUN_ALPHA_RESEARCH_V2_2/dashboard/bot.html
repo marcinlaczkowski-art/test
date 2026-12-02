@@ -71,6 +71,14 @@
   <h3 style="margin-top:0">Porównanie strategii (te same sygnały, ta sama stawka)</h3>
   <div class="wrap"><table id="cmp"></table></div>
   <div class="kpis" id="livek" style="display:none;margin-top:10px"></div>
+  <div id="resetp" style="display:none;margin-top:12px">
+    <div class="ctl">
+      <label>Hasło <input id="r_pass" type="password" autocomplete="current-password"></label>
+      <button id="r_btn" type="button" class="badb">Wyczyść wyniki — start od nowa</button>
+      <span id="r_msg" class="sub"></span>
+    </div>
+    <div class="sub">Czyści listę wykonanych transakcji i wyniki wszystkich strategii symulacji (stare trafiają do archiwum na serwerze). Bot LIVE nie jest ruszany.</div>
+  </div>
   <div id="livectl" style="display:none;margin-top:12px">
     <h3 style="margin:0 0 6px">Ustawienia bota (zapis wymaga hasła)</h3>
     <div class="ctl">
@@ -198,6 +206,17 @@ document.getElementById('c_save').addEventListener('click', () => {
             daily_loss_usd: v('c_loss'), max_buys_day: Math.round(v('c_buys')), max_open: Math.round(v('c_open')),
             pump_only: document.getElementById('c_pump').value === '1' });
 });
+document.getElementById('r_btn').addEventListener('click', async () => {
+  const msg = document.getElementById('r_msg'), pw = document.getElementById('r_pass').value;
+  if (!pw) { msg.innerHTML = '<span class="neg">Wpisz hasło.</span>'; return; }
+  if (!confirm('Wyczyścić wszystkie wyniki symulacji realnej i zacząć od nowa?')) return;
+  try {
+    const r = await fetch('api/realpaper/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) });
+    const j = await r.json().catch(() => ({}));
+    msg.innerHTML = r.ok ? '<span class="pos">Zlecono — symulacja zacznie od nowa w ciągu kilku sekund.</span>' : `<span class="neg">${esc(j.error || ('błąd ' + r.status))}</span>`;
+    if (r.ok) setTimeout(refresh, 5000);
+  } catch { msg.innerHTML = '<span class="neg">Brak połączenia z usługą ustawień.</span>'; }
+});
 document.getElementById('c_start').addEventListener('click', () => ctlSend({ running: true }));
 document.getElementById('c_stop').addEventListener('click', () => ctlSend({ running: false }));
 function render() {
@@ -227,6 +246,7 @@ function render() {
       + ((LV.failed || []).length ? 'Ostatnie błędy: ' + LV.failed.slice(0, 5).map(f => `${tm(f.ts)} ${esc(f.symbol || f.mint.slice(0, 6))} ${esc(f.side)}: ${esc(f.error)}`).join(' • ') : 'Brak błędów.');
   }
   if (d.config && d.profiles && !(d.sim && d.sim.static)) ctlFill(d);
+  if (d.sim && d.sim.static) document.getElementById('resetp').style.display = '';
   [...document.querySelectorAll('#cmp tbody tr')].forEach((tr, i) => tr.classList.toggle('sel', !!L[i] && L[i].key === SEL));
   document.getElementById('tabs').innerHTML = L.map(s => `<button data-k="${esc(s.key)}" class="${s.key === SEL ? 'active' : ''}">${esc(s.name)}</button>`).join('');
   const s = L.find(x => x.key === SEL), R = s.rules, T = s.stats;
