@@ -45,6 +45,8 @@
   <a id="nav-popbot" href="bot.html?bot=popbot">Bot popularne</a>
   <a id="nav-popfast" href="bot.html?bot=popfast">Popularne — szybki</a>
   <a id="nav-popstream" href="bot.html?bot=popstream">Popularne — strumień 1 s</a>
+  <a id="nav-popsafe" href="bot.html?bot=popsafe">Popularne — z potwierdzeniem</a>
+  <a id="nav-gradbot" href="bot.html?bot=gradbot">Świeże PumpSwap</a>
   <a href="forensics.html#paper">Ręczny papier</a>
   <a href="forensics.html#launch">Ustawione launche</a>
   <a href="forensics.html#cases">Przypadki</a>
@@ -59,7 +61,7 @@
 </div>
 
 <div class="panel" id="watchp" style="display:none">
-  <h3 style="margin-top:0">Młode monety z listy Popularne — ocena przy ostatnim odczycie</h3>
+  <h3 style="margin-top:0" id="watchh">Młode monety z listy Popularne — ocena przy ostatnim odczycie</h3>
   <div class="wrap"><table id="watch"></table></div>
 </div>
 
@@ -94,17 +96,20 @@ const tok = p => `<a href="https://pump.fun/coin/${encodeURIComponent(p.mint)}${
 function table(id, head, rows, empty) {
   document.getElementById(id).innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.length ? rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('') : `<tr><td class="mut" colspan="${head.length}">${empty}</td></tr>`}</tbody>`;
 }
-const BOT = ['popbot', 'popfast', 'popstream'].includes(new URLSearchParams(location.search).get('bot')) ? new URLSearchParams(location.search).get('bot') : 'holdbot';
+const BOT = ['popbot', 'popfast', 'popstream', 'popsafe', 'gradbot'].includes(new URLSearchParams(location.search).get('bot')) ? new URLSearchParams(location.search).get('bot') : 'holdbot';
 const POP = BOT !== 'holdbot';
 document.getElementById('nav-' + BOT).classList.add('active');
-if (POP) { document.getElementById('title').textContent = BOT === 'popfast' ? 'Bot POPULARNE — szybki' : BOT === 'popstream' ? 'Bot POPULARNE — strumień 1 s' : 'Bot POPULARNE'; document.getElementById('cmpnote').textContent = 'Kupno: szybka moneta z listy Popularne młodsza niż 12 h — w ostatniej godzinie cena przeszła zakres co najmniej 25%, a transakcje były w co najmniej 9 z 12 świec 5 min — z wystarczającym obrotem i płynnością, przy trendzie ROSNĄCYM (ocena 0–6). Bot traduje krótko: sprzedaje najpóźniej po 2 h, także ze stratą. Po sprzedaży kupuje ponownie, jeśli trend dalej rośnie — każda taka para kosztuje ok. 6% (3% za stronę). Ruchomy cel: po +10% sprzedaż przy spadku o 10% od szczytu, nigdy poniżej +10%. Lista Popularne nie ma historii, więc nie ma backtestu; w danych historycznych sama ocena trendu nie poprawiała wyników w kolejnych 2 h — papier na żywo pokaże, czy tu pomaga.'; document.getElementById('watchp').style.display = ''; document.title = BOT === 'popfast' ? 'PUMPFUN Bot popularne szybki' : 'PUMPFUN Bot popularne';
+if (POP) { document.getElementById('title').textContent = BOT === 'popfast' ? 'Bot POPULARNE — szybki' : BOT === 'popstream' ? 'Bot POPULARNE — strumień 1 s' : BOT === 'popsafe' ? 'Bot POPULARNE — z potwierdzeniem wejścia' : BOT === 'gradbot' ? 'Bot ŚWIEŻE PUMPSWAP' : 'Bot POPULARNE'; document.getElementById('cmpnote').textContent = 'Kupno: szybka moneta z listy Popularne młodsza niż 12 h — w ostatniej godzinie cena przeszła zakres co najmniej 25%, a transakcje były w co najmniej 9 z 12 świec 5 min — z wystarczającym obrotem i płynnością, przy trendzie ROSNĄCYM (ocena 0–6). Bot traduje krótko: sprzedaje najpóźniej po 2 h, także ze stratą. Po sprzedaży kupuje ponownie, jeśli trend dalej rośnie — każda taka para kosztuje ok. 6% (3% za stronę). Ruchomy cel: po +10% sprzedaż przy spadku o 10% od szczytu, nigdy poniżej +10%. Lista Popularne nie ma historii, więc nie ma backtestu; w danych historycznych sama ocena trendu nie poprawiała wyników w kolejnych 2 h — papier na żywo pokaże, czy tu pomaga.'; document.getElementById('watchp').style.display = ''; document.title = BOT === 'popfast' ? 'PUMPFUN Bot popularne szybki' : 'PUMPFUN Bot popularne';
   if (BOT === 'popfast') document.getElementById('cmpnote').textContent = 'Wariant szybki: te same zasady co bot popularne (lista Popularne, monety < 12 h, filtry obrotu i płynności, ruch ceny w ostatniej godzinie ≥ 25%, sprzedaż najpóźniej po 2 h), ale trend liczony ze świec 1 min (okna 4 i 12 min zamiast 20 min i 1 h), a cena otwartych pozycji sprawdzana co 5 s zamiast co 20 s. Gra równolegle ze zwykłym botem popularne, żeby porównać wyniki. Każda para sprzedaż + ponowny zakup kosztuje ok. 6%. Brak historii — wynik pokaże papier na żywo.'; }
   if (BOT === 'popstream') document.getElementById('cmpnote').textContent = 'Kopia bota popularne szybki ze strumieniem cen: te same zasady wejścia i wyjścia (świece 1 min, monety < 12 h, filtry, sprzedaż najpóźniej po 2 h), ale ceny monet z Solany przychodzą co ~1 s prosto z węzła Solany (zmiana rezerw puli), a bot sprawdza je co 1 s — cel i ruchomy cel reagują szybciej. Monety z innych sieci: API pump.fun co 5 s. Cena ze strumienia to cena środka puli; bywa o 1–4% niższa niż cena ostatniej transakcji w API. Pozostałe boty działają bez zmian.';
+if (BOT === 'popsafe') document.getElementById('cmpnote').textContent = 'Kopia bota popularne ze strumieniem cen (świece 1 min, cena co ~1 s) z czterema strategiami na tych samych sygnałach: dwie jak dotąd (kupno od razu) i dwie z potwierdzeniem — bot kupuje dopiero, gdy 2 min po sygnale cena nie jest niższa niż przy sygnale; inaczej pomija sygnał. Na dzisiejszych 24 wejściach botów popularne (4 monety) potwierdzenie przepuściło 12, z czego 10 doszło do +10% (suma +$3,8 zamiast −$12) — ale odrzuciło też 7 wejść, które dały +10%. Próba mała, dlatego porównanie na żywo.';
+if (BOT === 'gradbot') { document.getElementById('cmpnote').textContent = 'Eksperyment szybkiego tradingu: monety Solana do 10 min po migracji na PumpSwap (lista „graduated” pump.fun — na liście Popularne takich monet praktycznie nie ma), z filtrami ≥ 50 posiadaczy, top 10 portfeli ≤ 50% i bezpieczeństwo (odsiewają śmieci z 1 posiadaczem; MC, obrotu i płynności z pump.fun tuż po migracji nie używamy — bywają puste) i rosnącą ceną w ostatnich 3 min. Sprzedaż przy +10% po kosztach albo ruchomym celu, najpóźniej po 15 min — także ze stratą. Ceny ze strumienia co ~1 s. Ryzyko strat jest duże: monety tuż po migracji często gwałtownie spadają.'; document.getElementById('watchh').textContent = 'Monety Solana do 10 min po migracji na PumpSwap — ocena przy ostatnim odczycie'; }
 let SEL = (location.hash || '').slice(1), DATA = null;
 function ruleText(R) {
   const tp = Math.round(R.take_profit * 100);
   return (R.trail ? `wyjście: po +${tp}% ruchomy cel (sprzedaż przy −${Math.round(R.trail * 100)}% od szczytu, nie niżej niż +${tp}%)` : `wyjście: +${tp}% po kosztach`)
-    + (R.max_hold_h ? ` • bez stop-lossa, sprzedaż najpóźniej po ${R.max_hold_h} h` : ' • spadek: trzymamy (bez stop-lossa)')
+    + (R.confirm_s ? ` • wejście po potwierdzeniu: kupno, gdy ${R.confirm_s / 60} min po sygnale cena nie jest niższa niż przy sygnale` : '')
+    + (R.max_hold_h ? ` • bez stop-lossa, sprzedaż najpóźniej po ${R.max_hold_h < 1 ? Math.round(R.max_hold_h * 60) + ' min' : R.max_hold_h + ' h'}` : ' • spadek: trzymamy (bez stop-lossa)')
     + (R.reentry ? ` • ponowne wejście po każdej sprzedaży, gdy trend znów rośnie (do ${R.reentry_window_h} h)` : POP ? ' • ponowne kupno: przy kolejnym odczycie listy, jeśli moneta nadal spełnia warunki i trend rośnie' : ' • bez ponownych wejść');
 }
 function render() {
@@ -131,12 +136,12 @@ function render() {
     s.open.map(p => [tok(p), tm(p.entry_ts), dur(now - p.entry_ts), px(p.entry), px(p.last), goal(p), pct(p.unreal),
       pct(p.min / p.entry - 1), pct(p.max / p.entry - 1)]), POP ? 'brak — strategia czeka na młodą monetę z rosnącym trendem' : 'brak — strategia czeka na sygnał TRZYMA SIĘ');
   if (POP) table('watch', ['#', 'moneta', 'wiek', 'MC', 'obrót 1 h', 'płynność', 'posiadacze', 'na liście od', 'ruch ceny 1 h', `trend (świece ${esc(d.res || '5m')})`, `zmiana ${esc(d.win_short || '20 min')} / ${esc(d.win_long || '60 min')}`, 'decyzja'],
-    (d.watch || []).map(w => [w.rank, tok(w), w.age_h.toFixed(1) + ' h', k$(w.mc), k$(w.vol_1h), k$(w.liq), w.holders ?? '–',
+    (d.watch || []).map(w => [w.rank, tok(w), w.grad_min != null ? `${w.grad_min.toFixed(1)} min po migracji <span class="mut">(${w.age_h.toFixed(1)} h)</span>` : w.age_h.toFixed(1) + ' h', k$(w.mc), k$(w.vol_1h), k$(w.liq), w.holders ?? '–',
       w.listed ? (w.listed.at_start ? '<span class="mut">przed startem bota</span>' : `${new Date(w.listed.ts * 1000).toLocaleTimeString('pl-PL', {hour: '2-digit', minute: '2-digit'})} <span class="mut">(moneta miała ${w.listed.age_h.toFixed(1)} h)</span>`) : '–',
       w.move ? `${pct(w.move.range).replace('+', '')} <span class="mut">· obrót ${w.move.active}/${w.move.n}</span>` : '–',
       w.trend ? `<span class="${w.trend.label === 'ROSNĄCY' ? 'pos' : w.trend.label === 'SPADKOWY' ? 'neg' : 'warn'}">${esc(w.trend.label)} ${w.trend.score}/6</span>${w.trend.overheated ? ' <span class="neg">przegrzany</span>' : ''}` : '–',
-      w.trend ? `${pct(w.trend.change_short)} / ${pct(w.trend.change_long)}` : '–',
-      w.buy ? '<span class="pos">KUPUJE</span>' : `<span class="mut">${esc(w.why_not.join(', '))}</span>`]), 'brak monet młodszych niż 12 h na liście');
+      w.trend ? `${pct(w.trend.change_short)} / ${pct(w.trend.change_long)}` : w.momentum != null ? `${pct(w.momentum)} w 3 min` : '–',
+      w.buy ? '<span class="pos">KUPUJE</span>' : `<span class="mut">${esc(w.why_not.join(', '))}</span>`]), BOT === 'gradbot' ? 'brak monet Solana do 10 min po migracji' : 'brak monet młodszych niż 12 h na liście');
   table('closed', ['moneta', 'wejście', 'wyjście', 'czas', 'cena wejścia', 'cena wyjścia', 'wynik', 'najniżej w trakcie', 'powód'],
     s.closed.map(p => [tok(p), tm(p.entry_ts), tm(p.exit_ts), dur(p.exit_ts - p.entry_ts), px(p.entry), px(p.exit), pct(p.result), pct(p.min / p.entry - 1), esc(p.reason)]),
     'brak zamkniętych pozycji');

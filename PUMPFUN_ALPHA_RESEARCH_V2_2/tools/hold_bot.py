@@ -99,10 +99,11 @@ class Strategy:
     def __init__(self, key, cfg, a, st, price, alerts, trend=None):
         self.key, self.name, self.a = key, cfg["name"], a
         self.trail, self.reentry = cfg["trail"], cfg.get("reentry", False)
+        self.confirm_s = cfg.get("confirm_s", 0)  # >0: wejscie dopiero, gdy po tylu s cena nie jest nizsza niz przy sygnale
         self.trend = trend
         self.just_closed = set()  # sprzedane w tym cyklu - ponowne wejscie najwczesniej w nastepnym
         self.st = st
-        for k, v in (("open", []), ("closed", []), ("first_entry", {})):
+        for k, v in (("open", []), ("closed", []), ("first_entry", {}), ("pending", {}), ("skipped", 0)):
             st.setdefault(k, v)
         self.price, self.alerts = price, alerts
 
@@ -111,13 +112,19 @@ class Strategy:
         return {"take_profit": a.take_profit, "cost_per_side": a.cost, "stake_usd": a.stake, "stop_loss": None,
                 "trail": self.trail or None, "reentry": "trend" if self.reentry else None,
                 "reentry_window_h": REENTRY_WINDOW_S // 3600 if self.reentry else None,
-                "max_hold_h": a.max_hold_h or None, "max_open": a.max_open}
+                "max_hold_h": a.max_hold_h or None, "max_open": a.max_open, "confirm_s": self.confirm_s or None}
 
     def say(self, kind, text, **kw):
         self.alerts.send(kind, f"[{self.name}] {text}", strategy=self.key, **kw)
 
-    def enter(self, mint, chain, symbol, why, reentry=False):
+    def enter(self, mint, chain, symbol, why, reentry=False, confirmed=False):
         if any(p["mint"] == mint for p in self.st["open"]):
+            return None
+        if self.confirm_s and not reentry and not confirmed:
+            if mint not in self.st["pending"]:
+                price, pts = self.price(chain, mint)
+                if price and time.time() - pts <= self.a.max_price_age_s:
+                    self.st["pending"][mint] = {"price": price, "ts": time.time(), "chain": chain, "symbol": symbol, "why": why}
             return None
         if len(self.st["open"]) >= self.a.max_open:
             log(f"[{self.key}] limit otwartych pozycji ({self.a.max_open}) - pomijam {symbol or mint[:8]}")
@@ -137,6 +144,22 @@ class Strategy:
         self.say("BOT WEJSCIE", f"{symbol or mint[:8]}: kupno (papier) po {price:.6g} USD, cel +{self.a.take_profit:.0%} po kosztach "
                  f"przy {p['target']:.6g} USD{' (ponowne wejscie)' if reentry else ''}", mint=mint)
         return p
+
+    def check_pending(self):
+        """Sygnaly czekajace na potwierdzenie: po confirm_s s kupujemy, gdy cena >= cena przy sygnale; inaczej pomijamy."""
+        now = time.time()
+        for mint, q in list(self.st["pending"].items()):
+            if now - q["ts"] < self.confirm_s:
+                continue
+            del self.st["pending"][mint]
+            price, _ = self.price(q["chain"], mint)
+            if price and price >= q["price"]:
+                self.enter(mint, q["chain"], q.get("symbol"), f"{q.get('why')} • potwierdzone po {self.confirm_s} s: {price / q['price'] - 1:+.1%}",
+                           confirmed=True)
+            else:
+                self.st["skipped"] += 1
+                log(f"[{self.key}] {q.get('symbol') or mint[:8]}: brak potwierdzenia (cena "
+                    f"{(price / q['price'] - 1) if price else float('nan'):+.1%} po {self.confirm_s} s) - nie kupuje")
 
     def exit_price(self, p):
         """Poziom, ponizej ktorego sprzedajemy (ruchomy cel) albo None."""
@@ -195,8 +218,10 @@ class Strategy:
                 self.enter(c["mint"], c["chain"], c.get("symbol"), f"ponowne wejscie: trend {f['label']} {f['score']}/6", True)
 
     def summary(self):
-        return {"key": self.key, "name": self.name, "rules": self.rules(),
-                "stats": stats(self.st["closed"], self.st["open"], self.a.stake),
+        t = stats(self.st["closed"], self.st["open"], self.a.stake)
+        if self.confirm_s:
+            t.update(skipped=self.st["skipped"], pending=len(self.st["pending"]))
+        return {"key": self.key, "name": self.name, "rules": self.rules(), "stats": t,
                 "open": sorted(self.st["open"], key=lambda p: p.get("unreal") or 0), "closed": self.st["closed"][:200]}
 
 
@@ -342,6 +367,8 @@ class HoldBot:
         for e in self.new_signals():
             for s in self.strats:
                 s.enter(e["mint"], e.get("chain") or SOL_CHAIN, e.get("symbol"), e.get("reason"))
+        for s in self.strats:
+            s.check_pending()
         for s in self.strats:
             s.update_positions()
         for s in self.strats:

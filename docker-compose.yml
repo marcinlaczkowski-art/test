@@ -5,6 +5,8 @@
 # - popbot: paper trading on young (<12 h) coins from pump.fun "Popularne" board with a rising trend (exits: +10% / trailing target).
 # - popfast: the same popular bot with 1-min candles for the trend and prices every 5 s (compared side by side with popbot).
 # - popstream: a copy of popfast that prices Solana coins from the price stream every ~1 s (separate popstream_* files).
+# - popsafe: a copy of popstream comparing immediate entries with entries confirmed after 2 min.
+# - gradbot: fast-trading experiment on Solana coins less than 10 min after migration to PumpSwap (15 min max hold).
 # - pricestream: per-second prices of watched Solana coins from a Solana node (push, no polling) + tick recording for replay.
 # State lives in the host dir /opt/pumpfun-data (NOT in git): sudo mkdir -p /opt/pumpfun-data && sudo chown 10001 /opt/pumpfun-data
 # Removed in December 2026 (no edge in live paper results or inactive): paper (30-day V2.2 model), velocity scanner, operator tracker.
@@ -98,6 +100,36 @@ services:
       context: .
       dockerfile: Dockerfile.paper
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/pop_bot.py", "--dir", "/data/paper", "--name", "popstream", "--res", "1m", "--interval", "1", "--use-stream", "--api-price-every", "5"]
+    restart: unless-stopped
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 128m
+    cpus: 0.2
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Copy of popstream with entry confirmation strategies (c0, c3: buy only if price after 2 min >= signal price) next to v0, v3
+  popsafe:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/pop_bot.py", "--dir", "/data/paper", "--name", "popsafe", "--res", "1m", "--interval", "1", "--use-stream", "--api-price-every", "5", "--strategies", "v0,v3,c0,c3"]
+    restart: unless-stopped
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 128m
+    cpus: 0.2
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Fast-trading experiment: Solana coins < 10 min after PumpSwap migration (pump.fun graduated list), exits within 15 min
+  gradbot:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/grad_bot.py", "--dir", "/data/paper"]
     restart: unless-stopped
     volumes:
       - /opt/pumpfun-data:/data
