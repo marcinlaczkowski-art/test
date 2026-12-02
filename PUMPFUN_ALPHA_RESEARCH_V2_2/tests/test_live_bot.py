@@ -545,3 +545,30 @@ def test_jito_tip_in_swap_and_parallel_send():
     ex.http_json = http
     r = ex.swap(WSOL, "TOK", 100)
     assert r["ok"] and sent[0] == {"jitoTipLamports": 100000} and "sendTransaction" in sent
+
+
+def test_realpaper_reset_archives_and_starts_clean(tmp_path):
+    m = Market("/coins/boards/graduated")
+    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--min-pool-sol", "0", "--api-price-every", "0", "--sim-latency-s", "0",
+                             "--quote-prices", "0", "--runner-name", "realpaper", "--static-profiles", "all"])
+    r = LiveRunner(tmp_path, a, get=m.get, alerts=Alerts(), executor=FakeEx())
+    m.board, m.price["NEW"] = [("NEW", SOL, 1.5, "POOL1", 300)], 1.0
+    r.step()
+    assert r.open_count() > 0
+    app = ConfigApp(tmp_path, "sekretne-haslo", 20)
+    assert app.reset({"password": "zle"})[0] == 401 and not (tmp_path / "realpaper_RESET").exists()
+    assert app.reset({"password": "sekretne-haslo"})[0] == 200
+    m.board = []
+    r.step()
+    s = json.loads((tmp_path / "realpaper_summary.json").read_text(encoding="utf-8"))
+    assert r.open_count() == 0 and all(not x["open"] and not x["closed"] for x in s["strategies"])
+    arch = list((tmp_path / "archive").iterdir())
+    assert len(arch) == 1 and (arch[0] / "realpaper_runner.json").exists()
+
+
+def test_reset_ignored_for_live_bot(tmp_path):
+    r, m = runner(tmp_path)
+    r.step()
+    (tmp_path / "livepart_RESET").write_text("1")
+    r.step()
+    assert r.open_count() == 1 and not (tmp_path / "archive").exists()
