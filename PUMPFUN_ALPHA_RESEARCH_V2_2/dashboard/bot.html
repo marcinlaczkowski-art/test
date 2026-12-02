@@ -34,14 +34,15 @@
 <body>
 <header>
   <div>
-    <h1>Bot TRZYMA SIĘ — 3 strategie <span class="badge">PAPIER — bez prawdziwych transakcji</span></h1>
+    <h1><span id="title">Bot TRZYMA SIĘ</span> — 3 strategie <span class="badge">PAPIER — bez prawdziwych transakcji</span></h1>
     <div class="sub" id="rules"></div>
   </div>
   <div class="sub" id="clock"></div>
 </header>
 <nav>
   <a href="/">Radar wzrostów</a>
-  <a class="active" href="bot.html">Bot (papier)</a>
+  <a id="nav-holdbot" href="bot.html">Bot TRZYMA SIĘ</a>
+  <a id="nav-popbot" href="bot.html?bot=popbot">Bot popularne</a>
   <a href="forensics.html#paper">Ręczny papier</a>
   <a href="forensics.html#launch">Ustawione launche</a>
   <a href="forensics.html#cases">Przypadki</a>
@@ -52,7 +53,7 @@
 <div class="panel">
   <h3 style="margin-top:0">Porównanie strategii (te same sygnały, ta sama stawka)</h3>
   <div class="wrap"><table id="cmp"></table></div>
-  <div class="sub" style="margin-top:8px">Ponowne wejście: tylko po sprzedaży z zyskiem, gdy cena cofnie się od ceny sprzedaży, ale nadal jest powyżej ceny pierwszego zakupu (do 24 h). Ruchomy cel: po osiągnięciu +10% bot nie sprzedaje od razu, tylko gdy cena spadnie o 25% od szczytu — nigdy poniżej poziomu +10%. Backtest (2 dni, 83 sygnały): +10% i koniec −5,8%, ponowne wejścia ok. −2,5%, ruchomy cel ok. +2,8% na wejście — mała próba, dlatego porównanie na żywo.</div>
+  <div class="sub" style="margin-top:8px">Ponowne wejście: tylko po sprzedaży z zyskiem, gdy cena cofnie się od ceny sprzedaży, ale nadal jest powyżej ceny pierwszego zakupu (do 24 h). Ruchomy cel: po osiągnięciu +10% bot nie sprzedaje od razu, tylko gdy cena spadnie o 25% od szczytu — nigdy poniżej poziomu +10%. <span id="bt">Backtest (2 dni, 83 sygnały): +10% i koniec −5,8%, ponowne wejścia ok. −2,5%, ruchomy cel ok. +2,8% na wejście — mała próba, dlatego porównanie na żywo.</span></div>
 </div>
 
 <div class="panel">
@@ -78,11 +79,16 @@ const usd = v => v == null ? '–' : `<span class="${v >= 0 ? 'pos' : 'neg'}">${
 const px = v => v == null ? '–' : Number(v).toPrecision(4);
 const dur = s => s < 5400 ? Math.round(s / 60) + ' min' : s < 172800 ? (s / 3600).toFixed(1) + ' h' : (s / 86400).toFixed(1) + ' d';
 const tm = s => new Date(s * 1000).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-const ELY = 'eip155:99901';
-const tok = p => `<a href="https://pump.fun/coin/${encodeURIComponent(p.mint)}${p.chain === ELY ? '?chain=eip155:99901' : ''}" target="_blank" rel="noopener noreferrer">${esc(p.symbol || p.mint.slice(0, 8) + '…')}</a>${p.chain === ELY ? ' <span class="mut">Elysium</span>' : ''}${p.reentry ? ' <span class="mut">(ponowne)</span>' : ''}`;
+const NETS = { 'eip155:99901': 'Elysium', 'eip155:56': 'BSC' };
+const evm = c => String(c || '').startsWith('eip155:');
+const net = c => NETS[c] || 'sieć ' + String(c).split(':')[1];
+const tok = p => `<a href="https://pump.fun/coin/${encodeURIComponent(p.mint)}${evm(p.chain) ? '?chain=' + encodeURIComponent(p.chain) : ''}" target="_blank" rel="noopener noreferrer">${esc(p.symbol || p.mint.slice(0, 8) + '…')}</a>${evm(p.chain) ? ` <span class="mut">${esc(net(p.chain))}</span>` : ''}${p.reentry ? ' <span class="mut">(ponowne)</span>' : ''}`;
 function table(id, head, rows, empty) {
   document.getElementById(id).innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.length ? rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('') : `<tr><td class="mut" colspan="${head.length}">${empty}</td></tr>`}</tbody>`;
 }
+const BOT = new URLSearchParams(location.search).get('bot') === 'popbot' ? 'popbot' : 'holdbot';
+document.getElementById('nav-' + BOT).classList.add('active');
+if (BOT === 'popbot') { document.getElementById('title').textContent = 'Bot POPULARNE'; document.getElementById('bt').textContent = 'Dla listy Popularne nie ma historii, więc nie ma backtestu — wynik pokaże dopiero papier na żywo.'; document.title = 'PUMPFUN Bot popularne'; }
 let SEL = (location.hash || '').slice(1), DATA = null;
 function ruleText(R) {
   const tp = Math.round(R.take_profit * 100);
@@ -95,7 +101,7 @@ function render() {
   if (!L.length) return;
   if (!L.some(s => s.key === SEL)) SEL = L[0].key;
   const S0 = L[0].rules;
-  document.getElementById('rules').innerHTML = `Wejście: każdy nowy sygnał TRZYMA SIĘ z radaru • stawka $${S0.stake_usd} • koszt ${Math.round(S0.cost_per_side * 100)}%/stronę • działa od ${tm(d.started)} • aktualizacja ${Math.round(now - d.updated_at_ms / 1000)} s temu`;
+  document.getElementById('rules').innerHTML = `Wejście: ${esc(d.entry_rule || 'każdy nowy sygnał TRZYMA SIĘ z radaru')} • stawka $${S0.stake_usd} • koszt ${Math.round(S0.cost_per_side * 100)}%/stronę • działa od ${tm(d.started)} • aktualizacja ${Math.round(now - d.updated_at_ms / 1000)} s temu`;
   table('cmp', ['strategia', 'wejść (ponownych)', 'zamknięte', 'trafność', 'zrealizowane', 'otwarte (na minusie)', 'niezrealizowane', 'wynik łączny', 'na wejście'],
     L.map(s => { const t = s.stats; return [`<a href="#${esc(s.key)}" data-k="${esc(s.key)}">${esc(s.name)}</a>`, `${t.entries} (${t.reentries})`, t.closed,
       t.win_rate == null ? '–' : Math.round(t.win_rate * 100) + '%', usd(t.realized_usd), `${t.open} (${t.open_underwater})`, usd(t.unrealized_usd),
@@ -112,7 +118,7 @@ function render() {
   const goal = p => R.trail && p.tp_hit ? `sprzedaż poniżej ${px(p.stop)}` : px(p.target);
   table('open', ['moneta', 'wejście', 'w pozycji', 'cena wejścia', 'cena teraz', R.trail ? 'cel / ruchomy cel' : 'cel (+10% po kosztach)', 'wynik teraz', 'najniżej', 'najwyżej'],
     s.open.map(p => [tok(p), tm(p.entry_ts), dur(now - p.entry_ts), px(p.entry), px(p.last), goal(p), pct(p.unreal),
-      pct(p.min / p.entry - 1), pct(p.max / p.entry - 1)]), 'brak — strategia czeka na sygnał TRZYMA SIĘ');
+      pct(p.min / p.entry - 1), pct(p.max / p.entry - 1)]), BOT === 'popbot' ? 'brak — strategia czeka na nową monetę na liście Popularne' : 'brak — strategia czeka na sygnał TRZYMA SIĘ');
   table('closed', ['moneta', 'wejście', 'wyjście', 'czas', 'cena wejścia', 'cena wyjścia', 'wynik', 'najniżej w trakcie', 'powód'],
     s.closed.map(p => [tok(p), tm(p.entry_ts), tm(p.exit_ts), dur(p.exit_ts - p.entry_ts), px(p.entry), px(p.exit), pct(p.result), pct(p.min / p.entry - 1), esc(p.reason)]),
     'brak zamkniętych pozycji');
@@ -123,8 +129,8 @@ document.addEventListener('click', e => {
 });
 async function refresh() {
   document.getElementById('clock').textContent = new Date().toLocaleString('pl-PL');
-  let d; try { const r = await fetch('live/holdbot_summary.json?t=' + Date.now(), { cache: 'no-store' }); d = r.ok ? await r.json() : null; } catch { d = null; }
-  if (!d || !d.strategies) { document.getElementById('rules').innerHTML = '<span class="warn">Brak danych — usługa holdbot jeszcze nie działa (albo działa stara wersja bez strategii).</span>'; return; }
+  let d; try { const r = await fetch(`live/${BOT}_summary.json?t=` + Date.now(), { cache: 'no-store' }); d = r.ok ? await r.json() : null; } catch { d = null; }
+  if (!d || !d.strategies) { document.getElementById('rules').innerHTML = `<span class="warn">Brak danych — usługa ${BOT} jeszcze nie działa (albo działa stara wersja bez strategii).</span>`; return; }
   DATA = d; render();
 }
 refresh(); setInterval(refresh, 15000);

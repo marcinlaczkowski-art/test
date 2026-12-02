@@ -198,17 +198,22 @@ class Strategy:
 
 
 class HoldBot:
+    NAME = "holdbot"  # prefiks plikow: {NAME}_state.json, {NAME}_summary.json, alerts_{NAME}.jsonl
+    TITLE = "Bot TRZYMA SIĘ"
+    ENTRY_RULE = "każdy nowy sygnał TRZYMA SIĘ z radaru"
+
     def __init__(self, d, a, get=None, alerts=None):
         self.dir, self.a = d, a
         self.get = get or self.http_get
-        self.alerts = alerts or Alerts(d / "alerts_holdbot.jsonl")
-        self.state_path = d / "holdbot_state.json"
+        self.alerts = alerts or Alerts(d / f"alerts_{self.NAME}.jsonl")
+        self.state_path = d / f"{self.NAME}_state.json"
         self.st = {"seen_events": [], "started": int(time.time()), "strategies": {}}
         if self.state_path.exists():
             try:
                 self.st.update(json.loads(self.state_path.read_text(encoding="utf-8")))
             except json.JSONDecodeError:
                 pass
+        self.st.setdefault("strategies", {})
         if "open" in self.st or "closed" in self.st:  # stan sprzed strategii -> v0
             old = {"open": self.st.pop("open", []), "closed": self.st.pop("closed", [])}
             self.st["strategies"].setdefault("v0", old)
@@ -264,10 +269,14 @@ class HoldBot:
         self.state_path.with_suffix(".tmp").write_text(json.dumps(self.st), encoding="utf-8")
         os.replace(self.state_path.with_suffix(".tmp"), self.state_path)
         summ = {"updated_at_ms": int(time.time() * 1000), "mode": "PAPIER", "started": self.st["started"],
+                "bot": self.NAME, "title": self.TITLE, "entry_rule": self.ENTRY_RULE, **self.extra_summary(),
                 "strategies": [s.summary() for s in self.strats]}
-        p = self.dir / "holdbot_summary.json"
+        p = self.dir / f"{self.NAME}_summary.json"
         p.with_suffix(".tmp").write_text(json.dumps(summ), encoding="utf-8")
         os.replace(p.with_suffix(".tmp"), p)
+
+    def extra_summary(self):
+        return {}
 
     def step(self):
         self.cache = {}
