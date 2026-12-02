@@ -117,3 +117,25 @@ def test_confirmation_buys_only_if_price_holds(tmp_path):
     s = json.loads((tmp_path / "popsafe_summary.json").read_text(encoding="utf-8"))
     c = next(x for x in s["strategies"] if x["key"] == "c0")
     assert c["rules"]["confirm_s"] == 0.3 and c["stats"]["skipped"] == 1
+
+
+def test_stop_loss_strategy_sells_at_minus_30(tmp_path):
+    m = Market("/coins/boards/trending")
+    b = PopBot(tmp_path, pop_parser().parse_args(["--dir", str(tmp_path), "--board-every", "3600", "--name", "popstop",
+                                                  "--strategies", "v0,s0"]), get=m.get, alerts=Alerts())
+    for s in b.strats:
+        s.enter("AAA", SOL, "AAA", "test")
+    m.price["AAA"] = 1.0
+    b.cache = {}
+    for s in b.strats:
+        s.enter("AAA", SOL, "AAA", "test")
+    m.price["AAA"] = 0.75  # -25%: oba trzymaja
+    b.step()
+    assert S(b, "v0")["open"] and S(b, "s0")["open"]
+    m.price["AAA"] = 0.69  # -31%: s0 sprzedaje, v0 trzyma
+    b.step()
+    s0 = S(b, "s0")
+    assert S(b, "v0")["open"] and not s0["open"] and s0["closed"][0]["reason"] == "stop-loss -30%"
+    s = json.loads((tmp_path / "popstop_summary.json").read_text(encoding="utf-8"))
+    assert next(x for x in s["strategies"] if x["key"] == "s0")["rules"]["stop_loss"] == 0.3
+    assert next(x for x in s["strategies"] if x["key"] == "v0")["rules"]["stop_loss"] is None
