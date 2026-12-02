@@ -8,6 +8,7 @@
 # - gradsafe: copy of gradbot skipping coins up more than 30% in the last 3 min.
 # - gradpart: copy of gradbot taking profit in parts at +50%, +100%, +150% (up to 60 min).
 # - gradfilt / gradpartf: copies of gradbot / gradpart with filters (migration >= 5 min after launch, MC >= $30k).
+# - moonbot: young biggest-gainers coins after a +100..300% hour, exit at +500% or after 24 h.
 # - pricestream: per-second prices of watched Solana coins from a Solana node (push, no polling) + tick recording for replay.
 # State lives in the host dir /opt/pumpfun-data (NOT in git): sudo mkdir -p /opt/pumpfun-data && sudo chown 10001 /opt/pumpfun-data
 # Removed in December 2026 (no edge in live paper results or inactive): paper (30-day V2.2 model), velocity scanner, operator tracker,
@@ -162,6 +163,21 @@ services:
       context: .
       dockerfile: Dockerfile.paper
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/grad_bot.py", "--dir", "/data/paper", "--name", "gradpartf", "--strategies", "p0,p1", "--max-hold-h", "1", "--min-launch-grad-min", "5", "--min-mc", "30000"]
+    restart: unless-stopped
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 128m
+    cpus: 0.2
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # +500% bot: young biggest-gainers coins after +100..300% in 1 h, one entry per coin, exit at +500% or after 24 h (lottery-like)
+  moonbot:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/moon_bot.py", "--dir", "/data/paper"]
     restart: unless-stopped
     volumes:
       - /opt/pumpfun-data:/data

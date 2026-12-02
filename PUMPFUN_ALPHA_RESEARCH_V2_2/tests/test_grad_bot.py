@@ -276,3 +276,39 @@ def test_gradfilt_skips_fast_migrations_and_low_mc(tmp_path):
     w = {x["mint"]: x for x in b.watch}
     assert w["FAST"]["why_not"][0].startswith("migracja 3.0 min po starcie") and w["OK"]["launch_grad_min"] > 5
     assert any(x.startswith("MC $12k") for x in w["CHEAP"]["why_not"])
+
+
+def test_moonbot_entry_window_and_one_entry_per_coin(tmp_path):
+    from tools.moon_bot import MoonBot, parser as moon_parser, rise_and_activity
+    bar = lambda p, v=100: (p, p, p, p, v)
+    assert rise_and_activity([bar(1.0)] * 13, 300) == (0.0, 4)
+    assert rise_and_activity([bar(1.0)] + [bar(2.0, 0)] * 6 + [bar(2.0)] * 6, 300)[1] == 2
+    m = Market("/coins/boards/movers")
+    b = MoonBot(tmp_path, moon_parser().parse_args(["--dir", str(tmp_path), "--board-every", "0"]), get=m.get, alerts=Alerts())
+    b.trend_ttl = 0
+    b.a.api_price_every = 0
+    now = time.time()
+    m.get_orig = m.get
+
+    def get(url):
+        if "/coins/boards/movers" in url:
+            return {"coins": [{"mint": x, "chain_id": SOL, "symbol": x, "created_timestamp": (now - 3 * 3600) * 1000, "usd_market_cap": 50000,
+                               "volume_1h_usd": 30000, "security_verdict": {"verdict": "allow"}} for x in ("TWO", "TEN", "FLAT")]}
+        if "/candles/" in url:  # swiece 5 min
+            mint = url.split("/")[5].split("?")[0]
+            prices = {"TWO": [1.0] * 10 + [1.0 + 0.1 * i for i in range(13)], "TEN": [1.0] * 10 + [1.0 * 1.25 ** i for i in range(13)],
+                      "FLAT": [1.0] * 23}[mint]
+            return {"candles": candles(prices, 300)}
+        return m.get_orig(url)
+    b.get = get
+    m.price.update(TWO=2.2, TEN=14.0, FLAT=1.0)
+    b.step()
+    assert [p["mint"] for p in S(b, "m0")["open"]] == ["TWO"]
+    w = {x["mint"]: x for x in b.watch}
+    assert w["TEN"]["why_not"][0].startswith("wzrost 1 h") and w["FLAT"]["why_not"][0].startswith("wzrost 1 h")
+    m.price["TWO"] = 2.2 * 6 * 1.03 / 0.97 * 1.01  # +500% po kosztach -> calosc sprzedana
+    b.step()
+    st = S(b, "m0")
+    assert not st["open"] and st["closed"][0]["result"] > 4.9
+    b.step()
+    assert not st["open"] and b.watch[0]["why_not"][0].startswith("już kupiona")  # bez ponownego wejscia

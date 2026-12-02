@@ -159,7 +159,7 @@ class Strategy:
              "max": price, "min": price, "unreal": net_return(price, price, self.a.cost), "tp_hit": False,
              "reentry": reentry, "why": why, **({"parts_left": 1.0, "realized": 0.0, "levels_done": 0} if self.partials else {})}
         self.st["open"].append(p)
-        self.say("BOT WEJSCIE", f"{symbol or mint[:8]}: kupno (papier) po {price:.6g} USD, cel +{self.a.take_profit:.0%} po kosztach "
+        self.say("BOT WEJSCIE", f"{symbol or mint[:8]}: kupno (papier) po {price:.6g} USD, cel +{(self.partials[0][0] if self.partials else self.a.take_profit):.0%} po kosztach "
                  f"przy {p['target']:.6g} USD{' (ponowne wejscie)' if reentry else ''}", mint=mint)
         return p
 
