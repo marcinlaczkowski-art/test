@@ -42,7 +42,7 @@ PUMP_PROGRAM = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
 PUMPSWAP_PROGRAM = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA"
 WSOL = "So11111111111111111111111111111111111111112"
 SOL_PREFIX = "solana:"
-BOTS = ("holdbot", "popbot", "popfast", "popstream", "popsafe", "popstop", "gradbot", "moverbot")
+BOTS = ("holdbot", "holddip", "popbot", "popfast", "popstream", "popsafe", "popstop", "gradbot", "moverbot")
 B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
 # ---------------------------------------------------------------- adresy (czyste funkcje)

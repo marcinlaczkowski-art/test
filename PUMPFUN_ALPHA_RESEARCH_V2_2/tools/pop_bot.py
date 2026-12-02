@@ -152,7 +152,7 @@ class PopBot(HoldBot):
 
 def parser():
     ap = hold_parser()
-    ap.set_defaults(strategies="v0,v3", max_hold_h=2.0)
+    ap.set_defaults(strategies="v0,v3", max_hold_h=2.0, name="popbot")
     ap.add_argument("--top", type=int, default=100, help="ile pierwszych monet z listy Popularne przegladamy")
     ap.add_argument("--max-age-h", type=float, default=12.0, help="kupujemy tylko monety mlodsze niz tyle godzin")
     ap.add_argument("--min-mc", type=float, default=30000.0)
@@ -163,8 +163,7 @@ def parser():
     ap.add_argument("--min-range-1h", type=float, default=0.25, help="min. zakres ceny w ostatniej godzinie (najwyzsza/najnizsza - 1)")
     ap.add_argument("--min-active-bars", type=int, default=9,
                     help="ile z 12 swiec 5 min ma miec obrot (przy innych swiecach przeliczane proporcjonalnie na godzine)")
-    ap.add_argument("--res", default="5m", choices=["15s", "30s", "1m", "5m"], help="swiece do oceny trendu")
-    ap.add_argument("--name", default="popbot", help="prefiks plikow i nazwa na stronie (popfast = wariant szybki)")
+
     ap.add_argument("--board-every", type=float, default=60.0, help="co ile sekund czytamy liste")
     return ap
 
