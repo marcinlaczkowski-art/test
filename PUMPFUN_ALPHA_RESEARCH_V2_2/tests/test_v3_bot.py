@@ -193,3 +193,41 @@ def test_recorder_schedules_and_writes(tmp_path):
     f = list((tmp_path / "research" / "migrations").rglob("Mpump.json.gz"))[0]
     d = json.load(gzip.open(f, "rt", encoding="utf-8"))
     assert d["meta"]["symbol"] == "M" and d["trades"][0]["trader"] == "W"
+
+
+def test_build_wallet_seed_finds_dumpers_not_victims_or_bots(tmp_path):
+    from tools.build_wallet_seed import build
+
+    def t(ts, side, trader, sol, px, venue="pump_amm"):
+        return {"ts": ts, "side": side, "venue": venue, "tok": sol * 72 / px, "q": sol, "usd": sol * 72, "px": px, "trader": trader}
+    rug = [t(T0 - 300, "buy", "CRE", 1.0, 0.5, "pump")]
+    rug += [t(T0 + i, "buy", f"EB{i}", 2.0 - i * 0.1, 1.0 + i * 0.05) for i in range(10)]  # wczesni kupujacy
+    rug += [t(T0 + 70, "sell", "EB0", 2.0, 1.4), t(T0 + 75, "sell", "CRE", 0.8, 1.3)]  # EB0 sprzedaje calosc, tworca tez
+    rug += [t(T0 + 80 + k, "sell", f"D{k}", 1.5, 1.2 - k * 0.2) for k in range(5)]  # zrzut
+    rug += [t(T0 + 90, "sell", "SMALL", 0.1, 0.1)]
+    rug += [t(T0 + 60 + k, s, "BOT", 0.6, 1.3, ) for k in range(6) for s in ("buy", "sell")]  # bot arbitrazowy
+    ok = [t(T0 + i, "buy", f"G{i}", 0.5, 1.0 + i * 0.01) for i in range(10)] + [t(T0 + 20, "buy", "D4", 0.5, 1.1)]
+    for name, rows in (("RUG.json", rug), ("OK.json", ok)):
+        (tmp_path / name).write_text(json.dumps(rows))
+    seed, det, dumps = build([str(tmp_path / "RUG.json"), str(tmp_path / "OK.json")])
+    assert list(dumps) == ["RUG"] and seed["bad_creators"] == {"CRE": int(dumps["RUG"]["crash_ts"])}
+    assert {"D0", "D1", "D2", "EB0"} <= set(seed["bad"]) and "D4" not in seed["bad"]  # D4 handluje tez w monecie bez zrzutu
+    assert "EB5" not in seed["bad"] and "SMALL" not in seed["bad"] and "BOT" not in seed["bad"]  # ofiara, drobny, bot
+    assert "zrzucający" in det["D0"]["roles"]
+
+
+def test_memory_merges_seed(tmp_path):
+    (tmp_path / "seed.json").write_text(json.dumps({"bad": {"X": T0}, "bad_creators": {"Y": T0}}))
+    m = Memory(tmp_path / "wallet_memory.json", tmp_path / "seed.json")
+    assert m.d["bad"]["X"] == T0 and m.block("Y", [], "z").startswith("twórca")
+
+
+def test_seed_from_forensics_rigged_launches():
+    from tools.build_wallet_seed import add_forensics
+    seed, det = {"bad": {}, "bad_creators": {}}, {}
+    L = [{"mint": "R1", "ts": T0, "score": 7, "creator": "CR", "bundle_wallets": ["B1", "B2"], "why": ["bundel"],
+          "funding": {"creator_funder": "F1", "creator_funder_hub": False}},
+         {"mint": "R2", "ts": T0, "score": 7, "creator": "CR2", "bundle_wallets": [], "funding": {"creator_funder": "HUB", "creator_funder_hub": True}},
+         {"mint": "OK", "ts": T0, "score": 0, "creator": "GOOD", "bundle_wallets": ["X"]}]
+    assert add_forensics(seed, det, L) == 2
+    assert set(seed["bad_creators"]) == {"CR", "CR2"} and set(seed["bad"]) == {"B1", "B2", "F1"} and "fundator" in det["F1"]["roles"][0]

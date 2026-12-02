@@ -133,10 +133,40 @@ class Recorder:
         self.idx_path.with_suffix(".tmp").write_text(json.dumps(self.idx), encoding="utf-8")
         os.replace(self.idx_path.with_suffix(".tmp"), self.idx_path)
 
+    def rebuild_seed(self):
+        """Co --seed-every-s: czarna lista ze zrzutow w nagranych migracjach + ustawionych startow (forensics) ->
+        {dir}/wallet_memory_seed_live.json (Bot V3 dociaga ja co godzine) i {dir}/dump_wallets.json (szczegoly)."""
+        now = self.clock()
+        if now - self.idx.get("seed_ts", 0) < self.a.seed_every_s:
+            return
+        self.idx["seed_ts"] = now
+        from tools.build_wallet_seed import add_forensics, build
+        files = [str(p) for p in (self.root / "migrations").rglob("*.json.gz")]
+        seed, det, dumps = build(files)
+        launches = {}
+        for p in (self.root / "launches").glob("*.jsonl"):
+            for line in p.read_text(encoding="utf-8").splitlines():
+                try:
+                    x = json.loads(line)
+                    launches[x["mint"]] = x
+                except (ValueError, KeyError):
+                    continue
+        add_forensics(seed, det, launches.values())
+        for name, obj in (("wallet_memory_seed_live.json", seed), ("dump_wallets.json", {"generated": seed["generated"], "dumps": dumps, "wallets": det})):
+            p = self.dir / name
+            p.with_suffix(".tmp").write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
+            os.replace(p.with_suffix(".tmp"), p)
+        log(f"czarna lista: {seed['dumps']} zrzutow, {seed.get('rigged_launches', 0)} ustawionych startow, {len(seed['bad'])} portfeli, "
+            f"{len(seed['bad_creators'])} tworcow")
+
     def step(self):
         self.collect()
         self.process()
         self.prune()
+        try:
+            self.rebuild_seed()
+        except Exception as e:  # noqa: BLE001
+            log(f"blad budowy czarnej listy: {type(e).__name__}: {e}")
         self.save()
 
     def run(self):
@@ -157,6 +187,7 @@ def parser():
     ap.add_argument("--max-pages", type=int, default=150, help="maks. stron po 100 transakcji na monete")
     ap.add_argument("--per-cycle", type=int, default=20, help="maks. monet zapisywanych w jednym cyklu")
     ap.add_argument("--keep-days", type=int, default=30)
+    ap.add_argument("--seed-every-s", type=float, default=6 * 3600.0, help="co ile s przebudowa czarnej listy z nagranych danych")
     return ap
 
 
