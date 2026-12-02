@@ -30,6 +30,10 @@ SOL_PREFIX = "solana:"
 GRAD_STRATEGIES = {
     "v0": {"name": "sprzedaż przy +10%", "trail": 0.0, "reentry": False},
     "v3": {"name": "ruchomy cel", "trail": 0.10, "reentry": False},
+    # czesciowa realizacja zyskow (boty poppart, gradpart): 1/3 przy +50%, 1/3 przy +100%, reszta przy +150% (po kosztach)
+    "p0": {"name": "częściowo +50/+100/+150%", "trail": 0.0, "reentry": False, "partials": [[0.5, 1 / 3], [1.0, 1 / 3], [1.5, 1 / 3]]},
+    "p1": {"name": "częściowo +50/+100/+150%, reszta chroniona na +10%", "trail": 0.0, "reentry": False,
+           "partials": [[0.5, 1 / 3], [1.0, 1 / 3], [1.5, 1 / 3]], "protect": 0.10},
 }
 
 

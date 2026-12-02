@@ -174,12 +174,12 @@ def test_latest_price_skips_trades_without_price():
 
 def test_time_limit_closes_even_without_new_price(tmp_path):
     m = Market("/coins/boards/graduated")
-    b = GradBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--max-hold-h", "0.0001",
+    b = GradBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--max-hold-h", "0.0006",
                                                "--strategies", "v0"]), get=m.get, alerts=Alerts())
     m.board = [("NEW", SOL, 3.0, "POOL1", 300)]
     m.price["NEW"] = 1.0
     b.step()
-    time.sleep(0.5)
+    time.sleep(2.3)  # czas wejscia zapisany w pelnych sekundach
     m.board = []
     del m.price["NEW"]  # brak transakcji z cena
     b.a.api_price_every = 0  # bez ceny z pamieci podrecznej
@@ -200,3 +200,29 @@ def test_gradsafe_skips_overheated(tmp_path):
     assert [p["mint"] for p in S(b, "v0")["open"]] == ["CALM"]
     w = {x["mint"]: x for x in json.loads((tmp_path / "gradsafe_summary.json").read_text(encoding="utf-8"))["watch"]}
     assert w["HOT"]["why_not"][0].startswith("przegrzana")
+
+
+def test_partial_take_profit(tmp_path):
+    from tools.hold_bot import net_return, tp_price
+    m = Market("/coins/boards/graduated")
+    b = GradBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "3600", "--name", "gradpart",
+                                               "--strategies", "p0,p1", "--max-hold-h", "1"]), get=m.get, alerts=Alerts())
+    b.a.api_price_every = 0
+    m.price["X"] = 1.0
+    for s in b.strats:
+        s.enter("X", SOL, "X", "test")
+    p0, p1 = S(b, "p0"), S(b, "p1")
+    assert abs(p0["open"][0]["target"] - tp_price(1.0, 0.5, 0.03)) < 1e-12
+    m.price["X"] = tp_price(1.0, 0.5, 0.03) * 1.01  # +50%: 1/3 sprzedana
+    b.step()
+    assert abs(p0["open"][0]["parts_left"] - 2 / 3) < 1e-6 and p0["open"][0]["levels_done"] == 1
+    m.price["X"] = 1.15  # spadek ponizej +10% po kosztach: p1 sprzedaje reszte, p0 trzyma
+    b.step()
+    assert p0["open"] and not p1["open"] and p1["closed"][0]["reason"].startswith("ochrona reszty")
+    r1 = p1["closed"][0]["result"]
+    assert abs(r1 - (1 / 3 * net_return(1.0, tp_price(1.0, 0.5, 0.03) * 1.01, 0.03) + 2 / 3 * net_return(1.0, 1.15, 0.03))) < 1e-9
+    m.price["X"] = tp_price(1.0, 1.5, 0.03) * 1.01  # od razu +150%: reszta sprzedana
+    b.step()
+    assert not p0["open"] and p0["closed"][0]["reason"].startswith("cel +150%") and p0["closed"][0]["result"] > 0.9
+    s = json.loads((tmp_path / "gradpart_summary.json").read_text(encoding="utf-8"))
+    assert s["strategies"][0]["rules"]["partials"][0] == [0.5, 1 / 3] and s["strategies"][1]["rules"]["protect"] == 0.1

@@ -106,7 +106,10 @@ class Strategy:
         self.key, self.name, self.a = key, cfg["name"], a
         self.trail, self.reentry = cfg["trail"], cfg.get("reentry", False)
         self.confirm_s = cfg.get("confirm_s", 0)
-        self.stop = cfg.get("stop", 0.0)  # >0: wymuszona sprzedaz, gdy cena spadnie o tyle ponizej ceny wejscia (bot popstop)  # >0: wejscie dopiero, gdy po tylu s cena nie jest nizsza niz przy sygnale
+        self.stop = cfg.get("stop", 0.0)
+        # czesciowa realizacja zyskow (boty poppart, gradpart): [(poziom po kosztach, czesc pozycji), ...], ostatni = reszta;
+        # protect > 0: po pierwszej realizacji reszta sprzedawana, gdy cena wroci do +protect po kosztach
+        self.partials, self.protect = cfg.get("partials"), cfg.get("protect", 0.0)  # >0: wymuszona sprzedaz, gdy cena spadnie o tyle ponizej ceny wejscia (bot popstop)  # >0: wejscie dopiero, gdy po tylu s cena nie jest nizsza niz przy sygnale
         self.trend, self.bars = trend, bars
         self.just_closed = set()  # sprzedane w tym cyklu - ponowne wejscie najwczesniej w nastepnym
         self.st = st
@@ -120,7 +123,8 @@ class Strategy:
                 "trail": self.trail or None, "reentry": ("dip" if self.reentry == "dip" else "trend") if self.reentry else None,
                 "reentry_window_h": (a.dip_window_h if self.reentry == "dip" else REENTRY_WINDOW_S // 3600) if self.reentry else None,
                 **({"dip": a.dip, "rebound": a.rebound, "res": getattr(a, "res", None)} if self.reentry == "dip" else {}),
-                "max_hold_h": a.max_hold_h or None, "max_open": a.max_open, "confirm_s": self.confirm_s or None}
+                "max_hold_h": a.max_hold_h or None, "max_open": a.max_open, "confirm_s": self.confirm_s or None,
+                "partials": self.partials or None, "protect": self.protect or None}
 
     def say(self, kind, text, **kw):
         self.alerts.send(kind, f"[{self.name}] {text}", strategy=self.key, **kw)
@@ -145,9 +149,9 @@ class Strategy:
         if not reentry:
             self.st["first_entry"][mint] = price  # nowa seria wejsc w ten token zaczyna sie od sygnalu
         p = {"mint": mint, "chain": chain, "symbol": symbol, "entry_ts": now, "entry": price,
-             "target": tp_price(price, self.a.take_profit, self.a.cost), "stake": self.a.stake, "last": price, "last_ts": now,
+             "target": tp_price(price, self.partials[0][0] if self.partials else self.a.take_profit, self.a.cost), "stake": self.a.stake, "last": price, "last_ts": now,
              "max": price, "min": price, "unreal": net_return(price, price, self.a.cost), "tp_hit": False,
-             "reentry": reentry, "why": why}
+             "reentry": reentry, "why": why, **({"parts_left": 1.0, "realized": 0.0, "levels_done": 0} if self.partials else {})}
         self.st["open"].append(p)
         self.say("BOT WEJSCIE", f"{symbol or mint[:8]}: kupno (papier) po {price:.6g} USD, cel +{self.a.take_profit:.0%} po kosztach "
                  f"przy {p['target']:.6g} USD{' (ponowne wejscie)' if reentry else ''}", mint=mint)
@@ -190,6 +194,9 @@ class Strategy:
             if self.stop and price <= p["entry"] * (1 - self.stop):
                 self.close(p, price, f"stop-loss -{self.stop:.0%}")
                 continue
+            if self.partials:
+                self.update_partials(p, price, timeout)
+                continue
             if not self.trail:
                 if price >= p["target"]:
                     self.close(p, price, "cel +%d%%" % round(self.a.take_profit * 100))
@@ -206,10 +213,34 @@ class Strategy:
             elif timeout:
                 self.close(p, price, "limit czasu")
 
+    def update_partials(self, p, price, timeout):
+        """Czesciowa realizacja: kolejne poziomy sprzedaja swoja czesc; ostatni poziom sprzedaje reszte."""
+        e, n = p["entry"], len(self.partials)
+        while p["levels_done"] < n:
+            lvl, frac = self.partials[p["levels_done"]]
+            if price < tp_price(e, lvl, self.a.cost):
+                break
+            sell = p["parts_left"] if p["levels_done"] == n - 1 else min(frac, p["parts_left"])
+            p["realized"] += sell * net_return(e, price, self.a.cost)
+            p["parts_left"] = round(p["parts_left"] - sell, 9)
+            p["levels_done"] += 1
+            self.say("BOT CZESC", f"{p.get('symbol') or p['mint'][:8]}: sprzedaz {sell:.0%} pozycji (papier) po {price:.6g} USD "
+                     f"(poziom +{lvl:.0%}, {net_return(e, price, self.a.cost):+.1%})", mint=p["mint"])
+        if p["parts_left"] <= 1e-9:
+            self.close(p, price, f"cel +{self.partials[-1][0]:.0%} - całość sprzedana")
+            return
+        p["target"] = tp_price(e, self.partials[p["levels_done"]][0], self.a.cost)
+        p["unreal"] = p["realized"] + p["parts_left"] * net_return(e, price, self.a.cost)
+        if self.protect and p["levels_done"] and price <= tp_price(e, self.protect, self.a.cost):
+            self.close(p, price, f"ochrona reszty (+{self.protect:.0%}) po {p['levels_done']}. realizacji")
+        elif timeout:
+            self.close(p, price, "limit czasu" + (f" (po {p['levels_done']}. realizacji)" if p["levels_done"] else ""))
+
     def close(self, p, price, reason):
         self.st["open"].remove(p)
         self.just_closed.add(p["mint"])
-        c = {**p, "exit_ts": int(time.time()), "exit": price, "result": net_return(p["entry"], price, self.a.cost), "reason": reason}
+        result = p.get("realized", 0.0) + p.get("parts_left", 1.0) * net_return(p["entry"], price, self.a.cost)
+        c = {**p, "exit_ts": int(time.time()), "exit": price, "result": result, "reason": reason}
         self.st["closed"] = ([c] + self.st["closed"])[:2000]
         self.say("BOT WYJSCIE", f"{p.get('symbol') or p['mint'][:8]}: sprzedaz (papier) po {price:.6g} USD, wynik {c['result']:+.1%} "
                  f"po {(c['exit_ts'] - p['entry_ts']) / 3600:.1f} h ({reason})", mint=p["mint"], result=c["result"])
