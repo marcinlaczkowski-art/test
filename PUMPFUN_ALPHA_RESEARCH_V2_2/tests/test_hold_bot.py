@@ -1,4 +1,4 @@
-"""Bot TRZYMA SIE (papier): wejscie z sygnalu radaru, wyjscie przy +10% po kosztach, trzymanie przy spadku."""
+"""Bot TRZYMA SIE (papier): strategie v0/v1/v3 rownolegle - +10% po kosztach, ponowne wejscia, ruchomy cel."""
 import json
 import sys
 import time
@@ -35,7 +35,10 @@ def _bot(tmp_path, *args, events=()):
     return b, m
 
 
-def _ev(mint, typ="TRZYMA SIĘ", age=60, chain="solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"):
+SOL = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+
+
+def _ev(mint, typ="TRZYMA SIĘ", age=60, chain=SOL):
     return {"type": typ, "mint": mint, "ts": int(time.time() - age), "chain": chain, "symbol": mint[:4], "reason": "test"}
 
 
@@ -45,52 +48,139 @@ def test_math():
     assert abs(net_return(1.0, t, 0.03) - 0.10) < 1e-12 and 1.16 < t < 1.17  # +10% po kosztach = ok. +16,8% ceny
 
 
+def S(b, key):
+    return next(x for x in b.strats if x.key == key).st
+
+
 def test_enters_only_hold_signals_once(tmp_path):
     b, m = _bot(tmp_path, events=[_ev("AAA"), _ev("BBB", typ="SKOK 5 MIN"), _ev("OLD", age=7200)])
     m.price.update(AAA=1.0, BBB=1.0, OLD=1.0)
     b.step()
-    assert [p["mint"] for p in b.st["open"]] == ["AAA"]
+    for k in ("v0", "v1", "v3"):  # kazda strategia wchodzi w ten sam sygnal
+        assert [p["mint"] for p in S(b, k)["open"]] == ["AAA"]
     b.step()  # ten sam sygnal drugi raz - bez nowej pozycji
-    assert len(b.st["open"]) == 1
+    assert len(S(b, "v0")["open"]) == 1
+
+
+def test_one_price_call_per_token_per_cycle(tmp_path):
+    b, m = _bot(tmp_path, events=[_ev("AAA")])
+    m.price["AAA"] = 1.0
+    calls = []
+    get = b.get
+    b.get = lambda u: calls.append(u) or get(u)
+    b.step()
+    assert len(calls) == 1
 
 
 def test_takes_profit_after_costs_and_holds_on_drop(tmp_path):
-    b, m = _bot(tmp_path, events=[_ev("AAA"), _ev("CCC")])
+    b, m = _bot(tmp_path, "--strategies", "v0", events=[_ev("AAA"), _ev("CCC")])
     m.price.update(AAA=1.0, CCC=1.0)
     b.step()
+    st = S(b, "v0")
     m.price.update(AAA=1.12, CCC=0.40)  # +12% ceny to jeszcze strata po kosztach; -60% - trzymamy
     b.step()
-    assert {p["mint"] for p in b.st["open"]} == {"AAA", "CCC"} and not b.st["closed"]
+    assert {p["mint"] for p in st["open"]} == {"AAA", "CCC"} and not st["closed"]
     m.price["AAA"] = 1.17  # > +16,8% ceny = +10% po kosztach
     b.step()
-    assert [c["mint"] for c in b.st["closed"]] == ["AAA"] and b.st["closed"][0]["result"] >= 0.10
-    ccc = b.st["open"][0]
+    assert [c["mint"] for c in st["closed"]] == ["AAA"] and st["closed"][0]["result"] >= 0.10
+    ccc = st["open"][0]
     assert ccc["mint"] == "CCC" and ccc["unreal"] < -0.6 and ccc["min"] == 0.40
     m.price["CCC"] = 1.2  # odrobil - sprzedaz
     b.step()
-    assert not b.st["open"] and len(b.st["closed"]) == 2
+    assert not st["open"] and len(st["closed"]) == 2
     s = json.loads((tmp_path / "holdbot_summary.json").read_text())
-    assert s["mode"] == "PAPIER" and s["stats"]["closed"] == 2 and s["stats"]["win_rate"] == 1.0 and s["rules"]["stop_loss"] is None
+    v0 = s["strategies"][0]
+    assert s["mode"] == "PAPIER" and v0["key"] == "v0" and v0["stats"]["closed"] == 2 and v0["stats"]["win_rate"] == 1.0
+    assert v0["rules"]["stop_loss"] is None and v0["rules"]["reentry_drop"] is None
+    m.price["AAA"] = 0.9  # v0 nie wchodzi ponownie
+    b.step()
+    assert not st["open"]
 
 
-def test_reentry_after_pullback(tmp_path):
-    b, m = _bot(tmp_path, "--reentry-drop", "0.1", events=[_ev("AAA")])
+def test_reentry_only_after_profit_and_above_first_entry(tmp_path):
+    b, m = _bot(tmp_path, "--strategies", "v1", events=[_ev("AAA")])
+    st = S(b, "v1")
     m.price["AAA"] = 1.0
     b.step()
-    m.price["AAA"] = 1.2
+    m.price["AAA"] = 1.2  # +10% po kosztach -> sprzedaz
     b.step()
-    assert not b.st["open"]
-    m.price["AAA"] = 1.1  # tylko -8% od wyjscia
+    assert not st["open"] and st["closed"][0]["result"] > 0
+    m.price["AAA"] = 1.17  # tylko -2,5% od wyjscia
     b.step()
-    assert not b.st["open"]
-    m.price["AAA"] = 1.05  # -12,5% od wyjscia -> ponowne wejscie
+    assert not st["open"]
+    m.price["AAA"] = 1.10  # -8% od wyjscia, nadal powyzej pierwszego wejscia -> ponowne wejscie
     b.step()
-    assert b.st["open"] and b.st["open"][0]["reentry"]
+    assert st["open"] and st["open"][0]["reentry"] and st["open"][0]["entry"] == 1.10
+    m.price["AAA"] = 1.30  # druga sprzedaz z zyskiem
+    b.step()
+    assert not st["open"] and len(st["closed"]) == 2
+    m.price["AAA"] = 0.95  # spadek ponizej pierwszego wejscia (1.0) -> bez ponownego wejscia
+    b.step()
+    assert not st["open"]
+
+
+def test_no_reentry_after_loss(tmp_path):
+    b, m = _bot(tmp_path, "--strategies", "v1", "--max-hold-h", "0.0001", events=[_ev("AAA")])
+    st = S(b, "v1")
+    m.price["AAA"] = 1.0
+    b.step()
+    time.sleep(0.5)
+    m.price["AAA"] = 1.05  # limit czasu, zamkniecie ze strata po kosztach
+    b.step()
+    assert st["closed"][0]["result"] < 0 and st["closed"][0]["reason"] == "limit czasu"
+    m.price["AAA"] = 1.01
+    b.step()
+    assert not st["open"]
+
+
+def test_trailing_target(tmp_path):
+    b, m = _bot(tmp_path, "--strategies", "v3", events=[_ev("AAA")])
+    st = S(b, "v3")
+    m.price["AAA"] = 1.0
+    b.step()
+    m.price["AAA"] = 1.2  # +10% po kosztach - v3 jeszcze nie sprzedaje
+    b.step()
+    assert st["open"] and st["open"][0]["tp_hit"]
+    m.price["AAA"] = 3.0  # rosnie dalej
+    b.step()
+    m.price["AAA"] = 2.4  # -20% od szczytu - nadal trzyma
+    b.step()
+    assert st["open"]
+    m.price["AAA"] = 2.2  # -27% od szczytu -> sprzedaz
+    b.step()
+    assert not st["open"] and st["closed"][0]["result"] > 1.0 and st["closed"][0]["reason"].startswith("ruchomy cel")
+    m.price["AAA"] = 1.9  # -14% od wyjscia, powyzej pierwszego wejscia -> ponowne wejscie
+    b.step()
+    assert st["open"] and st["open"][0]["reentry"]
+
+
+def test_trailing_never_sells_below_tp_level(tmp_path):
+    b, m = _bot(tmp_path, "--strategies", "v3", events=[_ev("AAA")])
+    st = S(b, "v3")
+    m.price["AAA"] = 1.0
+    b.step()
+    m.price["AAA"] = 1.25
+    b.step()
+    m.price["AAA"] = 1.18  # -5,6% od szczytu, nadal powyzej poziomu +10% (ok. 1.168) - trzyma
+    b.step()
+    assert st["open"]
+    m.price["AAA"] = 1.16  # ponizej poziomu +10% -> sprzedaz (nie czekamy na -25%)
+    b.step()
+    assert not st["open"]
+
+
+def test_migrates_old_state_to_v0(tmp_path):
+    (tmp_path / "holdbot_state.json").write_text(json.dumps({"open": [], "closed": [{"mint": "X", "chain": SOL, "entry_ts": 0,
+                                                             "exit_ts": 1, "entry": 1, "exit": 1.2, "result": 0.1}],
+                                                             "seen_events": [], "started": 5}))
+    b, m = _bot(tmp_path)
+    assert S(b, "v0")["closed"][0]["mint"] == "X" and not S(b, "v1")["closed"] and "closed" not in b.st
 
 
 def test_no_price_no_entry_and_stats(tmp_path):
     b, m = _bot(tmp_path, events=[_ev("NOPRICE")])
     b.step()
-    assert not b.st["open"]
-    st = stats([{"result": 0.1, "entry_ts": 0, "exit_ts": 3600}], [{"unreal": -0.5}], 10)
+    assert not S(b, "v0")["open"]
+    st = stats([{"result": 0.1, "entry_ts": 0, "exit_ts": 3600}], [{"unreal": -0.5, "reentry": True}], 10)
     assert st["realized_usd"] == 1.0 and st["unrealized_usd"] == -5.0 and st["equity_usd"] == -4.0 and st["open_underwater"] == 1
+    assert st["entries"] == 2 and st["reentries"] == 1 and st["per_entry"] == -0.2
