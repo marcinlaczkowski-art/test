@@ -24,13 +24,17 @@
   table { width:100%; border-collapse:collapse; font-size:.78rem; }
   th, td { padding:6px 8px; border-bottom:1px solid var(--border); text-align:left; white-space:nowrap; }
   th { background:#0f172a; color:#cbd5e1; }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+  .tabs button { background:#0f172a; color:var(--muted); border:1px solid var(--border); padding:6px 12px; border-radius:6px; font-weight:600; font-size:.8rem; cursor:pointer; }
+  .tabs button.active { color:var(--accent); border-color:var(--accent); }
+  tr.sel td { background:#1e293b; }
   .pos { color:var(--ok); } .neg { color:var(--bad); } .mut { color:var(--muted); } .warn { color:var(--warn); }
 </style>
 </head>
 <body>
 <header>
   <div>
-    <h1>Bot TRZYMA SIĘ <span class="badge">PAPIER — bez prawdziwych transakcji</span></h1>
+    <h1>Bot TRZYMA SIĘ — 3 strategie <span class="badge">PAPIER — bez prawdziwych transakcji</span></h1>
     <div class="sub" id="rules"></div>
   </div>
   <div class="sub" id="clock"></div>
@@ -46,6 +50,14 @@
 </nav>
 
 <div class="panel">
+  <h3 style="margin-top:0">Porównanie strategii (te same sygnały, ta sama stawka)</h3>
+  <div class="wrap"><table id="cmp"></table></div>
+  <div class="sub" style="margin-top:8px">Ponowne wejście: tylko po sprzedaży z zyskiem, gdy cena cofnie się od ceny sprzedaży, ale nadal jest powyżej ceny pierwszego zakupu (do 24 h). Ruchomy cel: po osiągnięciu +10% bot nie sprzedaje od razu, tylko gdy cena spadnie o 25% od szczytu — nigdy poniżej poziomu +10%. Backtest (2 dni, 83 sygnały): +10% i koniec −5,8%, ponowne wejścia ok. −2,5%, ruchomy cel ok. +2,8% na wejście — mała próba, dlatego porównanie na żywo.</div>
+</div>
+
+<div class="panel">
+  <div class="tabs" id="tabs"></div>
+  <div class="sub" id="srules"></div>
   <div class="kpis" id="kpis"></div>
   <div class="sub">Wynik zrealizowany = sprzedane pozycje. Niezrealizowany = otwarte pozycje wycenione po ostatniej transakcji (gdyby sprzedać teraz, po kosztach). Bot nie ma stop-lossa: pozycje na minusie czekają, aż odrobią do +10%.</div>
 </div>
@@ -71,23 +83,49 @@ const tok = p => `<a href="https://pump.fun/coin/${encodeURIComponent(p.mint)}${
 function table(id, head, rows, empty) {
   document.getElementById(id).innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.length ? rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('') : `<tr><td class="mut" colspan="${head.length}">${empty}</td></tr>`}</tbody>`;
 }
+let SEL = (location.hash || '').slice(1), DATA = null;
+function ruleText(R) {
+  const tp = Math.round(R.take_profit * 100);
+  return (R.trail ? `wyjście: po +${tp}% ruchomy cel (sprzedaż przy −${Math.round(R.trail * 100)}% od szczytu, nie niżej niż +${tp}%)` : `wyjście: +${tp}% po kosztach`)
+    + ` • spadek: trzymamy (bez stop-lossa)${R.max_hold_h ? ` • maks. ${R.max_hold_h} h` : ''}`
+    + (R.reentry_drop ? ` • ponowne wejście po cofnięciu ${Math.round(R.reentry_drop * 100)}% od ceny sprzedaży (tylko po zysku, powyżej 1. wejścia)` : ' • bez ponownych wejść');
+}
+function render() {
+  const d = DATA, now = Date.now() / 1000, L = d.strategies || [];
+  if (!L.length) return;
+  if (!L.some(s => s.key === SEL)) SEL = L[0].key;
+  const S0 = L[0].rules;
+  document.getElementById('rules').innerHTML = `Wejście: każdy nowy sygnał TRZYMA SIĘ z radaru • stawka $${S0.stake_usd} • koszt ${Math.round(S0.cost_per_side * 100)}%/stronę • działa od ${tm(d.started)} • aktualizacja ${Math.round(now - d.updated_at_ms / 1000)} s temu`;
+  table('cmp', ['strategia', 'wejść (ponownych)', 'zamknięte', 'trafność', 'zrealizowane', 'otwarte (na minusie)', 'niezrealizowane', 'wynik łączny', 'na wejście'],
+    L.map(s => { const t = s.stats; return [`<a href="#${esc(s.key)}" data-k="${esc(s.key)}">${esc(s.name)}</a>`, `${t.entries} (${t.reentries})`, t.closed,
+      t.win_rate == null ? '–' : Math.round(t.win_rate * 100) + '%', usd(t.realized_usd), `${t.open} (${t.open_underwater})`, usd(t.unrealized_usd),
+      usd(t.equity_usd), pct(t.per_entry)]; }), 'brak strategii');
+  [...document.querySelectorAll('#cmp tbody tr')].forEach((tr, i) => tr.classList.toggle('sel', !!L[i] && L[i].key === SEL));
+  document.getElementById('tabs').innerHTML = L.map(s => `<button data-k="${esc(s.key)}" class="${s.key === SEL ? 'active' : ''}">${esc(s.name)}</button>`).join('');
+  const s = L.find(x => x.key === SEL), R = s.rules, T = s.stats;
+  document.getElementById('srules').textContent = ruleText(R);
+  document.getElementById('kpis').innerHTML = [['zamknięte', T.closed], ['trafność', T.win_rate == null ? '–' : Math.round(T.win_rate * 100) + '%'],
+    ['zysk zrealizowany', usd(T.realized_usd)], ['otwarte pozycje', T.open], ['wartość otwartych (niezreal.)', usd(T.unrealized_usd)],
+    ['wynik łączny', usd(T.equity_usd)], ['na wejście', pct(T.per_entry)], ['ponowne wejścia', T.reentries], ['zamrożony kapitał', '$' + T.capital_in_use_usd],
+    ['otwarte na minusie', T.open_underwater], ['najgorsza otwarta', pct(T.worst_open)], ['mediana czasu pozycji', T.median_hold_h == null ? '–' : T.median_hold_h + ' h']]
+    .map(([k, v]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+  const goal = p => R.trail && p.tp_hit ? `sprzedaż poniżej ${px(p.stop)}` : px(p.target);
+  table('open', ['moneta', 'wejście', 'w pozycji', 'cena wejścia', 'cena teraz', R.trail ? 'cel / ruchomy cel' : 'cel (+10% po kosztach)', 'wynik teraz', 'najniżej', 'najwyżej'],
+    s.open.map(p => [tok(p), tm(p.entry_ts), dur(now - p.entry_ts), px(p.entry), px(p.last), goal(p), pct(p.unreal),
+      pct(p.min / p.entry - 1), pct(p.max / p.entry - 1)]), 'brak — strategia czeka na sygnał TRZYMA SIĘ');
+  table('closed', ['moneta', 'wejście', 'wyjście', 'czas', 'cena wejścia', 'cena wyjścia', 'wynik', 'najniżej w trakcie', 'powód'],
+    s.closed.map(p => [tok(p), tm(p.entry_ts), tm(p.exit_ts), dur(p.exit_ts - p.entry_ts), px(p.entry), px(p.exit), pct(p.result), pct(p.min / p.entry - 1), esc(p.reason)]),
+    'brak zamkniętych pozycji');
+}
+document.addEventListener('click', e => {
+  const k = e.target.closest('[data-k]'); if (!k) return;
+  e.preventDefault(); SEL = k.dataset.k; history.replaceState(null, '', '#' + SEL); if (DATA) render();
+});
 async function refresh() {
   document.getElementById('clock').textContent = new Date().toLocaleString('pl-PL');
   let d; try { const r = await fetch('live/holdbot_summary.json?t=' + Date.now(), { cache: 'no-store' }); d = r.ok ? await r.json() : null; } catch { d = null; }
-  if (!d) { document.getElementById('rules').innerHTML = '<span class="warn">Brak danych — usługa holdbot jeszcze nie działa.</span>'; return; }
-  const R = d.rules, S = d.stats, now = Date.now() / 1000;
-  document.getElementById('rules').innerHTML = `Wejście: każdy nowy sygnał TRZYMA SIĘ z radaru • wyjście: +${Math.round(R.take_profit * 100)}% po kosztach • spadek: trzymamy (bez stop-lossa)${R.max_hold_h ? ` • maks. ${R.max_hold_h} h` : ''}${R.reentry_drop ? ` • ponowne wejście po spadku ${Math.round(R.reentry_drop * 100)}%` : ''} • stawka $${R.stake_usd} • koszt ${Math.round(R.cost_per_side * 100)}%/stronę • działa od ${tm(d.started)} • aktualizacja ${Math.round(now - d.updated_at_ms / 1000)} s temu`;
-  document.getElementById('kpis').innerHTML = [['zamknięte', S.closed], ['trafność', S.win_rate == null ? '–' : Math.round(S.win_rate * 100) + '%'],
-    ['zysk zrealizowany', usd(S.realized_usd)], ['otwarte pozycje', S.open], ['wartość otwartych (niezreal.)', usd(S.unrealized_usd)],
-    ['wynik łączny', usd(S.equity_usd)], ['zamrożony kapitał', '$' + S.capital_in_use_usd], ['otwarte na minusie', S.open_underwater],
-    ['najgorsza otwarta', pct(S.worst_open)], ['mediana czasu do +10%', S.median_hold_h == null ? '–' : S.median_hold_h + ' h']]
-    .map(([k, v]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
-  table('open', ['moneta', 'wejście', 'w pozycji', 'cena wejścia', 'cena teraz', 'cel (+10% po kosztach)', 'wynik teraz', 'najniżej', 'najwyżej'],
-    d.open.map(p => [tok(p), tm(p.entry_ts), dur(now - p.entry_ts), px(p.entry), px(p.last), px(p.target), pct(p.unreal),
-      pct(p.min / p.entry - 1), pct(p.max / p.entry - 1)]), 'brak — bot czeka na sygnał TRZYMA SIĘ');
-  table('closed', ['moneta', 'wejście', 'wyjście', 'czas', 'cena wejścia', 'cena wyjścia', 'wynik', 'najniżej w trakcie', 'powód'],
-    d.closed.map(p => [tok(p), tm(p.entry_ts), tm(p.exit_ts), dur(p.exit_ts - p.entry_ts), px(p.entry), px(p.exit), pct(p.result), pct(p.min / p.entry - 1), esc(p.reason)]),
-    'brak zamkniętych pozycji');
+  if (!d || !d.strategies) { document.getElementById('rules').innerHTML = '<span class="warn">Brak danych — usługa holdbot jeszcze nie działa (albo działa stara wersja bez strategii).</span>'; return; }
+  DATA = d; render();
 }
 refresh(); setInterval(refresh, 15000);
 </script>

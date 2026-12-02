@@ -1,18 +1,24 @@
 """
 Bot TRZYMA SIE (PAPIER - tylko symulacja, bez kluczy i bez prawdziwych transakcji).
 
-Strategia uzytkownika:
+Kilka strategii gra rownolegle na tych samych sygnalach (osobne pozycje i wyniki, wspolne ceny):
+  v0  "+10% i koniec"           - sprzedaz przy +10% po kosztach, bez ponownych wejsc (pierwotna strategia),
+  v1  "+10% i ponowne wejscia"  - jak v0, a po zyskownej sprzedazy ponowne wejscie w ten sam token,
+  v3  "ruchomy cel"             - po osiagnieciu +10% nie sprzedaje od razu: sprzedaje, gdy cena spadnie o 25% od szczytu
+                                  (ale nie nizej niz poziom +10%), potem ponowne wejscia jak w v1.
+Wspolne zasady:
   * wejscie: kazdy nowy sygnal TRZYMA SIE z radaru (radar_summary.json), Solana i Elysium,
-  * wyjscie: gdy pozycja daje >= --take-profit (domyslnie +10%) PO KOSZTACH,
-  * spadek: pozycja jest trzymana (bez stop-lossa), az odrobi do progu zysku.
-Opcjonalnie: ponowne wejscie po realizacji zysku, gdy cena spadnie o --reentry-drop od ceny wyjscia (domyslnie wylaczone),
-oraz maksymalny czas trzymania --max-hold-h (domyslnie bez limitu).
+  * spadek: pozycja jest trzymana (bez stop-lossa), az odrobi do progu zysku,
+  * ponowne wejscie (v1, v3): tylko po zamknieciu z zyskiem, gdy cena cofnie sie o reentry_drop od ceny wyjscia
+    I wciaz jest powyzej ceny pierwszego wejscia z sygnalu, najwyzej 24 h po wyjsciu.
+Backtest 29.11-1.12.2026 (22 tokeny, 83 sygnaly, ostrozne wypelnienia): v0 -5,8%, v1 ok. -2,5%, v3 ok. +2,8% na wejscie
+(z wycena pozycji, ktore utknely). Proba mala - stad porownanie na zywo.
 
-Cena: ostatnia transakcja z pump.fun v3 (/trades/{chain}/{mint}?limit=1), co --interval s dla otwartych pozycji.
+Cena: ostatnia transakcja z pump.fun v3 (/trades/{chain}/{mint}?limit=1), co --interval s, raz na token na cykl.
 Koszt: --cost na strone (prowizja + priorytet + poslizg), wynik = cena_wyjscia/cena_wejscia * (1-koszt)/(1+koszt) - 1.
 Wynik: holdbot_summary.json (dla /bot.html), stan holdbot_state.json, alerty alerts_holdbot.jsonl (+ Telegram, jesli ustawiony).
 
-  python tools/hold_bot.py --dir paper_trading
+  python tools/hold_bot.py --dir paper_trading [--strategies v0,v1,v3]
 """
 import argparse
 import json
@@ -32,6 +38,13 @@ from tools.operator_tracker import Alerts, log  # noqa: E402
 PF = "https://frontend-api-v3.pump.fun"
 SOL_CHAIN = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
 SIGNAL = "TRZYMA SIĘ"
+REENTRY_WINDOW_S = 24 * 3600
+
+STRATEGIES = {
+    "v0": {"name": "+10% i koniec", "trail": 0.0, "reentry_drop": 0.0},
+    "v1": {"name": "+10% i ponowne wejścia", "trail": 0.0, "reentry_drop": 0.05},
+    "v3": {"name": "ruchomy cel i ponowne wejścia", "trail": 0.25, "reentry_drop": 0.10},
+}
 
 
 def net_return(entry, price, cost):
@@ -60,16 +73,128 @@ def stats(closed, open_pos, stake):
     r = [p["result"] for p in closed]
     unreal = [p.get("unreal") for p in open_pos if p.get("unreal") is not None]
     hold_h = [(p["exit_ts"] - p["entry_ts"]) / 3600 for p in closed]
-    return {"closed": len(r), "open": len(open_pos),
+    entries = len(closed) + len(open_pos)
+    equity = sum(x * stake for x in r) + sum(x * stake for x in unreal)
+    return {"closed": len(r), "open": len(open_pos), "entries": entries,
+            "reentries": sum(1 for p in [*closed, *open_pos] if p.get("reentry")),
             "win_rate": round(sum(x > 0 for x in r) / len(r), 3) if r else None,
             "realized_usd": round(sum(x * stake for x in r), 2),
             "unrealized_usd": round(sum(x * stake for x in unreal), 2),
-            "equity_usd": round(sum(x * stake for x in r) + sum(x * stake for x in unreal), 2),
+            "equity_usd": round(equity, 2),
+            "per_entry": round(equity / (stake * entries), 4) if entries else None,
             "capital_in_use_usd": round(len(open_pos) * stake, 2),
             "avg_closed": round(statistics.mean(r), 4) if r else None,
             "median_hold_h": round(statistics.median(hold_h), 2) if hold_h else None,
             "open_underwater": sum(1 for x in unreal if x < 0),
             "worst_open": round(min(unreal), 4) if unreal else None}
+
+
+class Strategy:
+    """Jedna strategia: wlasne pozycje, wlasne zamkniecia, wlasne ceny pierwszego wejscia."""
+
+    def __init__(self, key, cfg, a, st, price, alerts):
+        self.key, self.name, self.a = key, cfg["name"], a
+        self.trail, self.reentry_drop = cfg["trail"], cfg["reentry_drop"]
+        self.st = st
+        for k, v in (("open", []), ("closed", []), ("first_entry", {})):
+            st.setdefault(k, v)
+        self.price, self.alerts = price, alerts
+
+    def rules(self):
+        a = self.a
+        return {"take_profit": a.take_profit, "cost_per_side": a.cost, "stake_usd": a.stake, "stop_loss": None,
+                "trail": self.trail or None, "reentry_drop": self.reentry_drop or None,
+                "reentry_window_h": REENTRY_WINDOW_S // 3600 if self.reentry_drop else None,
+                "max_hold_h": a.max_hold_h or None, "max_open": a.max_open}
+
+    def say(self, kind, text, **kw):
+        self.alerts.send(kind, f"[{self.name}] {text}", strategy=self.key, **kw)
+
+    def enter(self, mint, chain, symbol, why, reentry=False):
+        if any(p["mint"] == mint for p in self.st["open"]):
+            return None
+        if len(self.st["open"]) >= self.a.max_open:
+            log(f"[{self.key}] limit otwartych pozycji ({self.a.max_open}) - pomijam {symbol or mint[:8]}")
+            return None
+        price, pts = self.price(chain, mint)
+        if not price or time.time() - pts > self.a.max_price_age_s:
+            log(f"[{self.key}] brak swiezej ceny dla {symbol or mint[:8]} - pomijam")
+            return None
+        now = int(time.time())
+        if not reentry:
+            self.st["first_entry"][mint] = price  # nowa seria wejsc w ten token zaczyna sie od sygnalu
+        p = {"mint": mint, "chain": chain, "symbol": symbol, "entry_ts": now, "entry": price,
+             "target": tp_price(price, self.a.take_profit, self.a.cost), "stake": self.a.stake, "last": price, "last_ts": now,
+             "max": price, "min": price, "unreal": net_return(price, price, self.a.cost), "tp_hit": False,
+             "reentry": reentry, "why": why}
+        self.st["open"].append(p)
+        self.say("BOT WEJSCIE", f"{symbol or mint[:8]}: kupno (papier) po {price:.6g} USD, cel +{self.a.take_profit:.0%} po kosztach "
+                 f"przy {p['target']:.6g} USD{' (ponowne wejscie)' if reentry else ''}", mint=mint)
+        return p
+
+    def exit_price(self, p):
+        """Poziom, ponizej ktorego sprzedajemy (ruchomy cel) albo None."""
+        if not (self.trail and p.get("tp_hit")):
+            return None
+        return max(p["target"], p["max"] * (1 - self.trail))
+
+    def update_positions(self):
+        now = time.time()
+        for p in list(self.st["open"]):
+            price, pts = self.price(p["chain"], p["mint"])
+            if not price:
+                continue
+            p.update(last=price, last_ts=int(pts), max=max(p["max"], price), min=min(p["min"], price),
+                     unreal=net_return(p["entry"], price, self.a.cost))
+            timeout = self.a.max_hold_h and now - p["entry_ts"] >= self.a.max_hold_h * 3600
+            if not self.trail:
+                if price >= p["target"]:
+                    self.close(p, price, "cel +%d%%" % round(self.a.take_profit * 100))
+                elif timeout:
+                    self.close(p, price, "limit czasu")
+                continue
+            if price >= p["target"] and not p.get("tp_hit"):
+                p["tp_hit"] = True
+                log(f"[{self.key}] {p.get('symbol') or p['mint'][:8]}: +{self.a.take_profit:.0%} osiagniete - ruchomy cel")
+            stop = self.exit_price(p)
+            p["stop"] = stop
+            if stop is not None and price <= stop:
+                self.close(p, price, f"ruchomy cel (-{self.trail:.0%} od szczytu)")
+            elif timeout:
+                self.close(p, price, "limit czasu")
+
+    def close(self, p, price, reason):
+        self.st["open"].remove(p)
+        c = {**p, "exit_ts": int(time.time()), "exit": price, "result": net_return(p["entry"], price, self.a.cost), "reason": reason}
+        self.st["closed"] = ([c] + self.st["closed"])[:2000]
+        self.say("BOT WYJSCIE", f"{p.get('symbol') or p['mint'][:8]}: sprzedaz (papier) po {price:.6g} USD, wynik {c['result']:+.1%} "
+                 f"po {(c['exit_ts'] - p['entry_ts']) / 3600:.1f} h ({reason})", mint=p["mint"], result=c["result"])
+
+    def reentries(self):
+        """Po zyskownym zamknieciu: ponowne wejscie, gdy cena jest >= reentry_drop ponizej ceny wyjscia
+        i wciaz powyzej ceny pierwszego wejscia z sygnalu (do 24 h po wyjsciu)."""
+        if not self.reentry_drop:
+            return
+        now = time.time()
+        done = set()
+        for c in self.st["closed"]:  # najnowsze najpierw - liczy sie ostatnie zamkniecie danego tokena
+            if c["mint"] in done:
+                continue
+            done.add(c["mint"])
+            if c["result"] <= 0 or now - c["exit_ts"] > REENTRY_WINDOW_S:
+                continue
+            if any(p["mint"] == c["mint"] for p in self.st["open"]):
+                continue
+            first = self.st["first_entry"].get(c["mint"])
+            price, _ = self.price(c["chain"], c["mint"])
+            if price and first and first < price <= c["exit"] * (1 - self.reentry_drop):
+                self.enter(c["mint"], c["chain"], c.get("symbol"),
+                           f"ponowne wejscie: {1 - price / c['exit']:.0%} ponizej ceny wyjscia, nadal powyzej pierwszego wejscia", True)
+
+    def summary(self):
+        return {"key": self.key, "name": self.name, "rules": self.rules(),
+                "stats": stats(self.st["closed"], self.st["open"], self.a.stake),
+                "open": sorted(self.st["open"], key=lambda p: p.get("unreal") or 0), "closed": self.st["closed"][:200]}
 
 
 class HoldBot:
@@ -78,12 +203,21 @@ class HoldBot:
         self.get = get or self.http_get
         self.alerts = alerts or Alerts(d / "alerts_holdbot.jsonl")
         self.state_path = d / "holdbot_state.json"
-        self.st = {"open": [], "closed": [], "seen_events": [], "started": int(time.time())}
+        self.st = {"seen_events": [], "started": int(time.time()), "strategies": {}}
         if self.state_path.exists():
             try:
                 self.st.update(json.loads(self.state_path.read_text(encoding="utf-8")))
             except json.JSONDecodeError:
                 pass
+        if "open" in self.st or "closed" in self.st:  # stan sprzed strategii -> v0
+            old = {"open": self.st.pop("open", []), "closed": self.st.pop("closed", [])}
+            self.st["strategies"].setdefault("v0", old)
+        self.cache = {}
+        keys = [k.strip() for k in a.strategies.split(",") if k.strip()]
+        unknown = [k for k in keys if k not in STRATEGIES]
+        if unknown:
+            raise SystemExit(f"nieznane strategie: {unknown}; dostepne: {list(STRATEGIES)}")
+        self.strats = [Strategy(k, STRATEGIES[k], a, self.st["strategies"].setdefault(k, {}), self.price, self.alerts) for k in keys]
         self.last_call = 0.0
 
     def http_get(self, url):
@@ -103,7 +237,12 @@ class HoldBot:
                 time.sleep(2)
         return None
 
-    # --- wejscia
+    def price(self, chain, mint):
+        """Cena z pamieci podrecznej cyklu - jeden zapytanie na token, niezaleznie od liczby strategii."""
+        if mint not in self.cache:
+            self.cache[mint] = latest_price(self.get, chain, mint)
+        return self.cache[mint]
+
     def new_signals(self):
         try:
             s = json.loads((self.dir / "radar_summary.json").read_text(encoding="utf-8"))
@@ -121,80 +260,24 @@ class HoldBot:
         self.st["seen_events"] = list(seen)[-3000:]
         return out
 
-    def enter(self, mint, chain, symbol, why, reentry=False):
-        if any(p["mint"] == mint for p in self.st["open"]):
-            return None
-        if len(self.st["open"]) >= self.a.max_open:
-            log(f"limit otwartych pozycji ({self.a.max_open}) - pomijam {symbol or mint[:8]}")
-            return None
-        price, pts = latest_price(self.get, chain, mint)
-        if not price or time.time() - pts > self.a.max_price_age_s:
-            log(f"brak swiezej ceny dla {symbol or mint[:8]} - pomijam")
-            return None
-        p = {"mint": mint, "chain": chain, "symbol": symbol, "entry_ts": int(time.time()), "entry": price,
-             "target": tp_price(price, self.a.take_profit, self.a.cost), "stake": self.a.stake, "last": price, "last_ts": int(time.time()),
-             "max": price, "min": price, "unreal": net_return(price, price, self.a.cost), "reentry": reentry, "why": why}
-        self.st["open"].append(p)
-        self.alerts.send("BOT WEJSCIE", f"{symbol or mint[:8]}: kupno (papier) po {price:.6g} USD, cel +{self.a.take_profit:.0%} po kosztach "
-                         f"przy {p['target']:.6g} USD{' (ponowne wejscie)' if reentry else ''}", mint=mint)
-        return p
-
-    # --- pozycje
-    def update_positions(self):
-        now = time.time()
-        for p in list(self.st["open"]):
-            price, pts = latest_price(self.get, p["chain"], p["mint"])
-            if not price:
-                continue
-            p.update(last=price, last_ts=int(pts), max=max(p["max"], price), min=min(p["min"], price),
-                     unreal=net_return(p["entry"], price, self.a.cost))
-            hit_tp = price >= p["target"]
-            timeout = self.a.max_hold_h and now - p["entry_ts"] >= self.a.max_hold_h * 3600
-            if hit_tp or timeout:
-                self.close(p, price, "cel +%d%%" % round(self.a.take_profit * 100) if hit_tp else "limit czasu")
-
-    def close(self, p, price, reason):
-        self.st["open"].remove(p)
-        c = {**p, "exit_ts": int(time.time()), "exit": price, "result": net_return(p["entry"], price, self.a.cost), "reason": reason}
-        self.st["closed"] = ([c] + self.st["closed"])[:2000]
-        self.alerts.send("BOT WYJSCIE", f"{p.get('symbol') or p['mint'][:8]}: sprzedaz (papier) po {price:.6g} USD, wynik {c['result']:+.1%} "
-                         f"po {(c['exit_ts'] - p['entry_ts']) / 3600:.1f} h ({reason})", mint=p["mint"], result=c["result"])
-
-    def reentries(self):
-        """Po realizacji zysku: ponowne wejscie, gdy cena spadnie o reentry_drop od ceny wyjscia (do 24 h po wyjsciu)."""
-        if not self.a.reentry_drop:
-            return
-        now = time.time()
-        done = set()
-        for c in self.st["closed"]:
-            if c["mint"] in done or now - c["exit_ts"] > 24 * 3600 or c.get("reason", "").startswith("limit"):
-                continue
-            done.add(c["mint"])
-            if any(p["mint"] == c["mint"] for p in self.st["open"]):
-                continue
-            price, _ = latest_price(self.get, c["chain"], c["mint"])
-            if price and price <= c["exit"] * (1 - self.a.reentry_drop):
-                self.enter(c["mint"], c["chain"], c.get("symbol"), f"ponowne wejscie: {self.a.reentry_drop:.0%} ponizej ceny wyjscia", True)
-
-    # --- zapis
     def save(self):
         self.state_path.with_suffix(".tmp").write_text(json.dumps(self.st), encoding="utf-8")
         os.replace(self.state_path.with_suffix(".tmp"), self.state_path)
-        a = self.a
-        summ = {"updated_at_ms": int(time.time() * 1000), "mode": "PAPIER",
-                "rules": {"take_profit": a.take_profit, "cost_per_side": a.cost, "stake_usd": a.stake, "stop_loss": None,
-                          "max_hold_h": a.max_hold_h or None, "reentry_drop": a.reentry_drop or None, "max_open": a.max_open},
-                "stats": stats(self.st["closed"], self.st["open"], a.stake), "started": self.st["started"],
-                "open": sorted(self.st["open"], key=lambda p: p.get("unreal") or 0), "closed": self.st["closed"][:200]}
+        summ = {"updated_at_ms": int(time.time() * 1000), "mode": "PAPIER", "started": self.st["started"],
+                "strategies": [s.summary() for s in self.strats]}
         p = self.dir / "holdbot_summary.json"
         p.with_suffix(".tmp").write_text(json.dumps(summ), encoding="utf-8")
         os.replace(p.with_suffix(".tmp"), p)
 
     def step(self):
+        self.cache = {}
         for e in self.new_signals():
-            self.enter(e["mint"], e.get("chain") or SOL_CHAIN, e.get("symbol"), e.get("reason"))
-        self.update_positions()
-        self.reentries()
+            for s in self.strats:
+                s.enter(e["mint"], e.get("chain") or SOL_CHAIN, e.get("symbol"), e.get("reason"))
+        for s in self.strats:
+            s.update_positions()
+        for s in self.strats:
+            s.reentries()
         self.save()
 
     def run(self):
@@ -209,12 +292,12 @@ class HoldBot:
 def parser():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default=os.environ.get("V2_2_PAPER_DIR", str(ROOT / "paper_trading")))
-    ap.add_argument("--take-profit", type=float, default=0.10, help="zysk po kosztach, przy ktorym sprzedajemy")
+    ap.add_argument("--strategies", default="v0,v1,v3", help=f"lista strategii z: {', '.join(STRATEGIES)}")
+    ap.add_argument("--take-profit", type=float, default=0.10, help="zysk po kosztach, przy ktorym sprzedajemy (v3: od ktorego dziala ruchomy cel)")
     ap.add_argument("--cost", type=float, default=0.03, help="koszt na strone (prowizja + priorytet + poslizg)")
     ap.add_argument("--stake", type=float, default=10.0, help="stawka na pozycje (USD, papier)")
-    ap.add_argument("--max-open", type=int, default=50)
+    ap.add_argument("--max-open", type=int, default=50, help="limit otwartych pozycji na strategie")
     ap.add_argument("--max-hold-h", type=float, default=0.0, help="0 = bez limitu (trzymamy przy spadku)")
-    ap.add_argument("--reentry-drop", type=float, default=0.0, help="np. 0.1 = ponowne wejscie po spadku 10%% od ceny wyjscia")
     ap.add_argument("--interval", type=float, default=20.0)
     ap.add_argument("--max-signal-age-s", type=int, default=900)
     ap.add_argument("--max-price-age-s", type=int, default=1800)
@@ -225,7 +308,7 @@ def main():
     a = parser().parse_args()
     d = Path(a.dir)
     d.mkdir(parents=True, exist_ok=True)
-    log(f"start bota TRZYMA SIE (PAPIER): cel +{a.take_profit:.0%} po kosztach, koszt {a.cost:.0%}/strone, bez stop-lossa")
+    log(f"start bota TRZYMA SIE (PAPIER): strategie {a.strategies}, cel +{a.take_profit:.0%} po kosztach, koszt {a.cost:.0%}/strone, bez stop-lossa")
     HoldBot(d, a).run()
 
 
