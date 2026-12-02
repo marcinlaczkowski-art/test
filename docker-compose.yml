@@ -3,7 +3,8 @@
 # - radar: coins rising / holding right now (Solana + Elysium) - the site root.
 # - holdbot: paper trading on "TRZYMA SIE" signals, 3 parallel strategies (+10%; +10% with re-entries; trailing target).
 # - popbot: paper trading on young (<12 h) coins from pump.fun "Popularne" board with a rising trend (exits: +10% / trailing target).
-# - popfast: the same popular bot with 1-min candles for the trend and a 1 s loop on streamed prices (compared side by side with popbot).
+# - popfast: the same popular bot with 1-min candles for the trend and prices every 5 s (compared side by side with popbot).
+# - popstream: a copy of popfast that prices Solana coins from the price stream every ~1 s (separate popstream_* files).
 # - pricestream: per-second prices of watched Solana coins from a Solana node (push, no polling) + tick recording for replay.
 # State lives in the host dir /opt/pumpfun-data (NOT in git): sudo mkdir -p /opt/pumpfun-data && sudo chown 10001 /opt/pumpfun-data
 # Removed in December 2026 (no edge in live paper results or inactive): paper (30-day V2.2 model), velocity scanner, operator tracker.
@@ -81,7 +82,22 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/pop_bot.py", "--dir", "/data/paper", "--name", "popfast", "--res", "1m", "--interval", "1", "--api-price-every", "5"]
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/pop_bot.py", "--dir", "/data/paper", "--name", "popfast", "--res", "1m", "--interval", "5"]
+    restart: unless-stopped
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 128m
+    cpus: 0.2
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Copy of popfast using the price stream (1 s loop); existing bots are unchanged (they do not read the stream)
+  popstream:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/pop_bot.py", "--dir", "/data/paper", "--name", "popstream", "--res", "1m", "--interval", "1", "--use-stream", "--api-price-every", "5"]
     restart: unless-stopped
     volumes:
       - /opt/pumpfun-data:/data

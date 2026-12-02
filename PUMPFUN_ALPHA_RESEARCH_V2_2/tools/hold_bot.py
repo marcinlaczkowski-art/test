@@ -253,7 +253,7 @@ class HoldBot:
 
     def price(self, chain, mint):
         """Cena z pamieci podrecznej cyklu - jedno zrodlo na token, niezaleznie od liczby strategii.
-        Najpierw strumien (tools/price_stream.py, co ~1 s, bez odpytywania), gdy dziala; inaczej API pump.fun,
+        Z --use-stream najpierw strumien (tools/price_stream.py, co ~1 s, bez odpytywania), gdy dziala; inaczej API pump.fun,
         nie czesciej niz co --api-price-every s na token."""
         if mint not in self.cache:
             sp = self.stream.get(mint)
@@ -274,6 +274,8 @@ class HoldBot:
     def load_stream(self):
         """Ceny ze strumienia - tylko gdy plik byl odswiezony niedawno (strumien zyje)."""
         self.stream = {}
+        if not getattr(self.a, "use_stream", False):
+            return  # istniejace boty bez zmian - strumien tylko w osobnej kopii (popstream)
         try:
             s = json.loads((self.dir / "stream_prices.json").read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
@@ -367,6 +369,7 @@ def parser():
     ap.add_argument("--interval", type=float, default=20.0)
     ap.add_argument("--max-signal-age-s", type=int, default=900)
     ap.add_argument("--max-price-age-s", type=int, default=1800)
+    ap.add_argument("--use-stream", action="store_true", help="ceny ze strumienia (stream_prices.json), gdy zyje - tylko osobna kopia bota")
     ap.add_argument("--stream-max-age-s", type=float, default=10.0, help="strumien cen uznajemy za zywy, gdy plik mlodszy niz tyle s")
     ap.add_argument("--api-price-every", type=float, default=0.0, help="cena z API pump.fun najczesciej co tyle s na token (0 = co cykl)")
     return ap

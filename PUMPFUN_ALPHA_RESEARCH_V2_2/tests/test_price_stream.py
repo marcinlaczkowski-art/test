@@ -125,9 +125,13 @@ def test_bot_prefers_fresh_stream_price(tmp_path):
     def get(url):
         calls.append(url)
         return {"trades": [{"priceUsd": "1.0", "blockTimeMs": time.time() * 1000}]}
-    b = HoldBot(tmp_path, hold_parser().parse_args(["--dir", str(tmp_path), "--api-price-every", "30"]), get=get)
     sp = {"updated_at_ms": time.time() * 1000, "connected": True, "prices": {"S": {"usd": 2.5, "ts": time.time()}}}
     (tmp_path / "stream_prices.json").write_text(json.dumps(sp))
+    plain = HoldBot(tmp_path, hold_parser().parse_args(["--dir", str(tmp_path)]), get=get)
+    plain.step()
+    assert plain.price(SOL, "S")[0] == 1.0  # istniejace boty (bez --use-stream) nie czytaja strumienia
+    calls.clear()
+    b = HoldBot(tmp_path, hold_parser().parse_args(["--dir", str(tmp_path), "--use-stream", "--api-price-every", "30"]), get=get)
     b.step()
     assert b.price(SOL, "S")[0] == 2.5 and not calls
     b.price(SOL, "X")

@@ -11,8 +11,10 @@ Kupno, gdy moneta z listy spelnia WSZYSTKIE warunki (sprawdzane przy kazdym odcz
   * trend ROSNĄCY i nie przegrzany (tools/trend.py, swiece 5 min z pump.fun v3).
 Po sprzedazy ta sama moneta jest kupowana ponownie przy kolejnym odczycie, jesli nadal spelnia warunki (trend rosnie).
 Krotkie trzymanie: pozycja jest sprzedawana najpozniej po --max-hold-h (domyslnie 2 h), takze ze strata.
-Wariant szybki (usluga popfast): --name popfast --res 1m --interval 1 --api-price-every 5 - trend ze swiec 1 min (okna 4 i 12 min),
-cena otwartych pozycji co 1 s ze strumienia (tools/price_stream.py), poza Solana z API co 5 s; osobne pliki popfast_*.
+Wariant szybki (usluga popfast): --name popfast --res 1m --interval 5 - trend ze swiec 1 min (okna 4 i 12 min),
+cena otwartych pozycji co 5 s z API; osobne pliki popfast_*.
+Kopia ze strumieniem (usluga popstream): jak popfast, ale --interval 1 --use-stream --api-price-every 5 - ceny monet Solana
+co ~1 s ze strumienia (tools/price_stream.py), inne sieci z API co 5 s; osobne pliki popstream_*.
 Strategie wyjscia (rownolegle, osobne wyniki): v0 sprzedaz przy +10% po kosztach, v3 ruchomy cel
 (po +10% sprzedaz przy -10% od szczytu, nie nizej niz +10%).
 

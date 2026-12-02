@@ -7,8 +7,8 @@ z ktorych wynika cena - wezel sam wysyla zmiane po kazdej transakcji:
   * moneta po migracji na PumpSwap: dwa konta rezerw puli (SOL / tokeny).
 Cena w USD = cena w SOL x kurs SOL (Jupiter, co --sol-every s).
 
-Ktore monety: mlode monety z listy Popularne (watch w popbot/popfast_summary.json) i otwarte pozycje wszystkich botow
-(holdbot, popbot, popfast) - tylko Solana; monety z sieci EVM zostaja przy cenach z API pump.fun.
+Ktore monety: mlode monety z listy Popularne (watch w popbot/popfast/popstream_summary.json) i otwarte pozycje botow
+(holdbot, popbot, popfast, popstream); ceny ze strumienia uzywa tylko popstream (--use-stream) - tylko Solana; monety z sieci EVM zostaja przy cenach z API pump.fun.
 
 Wynik (katalog --dir):
   stream_prices.json            - ostatnia cena kazdej monety (boty biora ja zamiast API, gdy swieza),
@@ -42,7 +42,7 @@ PUMP_PROGRAM = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
 PUMPSWAP_PROGRAM = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA"
 WSOL = "So11111111111111111111111111111111111111112"
 SOL_PREFIX = "solana:"
-BOTS = ("holdbot", "popbot", "popfast")
+BOTS = ("holdbot", "popbot", "popfast", "popstream")
 B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
 # ---------------------------------------------------------------- adresy (czyste funkcje)
@@ -183,7 +183,7 @@ class WS:
         while len(self.buf) < n:
             c = self.s.recv(65536)
             if not c:
-                raise ConnectionError("serwer zamknal polaczenie")
+                raise ConnectionError("polaczenie urwane (TCP)")
             self.buf += c
         out, self.buf = self.buf[:n], self.buf[n:]
         return out
@@ -208,7 +208,8 @@ class WS:
                 self._send(10, data)
                 continue
             if op == 8:
-                raise ConnectionError("serwer zamknal polaczenie")
+                code = struct.unpack(">H", data[:2])[0] if len(data) >= 2 else None
+                raise ConnectionError(f"serwer zamknal polaczenie (kod {code}: {data[2:].decode(errors='replace')[:80]})")
             if op in (0, 1):
                 msg += data
                 if fin:
@@ -443,12 +444,12 @@ class PriceStream:
         log(f"polaczono z {urllib.parse.urlsplit(self.a.rpc_ws).hostname}")
 
     def run(self):
-        backoff, last_prune = 5, 0.0
+        backoff, last_prune, since = 1, 0.0, 0.0
         while True:
             try:
                 if not self.ws:
                     self.connect()
-                    backoff = 5
+                    since = time.time()
                 self.refresh_sol()
                 self.sync_watch()
                 end = time.time() + 1.0
@@ -462,6 +463,9 @@ class PriceStream:
                     self.prune()
                     last_prune = time.time()
             except (ConnectionError, OSError, ValueError) as e:
+                # publiczny wezel zrywa polaczenia co kilkadziesiat sekund - po dluzszym polaczeniu wracamy od razu,
+                # przy powtarzajacych sie szybkich bledach czekamy coraz dluzej (do 2 min)
+                backoff = 1 if time.time() - since > 15 else min(backoff * 2, 120)
                 log(f"strumien przerwany: {type(e).__name__}: {e} - ponowne polaczenie za {backoff} s")
                 if self.ws:
                     self.ws.close()
@@ -469,7 +473,6 @@ class PriceStream:
                 self.stats["reconnects"] += 1
                 self.write()
                 time.sleep(backoff)
-                backoff = min(backoff * 2, 120)
 
 
 def parser():
