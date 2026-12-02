@@ -312,3 +312,15 @@ def test_moonbot_entry_window_and_one_entry_per_coin(tmp_path):
     assert not st["open"] and st["closed"][0]["result"] > 4.9
     b.step()
     assert not st["open"] and b.watch[0]["why_not"][0].startswith("już kupiona")  # bez ponownego wejscia
+
+
+def test_fast_migrations_wake_up_board(tmp_path):
+    m = Market("/coins/boards/graduated")
+    b = GradBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "600", "--fast-migrations"]), get=m.get, alerts=Alerts())
+    b.step()
+    n = sum("/boards/graduated" in u for u in m.calls)
+    b.step()
+    assert sum("/boards/graduated" in u for u in m.calls) == n  # bez migracji - czeka 600 s
+    (tmp_path / "migrations.json").write_text(json.dumps({"events": [{"mint": "X", "ts": time.time()}]}))
+    b.step()
+    assert sum("/boards/graduated" in u for u in m.calls) == n + 1 and b.next_board - time.time() < 3  # od razu, potem co 2 s

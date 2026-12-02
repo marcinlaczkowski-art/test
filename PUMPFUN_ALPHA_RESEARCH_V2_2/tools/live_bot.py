@@ -717,13 +717,16 @@ class LiveRunner:
 
 def parser():
     ap = grad_parser()
-    ap.set_defaults(name="livepart", strategies="p1", max_hold_h=1.0, stake=5.0, max_open=3, cost=0.0)  # koszty sa w wycenach i oplatach
+    ap.set_defaults(name="livepart", strategies="p1", max_hold_h=1.0, stake=5.0, max_open=3, cost=0.0, fast_migrations=True)  # koszty sa w wycenach i oplatach
     ap.add_argument("--live", action="store_true", help="prawdziwe transakcje (wymaga tez LIVE_TRADING=YES i --keypair)")
     ap.add_argument("--keypair", default="/data/keys/livepart.json", help="plik klucza portfela (Solana CLI, tablica JSON 64 bajtow)")
     ap.add_argument("--rpc-url", default=os.environ.get("SOLANA_RPC") or "https://api.mainnet-beta.solana.com")
     ap.add_argument("--jup-url", default=os.environ.get("JUP_SWAP_URL") or "https://lite-api.jup.ag/swap/v1")
     ap.add_argument("--jup-price-url", default="https://lite-api.jup.ag/price/v3")
     ap.add_argument("--slippage-bps", type=int, default=1000, help="maks. poslizg transakcji (1000 = 10%%)")
+    ap.add_argument("--jito-tip-lamports", type=int, default=100000,
+                    help="napiwek Jito (100000 = 0.0001 SOL): transakcja wysylana tez do silnika blokow Jito - szybsze wejscie (0 = bez)")
+    ap.add_argument("--jito-url", default="https://mainnet.block-engine.jito.wtf/api/v1/transactions")
     ap.add_argument("--max-priority-lamports", type=int, default=300000, help="maks. oplata priorytetowa (300000 = 0.0003 SOL)")
     ap.add_argument("--confirm-timeout-s", type=float, default=20.0, help="tyle czekamy na potwierdzenie; potem sprawdzamy w tle")
     ap.add_argument("--rpc-timeout-s", type=float, default=6.0, help="limit czasu jednego zapytania do wezla Solany")
@@ -744,7 +747,7 @@ def parser():
     ap.add_argument("--pump-quote-every-s", type=float, default=15.0,
                     help="monety pump.fun: cena ze strumienia co ~1 s, wycena Jupitera (korekta do realnej ceny sprzedazy) co tyle s")
     ap.add_argument("--sim-latency-s", type=float, default=5.0, help="symulacja: opoznienie wykonania transakcji (s)")
-    ap.add_argument("--sim-fee-lamports", type=int, default=100000, help="symulacja: oplata sieci za transakcje (100000 = 0.0001 SOL)")
+    ap.add_argument("--sim-fee-lamports", type=int, default=110000, help="symulacja: oplata sieci + napiwek Jito za transakcje (0.00011 SOL)")
     ap.add_argument("--min-pool-sol", type=float, default=10.0, help="monety spoza pump.fun: min. SOL w puli przy kupnie (0 = bez)")
     ap.add_argument("--liq-drop-exit", type=float, default=0.40,
                     help="monety spoza pump.fun: sprzedaz calosci, gdy SOL w puli spadnie o tyle od maksimum w trakcie pozycji (0 = bez)")

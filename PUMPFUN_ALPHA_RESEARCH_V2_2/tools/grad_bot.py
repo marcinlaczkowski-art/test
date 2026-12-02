@@ -22,6 +22,7 @@ Ceny: strumien z wezla Solany (tools/price_stream.py) co ~1 s, gdy dziala; inacz
 
   python tools/grad_bot.py --dir paper_trading
 """
+import json
 import re
 import sys
 import time
@@ -69,11 +70,27 @@ class GradBot(PopBot):
                            f"top 10 ≤ {a.max_top10:.0%}, cena rośnie w ostatnich {a.momentum_bars} min (nie więcej niż +{a.max_momentum:.0%}); "
                            f"sprzedaż najpóźniej po {a.max_hold_h * 60:g} min")
 
+    def migration_wakeup(self, now):
+        """--fast-migrations: nowa migracja wykryta na zywo (tools/price_stream.py, migrations.json) -> lista czytana od razu,
+        potem co --fast-board-every s przez --fast-board-s s (zamiast co --board-every)."""
+        try:
+            ev = json.loads((self.dir / "migrations.json").read_text(encoding="utf-8")).get("events") or []
+        except (OSError, ValueError):
+            return
+        new = [e for e in ev if e.get("ts", 0) > getattr(self, "last_mig_ts", now - 60)]
+        if new:
+            self.last_mig_ts = max(e["ts"] for e in new)
+            self.fast_until = now + self.a.fast_board_s
+            self.next_board = 0
+
     def new_signals(self):
         now = time.time()
+        if getattr(self.a, "fast_migrations", False):
+            self.migration_wakeup(now)
         if now < self.next_board:
             return []
-        self.next_board = now + self.a.board_every
+        fast = now < getattr(self, "fast_until", 0)
+        self.next_board = now + (self.a.fast_board_every if fast else self.a.board_every)
         rows = board_coins(self.get(f"{GRADUATED}?limit={self.a.top}"), self.a.top)
         if not rows:
             log("lista monet po migracji niedostepna - pomijam cykl")
@@ -169,6 +186,9 @@ def parser():
     ap.add_argument("--block-copies", action="store_true", help="pomijaj monety o nazwie wczesniejszej, innej monety")
     ap.add_argument("--rug-loss", type=float, default=0.50, help="strata, po ktorej blokujemy nazwe monety (kazdy mint)")
     ap.add_argument("--rug-block-h", type=float, default=24.0, help="na ile godzin blokujemy nazwe po takiej stracie")
+    ap.add_argument("--fast-migrations", action="store_true", help="reaguj od razu na migracje wykryte na zywo (migrations.json)")
+    ap.add_argument("--fast-board-every", type=float, default=2.0, help="po wykryciu migracji lista co tyle s")
+    ap.add_argument("--fast-board-s", type=float, default=45.0, help="przez tyle s po wykryciu migracji")
     ap.add_argument("--pump-only", action="store_true", help="tylko monety pump.fun (pula PumpSwap z migracji, adres ...pump)")
     ap.add_argument("--max-momentum", type=float, default=1.0,
                     help="nie kupujemy, gdy cena wzrosla bardziej niz tyle w --momentum-bars swiecach (gradsafe: 0.30)")
