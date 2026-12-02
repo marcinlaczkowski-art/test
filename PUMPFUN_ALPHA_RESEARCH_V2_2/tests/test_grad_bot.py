@@ -226,3 +226,27 @@ def test_partial_take_profit(tmp_path):
     assert not p0["open"] and p0["closed"][0]["reason"].startswith("cel +150%") and p0["closed"][0]["result"] > 0.9
     s = json.loads((tmp_path / "gradpart_summary.json").read_text(encoding="utf-8"))
     assert s["strategies"][0]["rules"]["partials"][0] == [0.5, 1 / 3] and s["strategies"][1]["rules"]["protect"] == 0.1
+
+
+def test_grad_bot_skips_copycat_names_and_names_after_rug(tmp_path):
+    from tools.grad_bot import norm_name
+    assert norm_name("Jelly-Kit") == norm_name("JELLYKIT") == "jellykit"
+    m = Market("/coins/boards/graduated")
+    b = GradBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--strategies", "v0", "--block-copies"]),
+                get=m.get, alerts=Alerts())
+    b.trend_ttl = 0
+    b.a.api_price_every = 0
+    m.board = [("JELLYa", SOL, 5.0, "P1", 300)]  # symbol = pierwsze 4 znaki mintu: "JELL"
+    m.price["JELLYa"] = 1.0
+    b.step()
+    assert [p["mint"] for p in S(b, "v0")["open"]] == ["JELLYa"]
+    m.board = [("JELLYa", SOL, 5.0, "P1", 300), ("JELLYb", SOL, 1.0, "P2", 300)]  # ta sama nazwa, inny mint
+    m.price["JELLYb"] = 1.0
+    b.step()
+    w = {x["mint"]: x for x in b.watch}
+    assert w["JELLYb"]["why_not"][0].startswith("kopia nazwy") and len(S(b, "v0")["open"]) == 1
+    st = S(b, "v0")  # strata na nazwie -> blokada nazwy, takze dla pierwszej monety
+    st["closed"].insert(0, {**st["open"].pop(0), "exit_ts": int(time.time()), "exit": 0.5, "result": -0.5, "reason": "test"})
+    b.step()
+    w = {x["mint"]: x for x in b.watch}
+    assert w["JELLYa"]["why_not"][0].startswith("nazwa JELL po stracie") and not st["open"]
