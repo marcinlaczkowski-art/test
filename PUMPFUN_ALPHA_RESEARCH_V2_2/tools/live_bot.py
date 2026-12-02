@@ -37,6 +37,11 @@ NOT_SELECTED = "strategia nie jest wybrana"
 PF_TTL = (("/coins/boards/", 5.0), ("/candles/", 10.0), ("/trades/", 0.9))
 
 
+def count_buys(buys, t0, mode):
+    """Kupna od t0 w danym trybie (wpisy [czas, tryb]; stare wpisy bez trybu - sprzed handlu na zywo - pomijamy)."""
+    return sum(1 for t in buys if isinstance(t, list) and t[0] >= t0 and t[1] == mode)
+
+
 def day_start(now):
     d = dt.datetime.fromtimestamp(now, dt.timezone.utc)
     return dt.datetime(d.year, d.month, d.day, tzinfo=dt.timezone.utc).timestamp()
@@ -89,7 +94,7 @@ class LiveBot(GradBot):
         for s in self.strats:
             s.bot = self
         lv = self.st.setdefault("live", {})
-        for k, v in (("failed", []), ("retry", []), ("blocked", 0), ("buys", [])):
+        for k, v in (("failed", []), ("retry", []), ("blocked", 0), ("buys", []), ("pending", [])):
             lv.setdefault(k, v)
         self.lv = lv
         self.balance = (0.0, None)
@@ -129,7 +134,7 @@ class LiveBot(GradBot):
             return f"wyłącznik awaryjny ({self.stop_file().name})"
         if -self.pnl_since(day_start(now)) >= self.a.daily_loss_usd:
             return f"dzienny limit straty ${self.a.daily_loss_usd:g}"
-        if sum(1 for t in self.lv["buys"] if t >= day_start(now)) >= self.a.max_buys_day:
+        if count_buys(self.lv["buys"], day_start(now), self.mode) >= self.a.max_buys_day:
             return f"limit {self.a.max_buys_day} kupn dziennie"
         if not self.ex.sol_usd():
             return "brak kursu SOL"
@@ -167,6 +172,9 @@ class LiveBot(GradBot):
                 return f"cena kupna {fill / p['entry'] - 1:+.0%} wobec ceny bota (limit +{self.lim('max_entry_gap'):.0%})"
             return None
         r = self.ex.swap(WSOL, p["mint"], lam, max_impact=self.lim("max_impact"), check=gap)
+        if r.get("unknown") and r.get("sig"):  # wyslana, ale bez potwierdzenia: zakladamy kupno wg wyceny, sprawdzamy w tle
+            self.fail(p, "kupno", r)
+            r = {**r, "ok": True, "out_amount": r.get("quote_out"), "unconfirmed": True}
         if not r.get("ok") or not r.get("out_amount"):
             self.fail(p, "kupno", r)
             return False
@@ -177,8 +185,11 @@ class LiveBot(GradBot):
                      "sol_out": 0, "refund": 0, "fill_entry": fill, "slip_entry": fill / p["entry"] - 1, "pnl_usd": None,
                      "fills": [{"ts": int(time.time()), "side": "kupno", "sol": spent, "tokens": tokens, "impact": r.get("impact"),
                                 "route": r.get("route"), "sig": r.get("sig")}]}
+        if r.get("unconfirmed"):
+            p["live"]["unconfirmed"] = r["sig"]
+            self.lv.setdefault("pending", []).append({"key": f"{p['mint']}:{p['entry_ts']}", "sig": r["sig"], "side": "kupno", "ts": time.time()})
         buys = self.runner.st if self.runner else self.lv
-        buys["buys"] = [t for t in buys["buys"] if t >= day_start(time.time()) - 86400] + [time.time()]
+        buys["buys"] = [t for t in buys["buys"] if (t[0] if isinstance(t, list) else t) >= day_start(time.time()) - 86400] + [[time.time(), self.mode]]
         self.balance = (0.0, None)
         self.alerts.send("LIVE KUPNO", f"{p.get('symbol') or p['mint'][:8]}: {self.mode} kupno za {spent / LAMPORTS:.4f} SOL "
                          f"(${spent / LAMPORTS * sol_usd:.2f}), cena {fill:.6g} USD ({p['live']['slip_entry']:+.1%} wobec ceny bota)",
@@ -207,13 +218,15 @@ class LiveBot(GradBot):
             key = f"{p['mint']}:{p['entry_ts']}"
             if not any(x["key"] == key for x in self.lv["retry"]):
                 self.lv["retry"].append({"key": key, "mint": p["mint"], "symbol": p.get("symbol"), "amount": amount, "final": final,
-                                         "tries": 1, "next": time.time() + self.a.retry_every_s})
+                                         "tries": 1, "next": time.time() + self.a.retry_every_s, "sig": r.get("sig") if r.get("unknown") else None,
+                                         "sig_ts": time.time()})
             return False
+        return self.apply_sell(p, lv, r, amount, final)
+
+    def apply_sell(self, p, lv, r, amount, final):
         sold = int(r.get("tokens_sold") or amount)
         got = int(r.get("sol_received", r.get("out_amount") or 0))
-        lv["tokens_left"] = max(0, lv["tokens_left"] - sold)
-        if final and lv["tokens_left"] <= lv["tokens"] * 1e-6:  # resztki po zaokragleniach
-            lv["tokens_left"] = 0
+        lv["tokens_left"] = 0 if final else max(0, lv["tokens_left"] - sold)  # final = cala wlasna reszta (najwyzej saldo portfela)
         lv["sol_out"] += got
         lv["fills"].append({"ts": int(time.time()), "side": "sprzedaż", "sol": got, "tokens": sold, "impact": r.get("impact"),
                             "route": r.get("route"), "sig": r.get("sig")})
@@ -246,6 +259,16 @@ class LiveBot(GradBot):
             if not p or not p.get("live") or p["live"]["tokens_left"] <= 0:
                 self.lv["retry"].remove(x)
                 continue
+            if x.get("sig"):
+                st = self.ex.status(x["sig"])
+                if st == "ok":  # poprzednia sprzedaz jednak weszla - nie sprzedajemy drugi raz
+                    self.lv["retry"].remove(x)
+                    d = self.ex.deltas(x["sig"], p["mint"], WSOL) or {}
+                    self.apply_sell(p, p["live"], {"ok": True, "sig": x["sig"], **d}, x["amount"], x["final"])
+                    continue
+                if st is None and now - x.get("sig_ts", now) < self.a.pending_max_s:
+                    x["next"] = now + self.a.retry_every_s
+                    continue
             amount = x["amount"]
             if x["final"] and self.ex.live:
                 amount = min(p["live"]["tokens_left"], self.ex.token_balance(p["mint"]) or amount)
@@ -256,7 +279,48 @@ class LiveBot(GradBot):
                     y["tries"] = x["tries"] + 1
                     y["next"] = now + self.a.retry_every_s * min(y["tries"], 10)
 
+    def reconcile(self):
+        """Kupna wyslane bez potwierdzenia: po potwierdzeniu - faktyczne kwoty; odrzucone - pozycja usuwana; po --pending-max-s
+        bez odpowiedzi - decyduje saldo tokena w portfelu (zeby kupione tokeny nigdy nie zostaly bez opieki bota)."""
+        now = time.time()
+        for x in list(self.lv.get("pending") or []):
+            p = self.find_pos(x["key"])
+            if not p or not p.get("live"):
+                self.lv["pending"].remove(x)
+                continue
+            lv = p["live"]
+            st = self.ex.status(x["sig"])
+            if st is None and now - x["ts"] < self.a.pending_max_s:
+                continue
+            self.lv["pending"].remove(x)
+            lv.pop("unconfirmed", None)
+            if st == "ok":
+                d = self.ex.deltas(x["sig"], WSOL, p["mint"]) or {}
+                if d.get("out_amount"):
+                    lv["tokens_left"] += d["out_amount"] - lv["tokens"]
+                    lv["tokens"], lv["sol_in"] = d["out_amount"], d.get("sol_spent", lv["sol_in"])
+                    lv["fill_entry"] = lv["sol_in"] / LAMPORTS * lv["sol_usd_entry"] / (lv["tokens"] / 10 ** lv["dec"])
+                    lv["slip_entry"] = lv["fill_entry"] / p["entry"] - 1
+                log(f"[live] {p.get('symbol') or p['mint'][:8]}: kupno potwierdzone pozniej")
+                continue
+            held = self.ex.token_balance(p["mint"]) if st is None else 0
+            others = sum(q["live"]["tokens_left"] for s in self.strats for q in s.st["open"] if q is not p and q["mint"] == p["mint"] and q.get("live"))
+            mine = max(0, (held or 0) - others)
+            if mine > 0:
+                lv["tokens"] = lv["tokens_left"] = mine
+                log(f"[live] {p.get('symbol') or p['mint'][:8]}: kupno bez potwierdzenia, ale tokeny sa w portfelu - pozycja zostaje")
+                continue
+            lv.update(tokens_left=0, sol_in=0, sol_out=0, failed_buy=True)
+            for s in self.strats:
+                if p in s.st["open"]:
+                    s.st["open"].remove(p)
+            self.alerts.send("LIVE BLAD", f"{p.get('symbol') or p['mint'][:8]}: kupno nie weszlo - pozycja usunieta", mint=p["mint"])
+
     def step(self):
+        try:
+            self.reconcile()
+        except Exception as e:  # noqa: BLE001
+            log(f"[live] blad sprawdzania kupn: {type(e).__name__}: {e}")
         try:
             self.retry_sells()
         except Exception as e:  # noqa: BLE001
@@ -272,7 +336,7 @@ class LiveBot(GradBot):
                 "live": {"mode": self.mode, "why_dry": None if self.ex.live else self.ex.why_dry, "wallet": self.ex.pubkey,
                          "sol_balance": None if bal is None else bal / LAMPORTS, "sol_usd": self.ex.sol_usd(), "stake_usd": self.a.stake,
                          "stop": self.stop_file().exists(), "daily_loss_usd": self.a.daily_loss_usd, "max_buys_day": self.a.max_buys_day,
-                         "buys_today": sum(1 for t in self.lv["buys"] if t >= day_start(now)), "pnl_today_usd": round(self.pnl_since(day_start(now)), 2),
+                         "buys_today": count_buys(self.lv["buys"], day_start(now), self.mode), "pnl_today_usd": round(self.pnl_since(day_start(now)), 2),
                          "pnl_total_usd": round(sum(done), 2), "closed": len(done), "wins": sum(1 for x in done if x > 0),
                          "blocked": self.lv["blocked"], "retry": self.lv["retry"], "failed": self.lv["failed"][:20],
                          "slippage_bps": self.a.slippage_bps}}
@@ -383,7 +447,10 @@ class LiveRunner:
         return [c for b in self.bots.values() for s in b.strats for c in s.st["closed"]]
 
     def open_count(self):
-        return sum(len(s.st["open"]) for b in self.bots.values() for s in b.strats)
+        return sum(1 for b in self.bots.values() for s in b.strats for p in s.st["open"] if (p.get("live") or {}).get("mode") == self.mode)
+
+    def buys_since(self, t0):
+        return count_buys(self.st["buys"], t0, self.mode)
 
     def pnl_since(self, t0):
         return sum(c["live"]["pnl_usd"] for c in self.all_closed()
@@ -399,7 +466,7 @@ class LiveRunner:
             return "wyłącznik awaryjny (livepart_STOP)"
         if -self.pnl_since(day_start(now)) >= c["daily_loss_usd"]:
             return f"dzienny limit straty ${c['daily_loss_usd']:g}"
-        if sum(1 for t in self.st["buys"] if t >= day_start(now)) >= c["max_buys_day"]:
+        if self.buys_since(day_start(now)) >= c["max_buys_day"]:
             return f"limit {c['max_buys_day']} kupn dziennie"
         if self.open_count() >= c["max_open"]:
             return f"limit {c['max_open']} otwartych pozycji"
@@ -413,7 +480,7 @@ class LiveRunner:
         return None
 
     def busy(self, b):
-        return b.profile in self.active or any(s.st["open"] for s in b.strats) or b.lv["retry"]
+        return b.profile in self.active or any(s.st["open"] for s in b.strats) or b.lv["retry"] or b.lv.get("pending")
 
     def step(self):
         self.reload()
@@ -465,8 +532,9 @@ class LiveRunner:
                          "sol_balance": None if bal is None else bal / LAMPORTS, "sol_usd": self.ex.sol_usd(), "stake_usd": c["stake"],
                          "running": c["running"], "stop": (self.dir / "livepart_STOP").exists(), "daily_loss_usd": c["daily_loss_usd"],
                          "max_buys_day": c["max_buys_day"], "max_open": c["max_open"], "open": self.open_count(),
-                         "buys_today": sum(1 for t in self.st["buys"] if t >= day_start(now)),
+                         "buys_today": self.buys_since(day_start(now)),
                          "pnl_today_usd": round(self.pnl_since(day_start(now)), 2),
+                         "pending": [x for b in self.bots.values() for x in b.lv.get("pending") or []],
                          "pnl_total_usd": round(sum(x["live"]["pnl_usd"] for x in closed), 2), "closed": len(closed),
                          "wins": sum(1 for x in closed if x["live"]["pnl_usd"] > 0), "blocked": sum(b.lv["blocked"] for b in self.bots.values()),
                          "retry": retry, "failed": failed, "slippage_bps": self.a.slippage_bps,
@@ -494,7 +562,10 @@ def parser():
     ap.add_argument("--jup-price-url", default="https://lite-api.jup.ag/price/v3")
     ap.add_argument("--slippage-bps", type=int, default=1000, help="maks. poslizg transakcji (1000 = 10%%)")
     ap.add_argument("--max-priority-lamports", type=int, default=300000, help="maks. oplata priorytetowa (300000 = 0.0003 SOL)")
-    ap.add_argument("--confirm-timeout-s", type=float, default=45.0)
+    ap.add_argument("--confirm-timeout-s", type=float, default=20.0, help="tyle czekamy na potwierdzenie; potem sprawdzamy w tle")
+    ap.add_argument("--rpc-timeout-s", type=float, default=6.0, help="limit czasu jednego zapytania do wezla Solany")
+    ap.add_argument("--pending-max-s", type=float, default=120.0,
+                    help="po tylu s bez potwierdzenia o transakcji decyduje saldo tokena w portfelu")
     ap.add_argument("--daily-loss-usd", type=float, default=15.0, help="po takiej stracie w ciagu dnia (UTC) bot przestaje kupowac")
     ap.add_argument("--max-buys-day", type=int, default=30)
     ap.add_argument("--reserve-sol", type=float, default=0.03, help="SOL zostawiany na oplaty i kaucje kont")

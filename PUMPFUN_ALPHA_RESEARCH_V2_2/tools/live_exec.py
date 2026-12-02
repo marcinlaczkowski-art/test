@@ -103,12 +103,12 @@ class Executor:
         return ex
 
     # --- siec ---
-    def http_json(self, url, body=None):
+    def http_json(self, url, body=None, timeout=20):
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(url, data=data, headers={"content-type": "application/json", "accept": "application/json",
                                                               "User-Agent": "research-client"})
         try:
-            return json.load(urllib.request.urlopen(req, timeout=20))
+            return json.load(urllib.request.urlopen(req, timeout=timeout))
         except urllib.error.HTTPError as e:
             try:
                 return {"error": json.load(e)}
@@ -118,8 +118,21 @@ class Executor:
             return {"error": f"{type(e).__name__}"}
 
     def rpc(self, method, params):
-        j = self.http(self.a.rpc_url, {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}) or {}
+        """Zapytanie do wezla z krotkim limitem czasu (--rpc-timeout-s) - wolny wezel nie moze zatrzymac bota na minuty."""
+        body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+        t = getattr(self.a, "rpc_timeout_s", 6.0)
+        j = (self.http(self.a.rpc_url, body, timeout=t) if self.http == self.http_json else self.http(self.a.rpc_url, body)) or {}
         return j.get("result"), j.get("error")
+
+    def status(self, sig, history=True):
+        """'ok' (potwierdzona), 'failed', albo None (jeszcze nie wiadomo)."""
+        r, _ = self.rpc("getSignatureStatuses", [[sig], {"searchTransactionHistory": history}])
+        st = ((r or {}).get("value") or [None])[0] if isinstance(r, dict) else None
+        if not st:
+            return None
+        if st.get("err"):
+            return "failed"
+        return "ok" if st.get("confirmationStatus") in ("confirmed", "finalized") else None
 
     # --- ceny i dane ---
     def sol_usd(self):
@@ -204,7 +217,7 @@ class Executor:
             return {"ok": False, "error": "transakcja z Jupitera ma innego placacego - odrzucona", **base}
         res = self.send(sign_tx(raw, self.key))
         if not res["ok"]:
-            return {**res, **base}
+            return {**base, **res}
         d = self.deltas(res["sig"], in_mint, out_mint)
         if not d:
             return {"ok": True, "sig": res["sig"], "out_amount": base["quote_out"], "note": "brak szczegolow transakcji - kwota z wyceny", **base}
@@ -217,24 +230,23 @@ class Executor:
             return {"ok": False, "error": f"wezel odrzucil transakcje: {str((err or {}).get('message', err))[:160]}"}
         end = time.time() + self.a.confirm_timeout_s
         while time.time() < end:
-            r, _ = self.rpc("getSignatureStatuses", [[sig], {"searchTransactionHistory": False}])
-            st = ((r or {}).get("value") or [None])[0] if isinstance(r, dict) else None
-            if st:
-                if st.get("err"):
-                    return {"ok": False, "sig": sig, "error": f"transakcja nieudana: {str(st['err'])[:120]}"}
-                if st.get("confirmationStatus") in ("confirmed", "finalized"):
-                    return {"ok": True, "sig": sig}
-            time.sleep(1)
-        return {"ok": False, "sig": sig, "error": "brak potwierdzenia w czasie - sprawdz portfel", "unknown": True}
+            st = self.status(sig, history=False)
+            if st == "failed":
+                return {"ok": False, "sig": sig, "error": "transakcja nieudana (odrzucona przez sieć)"}
+            if st == "ok":
+                return {"ok": True, "sig": sig}
+            time.sleep(0.4)
+        # nie wiadomo, czy weszla - bot sprawdza ja pozniej w tle (LiveBot.reconcile), zamiast czekac i stac
+        return {"ok": False, "sig": sig, "error": "brak potwierdzenia w czasie - sprawdzam w tle", "unknown": True}
 
     def deltas(self, sig, in_mint, out_mint):
         """Faktyczne zmiany sald portfela z transakcji: SOL (lamporty, z oplatami) i tokena."""
         tx = None
-        for _ in range(5):
+        for _ in range(4):
             tx, _ = self.rpc("getTransaction", [sig, {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 0, "commitment": "confirmed"}])
             if tx:
                 break
-            time.sleep(1)
+            time.sleep(0.7)
         if not tx:
             return None
         try:

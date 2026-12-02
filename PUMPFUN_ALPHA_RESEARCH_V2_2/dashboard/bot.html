@@ -210,7 +210,7 @@ function render() {
       ['otwarte pozycje', LV.max_open ? `${LV.open} / ${LV.max_open}` : '–'],
       ['wynik realny łącznie', usd(LV.pnl_total_usd)], ['wynik realny dziś', usd(LV.pnl_today_usd)], ['zamknięte realnie (z zyskiem)', `${LV.closed} (${LV.wins})`],
       ['kupna dziś', `${LV.buys_today} / ${LV.max_buys_day}`], ['saldo portfela', LV.sol_balance == null ? '–' : LV.sol_balance.toFixed(4) + ' SOL'],
-      ['pominięte przez zabezpieczenia', LV.blocked], ['sprzedaże do ponowienia', (LV.retry || []).length]]
+      ['pominięte przez zabezpieczenia', LV.blocked], ['sprzedaże do ponowienia', (LV.retry || []).length], ['kupna w sprawdzaniu', (LV.pending || []).length]]
       .map(([k, v]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
     document.getElementById('livenote').innerHTML = (LV.why_dry ? `Tryb na sucho: ${esc(LV.why_dry)}. ` : '') + (LV.wallet ? `Portfel ${esc(LV.wallet)}. ` : '')
       + `Stawka $${LV.stake_usd}, maks. poślizg ${(LV.slippage_bps / 100).toFixed(0)}%, dzienny limit straty $${LV.daily_loss_usd}`
