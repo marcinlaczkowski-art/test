@@ -34,6 +34,9 @@ BOARD = f"{PF}/coins/boards/trending"
 POP_STRATEGIES = {
     "v0": {"name": "sprzedaż przy +10%", "trail": 0.0, "reentry": False},
     "v3": {"name": "ruchomy cel", "trail": 0.10, "reentry": False},
+    # z potwierdzeniem wejscia (bot popsafe): kupno dopiero, gdy po 2 min cena nie jest nizsza niz przy sygnale
+    "c0": {"name": "+10% po potwierdzeniu", "trail": 0.0, "reentry": False, "confirm_s": 120},
+    "c3": {"name": "ruchomy cel po potwierdzeniu", "trail": 0.10, "reentry": False, "confirm_s": 120},
 }
 
 
@@ -144,7 +147,7 @@ class PopBot(HoldBot):
 
 def parser():
     ap = hold_parser()
-    ap.set_defaults(strategies=",".join(POP_STRATEGIES), max_hold_h=2.0)
+    ap.set_defaults(strategies="v0,v3", max_hold_h=2.0)
     ap.add_argument("--top", type=int, default=100, help="ile pierwszych monet z listy Popularne przegladamy")
     ap.add_argument("--max-age-h", type=float, default=12.0, help="kupujemy tylko monety mlodsze niz tyle godzin")
     ap.add_argument("--min-mc", type=float, default=30000.0)

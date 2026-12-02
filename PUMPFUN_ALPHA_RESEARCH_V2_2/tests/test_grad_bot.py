@@ -1,0 +1,119 @@
+"""Bot SWIEZE PUMPSWAP (papier) i strategie z potwierdzeniem wejscia (popsafe)."""
+import json
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from tools.grad_bot import GradBot, momentum, parser  # noqa: E402
+from tools.pop_bot import PopBot, parser as pop_parser  # noqa: E402
+
+SOL = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+UP = [1.02 ** i for i in range(40)]
+DOWN = [2 * 0.98 ** i for i in range(40)]
+
+
+def candles(prices, step=60):
+    t0 = int(time.time()) - len(prices) * step
+    return [{"openTimeMs": (t0 + i * step) * 1000, "open": p, "high": p * 1.01, "low": p * 0.99, "close": p, "volumeUsd": 500}
+            for i, p in enumerate(prices)]
+
+
+class Alerts:
+    def send(self, *a, **k):
+        pass
+
+
+class Market:
+    def __init__(self, board_path):
+        self.board_path, self.board, self.shape, self.price, self.calls = board_path, [], {}, {}, []
+
+    def get(self, url):
+        self.calls.append(url)
+        if self.board_path in url:
+            now = time.time()
+            return {"coins": [{"mint": m, "chain_id": ch, "symbol": m[:4], "created_timestamp": (now - 1800) * 1000,
+                               "graduated_timestamp": (now - gmin * 60) * 1000, "pump_swap_pool": pool, "complete": True,
+                               "usd_market_cap": 80000, "volume_1h_usd": 20000, "canonical_pool_liquidity_usd": 30000,
+                               "holder_count": holders, "top10_share_bps": 2500, "security_verdict": {"verdict": "allow"}}
+                              for m, ch, gmin, pool, holders in self.board]}
+        mint = url.split("/")[5].split("?")[0]
+        if "/candles/" in url:
+            return {"candles": candles(self.shape.get(mint, UP))}
+        if mint not in self.price:
+            return None
+        return {"trades": [{"priceUsd": str(self.price[mint]), "blockTimeMs": time.time() * 1000}]}
+
+
+def S(b, key):
+    return next(x for x in b.strats if x.key == key).st
+
+
+def test_momentum():
+    assert momentum([(0, 0, 0, 1.0, 0), (0, 0, 0, 1.1, 0), (0, 0, 0, 1.2, 0), (0, 0, 0, 1.3, 0)], 3) > 0.29
+    assert momentum([(0, 0, 0, 1.0, 0)], 3) is None
+
+
+def test_grad_bot_buys_only_fresh_solana_pumpswap(tmp_path):
+    m = Market("/coins/boards/graduated")
+    b = GradBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "0"]), get=m.get, alerts=Alerts())
+    b.trend_ttl = 0
+    m.board = [("NEW", SOL, 3.0, "POOL1", 300), ("OLD", SOL, 25.0, "POOL2", 300), ("EVM", "eip155:56", 2.0, "X", 300),
+               ("NOPOOL", SOL, 2.0, None, 300), ("JUNK", SOL, 2.0, "POOL3", 1), ("FALL", SOL, 4.0, "POOL4", 300)]
+    m.shape["FALL"] = DOWN
+    m.price.update(NEW=1.0, OLD=1.0, EVM=1.0, NOPOOL=1.0, JUNK=1.0, FALL=1.0)
+    b.step()
+    for k in ("v0", "v3"):
+        assert [p["mint"] for p in S(b, k)["open"]] == ["NEW"]
+    s = json.loads((tmp_path / "gradbot_summary.json").read_text(encoding="utf-8"))
+    w = {x["mint"]: x for x in s["watch"]}
+    assert set(w) == {"NEW", "JUNK", "FALL"} and w["NEW"]["pool"] == "POOL1" and w["NEW"]["grad_min"] == 3.0
+    assert w["FALL"]["why_not"][0].startswith("cena nie rośnie") and any("posiadaczy" in x for x in w["JUNK"]["why_not"])
+    assert s["strategies"][0]["rules"]["max_hold_h"] == 0.25 and b.a.use_stream and b.a.interval == 1.0
+
+
+def test_grad_bot_sells_after_time_limit(tmp_path):
+    m = Market("/coins/boards/graduated")
+    b = GradBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--max-hold-h", "0.0001",
+                                               "--strategies", "v0"]), get=m.get, alerts=Alerts())
+    m.board = [("NEW", SOL, 3.0, "POOL1", 300)]
+    m.price["NEW"] = 1.0
+    b.step()
+    time.sleep(0.5)
+    m.board, m.price["NEW"] = [], 0.9
+    b.step()
+    assert not S(b, "v0")["open"] and S(b, "v0")["closed"][0]["reason"] == "limit czasu"
+
+
+def test_confirmation_buys_only_if_price_holds(tmp_path):
+    m = Market("/coins/boards/trending")
+    b = PopBot(tmp_path, pop_parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--name", "popsafe", "--res", "1m",
+                                                  "--strategies", "v0,c0"]), get=m.get, alerts=Alerts())
+    b.trend_ttl = 0
+    c0 = next(x for x in b.strats if x.key == "c0")
+    c0.confirm_s = 0.3
+    m.shape.update(HOLD=[1.05 ** i for i in range(40)], DROP=[1.05 ** i for i in range(40)])
+    m.board = []
+    now = time.time()
+    m.get_orig = m.get
+
+    def get(url):  # lista Popularne z mlodymi monetami
+        if "/coins/boards/trending" in url:
+            return {"coins": [{"mint": x, "chain_id": SOL, "symbol": x, "created_timestamp": (now - 3600) * 1000, "usd_market_cap": 80000,
+                               "volume_1h_usd": 20000, "canonical_pool_liquidity_usd": 30000, "holder_count": 400,
+                               "top10_share_bps": 2500, "security_verdict": {"verdict": "allow"}} for x in ("HOLD", "DROP")]}
+        return m.get_orig(url)
+    b.get = get
+    m.price.update(HOLD=1.0, DROP=1.0)
+    b.step()
+    assert len(S(b, "v0")["open"]) == 2 and not S(b, "c0")["open"] and set(S(b, "c0")["pending"]) == {"HOLD", "DROP"}
+    time.sleep(0.4)
+    b.a.board_every = 3600  # bez nowych sygnalow
+    m.price.update(HOLD=1.02, DROP=0.95)
+    b.step()
+    st = S(b, "c0")
+    assert [p["mint"] for p in st["open"]] == ["HOLD"] and st["skipped"] == 1 and not st["pending"]
+    assert "potwierdzone" in st["open"][0]["why"]
+    s = json.loads((tmp_path / "popsafe_summary.json").read_text(encoding="utf-8"))
+    c = next(x for x in s["strategies"] if x["key"] == "c0")
+    assert c["rules"]["confirm_s"] == 0.3 and c["stats"]["skipped"] == 1
