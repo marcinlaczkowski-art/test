@@ -167,3 +167,25 @@ def test_meteora_damm_pool_price_and_liquidity(tmp_path):
     _notify(s, qv, token_bytes(25 * 10 ** 9), 22)
     pr = s.prices[met]
     assert pr["src"] == "damm" and pr["liq_sol"] == 25 and abs(pr["usd"] - 5e-7 * 100) < 1e-9
+
+
+def test_live_migration_event_written(tmp_path):
+    curve = addr(30)
+    s = _stream(tmp_path, {})
+    orig = s.http
+
+    def http(url, body=None):
+        if body and body["method"] == "getSignaturesForAddress":
+            return {"result": [{"signature": "SIG1"}]}
+        if body and body["method"] == "getTransaction":
+            return {"result": {"meta": {"preTokenBalances": [{"owner": curve, "mint": JELLY}], "postTokenBalances": []}}}
+        return orig(url, body)
+    s.http = http
+    s.subscribe_migrations()
+    assert s.ws.sent[-1]["method"] == "programSubscribe"
+    s.on_message(json.dumps({"id": s.mig_req, "result": 77}))
+    note = {"method": "programNotification", "params": {"subscription": 77, "result": {"value": {"pubkey": curve}}}}
+    s.on_message(json.dumps(note))
+    s.on_message(json.dumps(note))  # powtorka tej samej krzywej - jedno zdarzenie
+    ev = json.loads((tmp_path / "migrations.json").read_text())["events"]
+    assert [e["mint"] for e in ev] == [JELLY] and s.stats["migrations"] == 1

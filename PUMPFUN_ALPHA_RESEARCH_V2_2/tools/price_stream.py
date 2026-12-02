@@ -97,6 +97,9 @@ def bonding_curve_address(mint):
 # ---------------------------------------------------------------- dekodowanie kont (czyste funkcje)
 
 
+CURVE_SIZE = 206  # rozmiar konta krzywej pump.fun (sprawdzone na zywo, grudzien 2026)
+
+
 def decode_curve(data):
     """Konto krzywej pump.fun -> (virtual_token, virtual_sol, complete)."""
     if len(data) < 49:
@@ -258,7 +261,8 @@ class PriceStream:
         self.vault = {}  # mint -> {"base": ilosc, "quote": ilosc}
         self.req_id, self.ws, self.dirty = 0, None, False
         self.tick_files, self.last_watch, self.last_write = {}, 0.0, 0.0
-        self.stats = {"ticks": 0, "reconnects": 0, "started": int(time.time())}
+        self.stats = {"ticks": 0, "reconnects": 0, "started": int(time.time()), "migrations": 0}
+        self.mig_req, self.mig_sub, self.mig_seen, self.migrations = None, None, set(), []
 
     # --- HTTP
     def http_json(self, url, body=None):
@@ -385,6 +389,16 @@ class PriceStream:
     # --- aktualizacje
     def on_message(self, text):
         j = json.loads(text)
+        if j.get("id") is not None and j.get("id") == self.mig_req:
+            self.mig_sub = j.get("result")
+            if "error" in j:
+                log(f"subskrypcja migracji odrzucona: {j['error']}")
+            return
+        if j.get("method") == "programNotification":
+            p = j.get("params") or {}
+            if p.get("subscription") == self.mig_sub:
+                self.on_migration(((p.get("result") or {}).get("value") or {}).get("pubkey"))
+            return
         if "id" in j:
             acc = self.pending.pop(j["id"], None)
             if acc and acc in self.subs and "result" in j:
@@ -433,6 +447,46 @@ class PriceStream:
             vv[role] = amt
             if vv.get("base") and vv.get("quote"):
                 self.tick(mint, (vv["quote"] / 1e9) / (vv["base"] / 10 ** dec), vv["quote"] / 1e9, "pool")
+
+    # --- migracje pump.fun na zywo
+    def subscribe_migrations(self):
+        """Krzywe pump.fun z flaga complete=1 (moneta konczy krzywa i przechodzi na PumpSwap) - powiadomienie w ~1 blok,
+        zamiast czekac na liste 'graduated' (odczyt co 15 s)."""
+        if not self.a.migrations:
+            return
+        self.req_id += 1
+        self.mig_req, self.mig_sub = self.req_id, None
+        self.ws.send({"jsonrpc": "2.0", "id": self.req_id, "method": "programSubscribe",
+                      "params": [PUMP_PROGRAM, {"encoding": "base64", "commitment": "confirmed",
+                                                "filters": [{"dataSize": CURVE_SIZE}, {"memcmp": {"offset": 48, "bytes": "2"}}]}]})
+
+    def curve_mint(self, curve):
+        """Mint monety z transakcji zakonczenia krzywej (konto tokenow nalezace do krzywej)."""
+        sigs = self.rpc("getSignaturesForAddress", [curve, {"limit": 3, "commitment": "confirmed"}]) or []
+        for s in sigs:
+            tx = self.rpc("getTransaction", [s["signature"], {"encoding": "json", "maxSupportedTransactionVersion": 0, "commitment": "confirmed"}])
+            m = (tx or {}).get("meta") or {}
+            for b in (m.get("preTokenBalances") or []) + (m.get("postTokenBalances") or []):
+                if b.get("owner") == curve and b.get("mint"):
+                    return b["mint"]
+        return None
+
+    def on_migration(self, curve):
+        if not curve or curve in self.mig_seen:
+            return
+        self.mig_seen.add(curve)
+        if len(self.mig_seen) > 5000:
+            self.mig_seen = set(list(self.mig_seen)[-2000:])
+        mint = self.curve_mint(curve)
+        if not mint:
+            return
+        now = time.time()
+        self.migrations = ([{"mint": mint, "curve": curve, "ts": round(now, 3)}] + self.migrations)[:50]
+        self.stats["migrations"] += 1
+        p = self.dir / "migrations.json"
+        p.with_suffix(".tmp").write_text(json.dumps({"updated_at_ms": int(now * 1000), "events": self.migrations}), encoding="utf-8")
+        os.replace(p.with_suffix(".tmp"), p)
+        log(f"migracja na zywo: {mint}")
 
     def tick(self, mint, price_sol, liq_sol, src):
         if not price_sol or not self.sol_usd:
@@ -485,6 +539,7 @@ class PriceStream:
         self.subs, self.pending, self.by_sub, self.vault = {}, {}, {}, {}
         self.last_watch = 0
         log(f"polaczono z {urllib.parse.urlsplit(self.a.rpc_ws).hostname}")
+        self.subscribe_migrations()
 
     def run(self):
         backoff, last_prune, since = 1, 0.0, 0.0
@@ -526,6 +581,7 @@ def parser():
     ap.add_argument("--max-coins", type=int, default=20, help="najwiecej monet naraz (limit polaczenia i transferu)")
     ap.add_argument("--watch-every", type=float, default=15.0, help="co ile s odswiezamy liste obserwowanych")
     ap.add_argument("--sol-every", type=float, default=60.0, help="co ile s kurs SOL/USD")
+    ap.add_argument("--migrations", type=int, default=1, help="1 = wykrywanie migracji pump.fun na zywo (migrations.json)")
     ap.add_argument("--keep-days", type=int, default=14, help="ile dni zapisu ticks/ trzymamy")
     return ap
 

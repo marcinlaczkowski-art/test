@@ -232,8 +232,10 @@ class Executor:
             return {"ok": False, "error": err, **base}
         if not self.live:
             return {"ok": True, "dry": True, "out_amount": base["quote_out"], **base}
+        tip = getattr(self.a, "jito_tip_lamports", 0)
+        fee = {"jitoTipLamports": int(tip)} if tip > 0 else             {"priorityLevelWithMaxLamports": {"maxLamports": self.a.max_priority_lamports, "priorityLevel": "high"}}
         body = {"quoteResponse": q, "userPublicKey": self.pubkey, "wrapAndUnwrapSol": True, "dynamicComputeUnitLimit": True,
-                "prioritizationFeeLamports": {"priorityLevelWithMaxLamports": {"maxLamports": self.a.max_priority_lamports, "priorityLevel": "high"}}}
+                "prioritizationFeeLamports": fee}
         s = self.http(f"{self.a.jup_url}/swap", body)
         if not isinstance(s, dict) or not s.get("swapTransaction"):
             return {"ok": False, "error": f"Jupiter nie zbudowal transakcji: {str((s or {}).get('error'))[:120]}", **base}
@@ -249,8 +251,11 @@ class Executor:
         return {"ok": True, "sig": res["sig"], **base, **d}
 
     def send(self, signed):
-        sig, err = self.rpc("sendTransaction", [base64.b64encode(signed).decode(), {"encoding": "base64", "maxRetries": 3,
-                                                                                    "preflightCommitment": "confirmed"}])
+        b64 = base64.b64encode(signed).decode()
+        jito = getattr(self.a, "jito_url", "")
+        if jito and getattr(self.a, "jito_tip_lamports", 0) > 0:  # z napiwkiem Jito: rownolegle do silnika blokow Jito (szybsze wejscie)
+            self.http_json(jito, {"jsonrpc": "2.0", "id": 1, "method": "sendTransaction", "params": [b64, {"encoding": "base64"}]}, timeout=3)
+        sig, err = self.rpc("sendTransaction", [b64, {"encoding": "base64", "maxRetries": 3, "preflightCommitment": "confirmed"}])
         if err or not sig:
             return {"ok": False, "error": f"wezel odrzucil transakcje: {str((err or {}).get('message', err))[:160]}"}
         end = time.time() + self.a.confirm_timeout_s

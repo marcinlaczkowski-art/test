@@ -408,7 +408,7 @@ def test_sim_latency_fills_at_later_price_and_charges_fees(tmp_path):
     m.board = []
     b.step()
     lv = p["live"]
-    assert "pending_buy" not in lv and lv["sol_in"] == 50_000_000 + 100_000  # $5 + oplata sieci
+    assert "pending_buy" not in lv and lv["sol_in"] == 50_000_000 + 110_000  # $5 + oplata sieci i napiwek Jito
     assert abs(p["entry"] - lv["fill_entry"]) < 1e-12 and p["signal_entry"] == 1.0 and lv["fill_entry"] > 1.05
     ex.px["NEW"] = lv["fill_entry"] * 1.6  # realna wycena sprzedazy +60% -> sprzedaz 1/3 (po opoznieniu)
     m.price["NEW"] = 1.7
@@ -525,3 +525,23 @@ def test_liquidity_rules_for_non_pump_coins(tmp_path):
     b.step()
     c = b.strats[0].st["closed"][0]
     assert c["reason"].startswith("odpływ płynności") and c["live"]["tokens_left"] == 0
+
+
+def test_jito_tip_in_swap_and_parallel_send():
+    k = SigningKey.generate()
+    me = b58encode(bytes(k.verify_key))
+    base, sent = _http(me, me), []
+
+    def http(url, body=None, timeout=None):
+        if url == "JITO":
+            sent.append(body["method"])
+            return {"result": "SIG"}
+        if "/swap" in url and "/quote" not in url:
+            sent.append(body["prioritizationFeeLamports"])
+        return base(url, body)
+    a = SimpleNamespace(jup_url="J", rpc_url="R", slippage_bps=1000, max_priority_lamports=1, confirm_timeout_s=5,
+                        jito_tip_lamports=100000, jito_url="JITO")
+    ex = Executor(a, http=http, signing_key=k, pubkey=me)
+    ex.http_json = http
+    r = ex.swap(WSOL, "TOK", 100)
+    assert r["ok"] and sent[0] == {"jitoTipLamports": 100000} and "sendTransaction" in sent
