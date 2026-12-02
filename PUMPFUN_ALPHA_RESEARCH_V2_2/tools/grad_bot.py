@@ -124,6 +124,8 @@ class GradBot(PopBot):
             elif self.a.block_copies and nm and names.get(nm, {}).get("mint") not in (None, m):
                 why.insert(0, f"kopia nazwy: {sym} była już wcześniej jako inna moneta")
             fs = seen.setdefault(m, {"ts": int(now), "age_h": round(age_h, 2), "at_start": first_read})
+            self.creators = getattr(self, "creators", {})
+            self.creators[m] = c.get("creator")
             bars = None if why else self.bars(ch, m)
             mom = momentum(bars, self.a.momentum_bars)
             if not why:

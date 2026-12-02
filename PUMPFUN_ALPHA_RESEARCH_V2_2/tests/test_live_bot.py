@@ -622,3 +622,22 @@ def test_auto_choose_hysteresis():
     assert LP.auto_choose(["c", "a"], ["c", "x"], "a") == "a"  # poprzednia nadal z przewaga i w top-2 - zostaje
     assert LP.auto_choose(["c", "d"], ["c", "x"], "a") == "c"
     assert LP.auto_choose([], ["c"], "a") is None
+
+
+def test_realpaper3_blacklist_rejects_flagged_creator(tmp_path):
+    m = Market("/coins/boards/graduated")
+
+    def get(url):
+        j = m.get(url)
+        if "/boards/graduated" in url:
+            for c in j["coins"]:
+                c["creator"] = "BADCRE" if c["mint"] == "NEW" else "OKCRE"
+        return j
+    (tmp_path / "wallet_memory.json").write_text(json.dumps({"bad": {}, "bad_creators": {"BADCRE": time.time()}, "good": {}, "bad_names": {}}))
+    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--min-pool-sol", "0", "--api-price-every", "0", "--sim-latency-s", "0",
+                             "--quote-prices", "0", "--runner-name", "realpaper3", "--static-profiles", "gradbot:v0", "--blacklist", "1"])
+    r = LiveRunner(tmp_path, a, get=get, alerts=Alerts(), executor=FakeEx())
+    m.board = [("NEW", SOL, 1.5, "POOL1", 300), ("GOOD", SOL, 1.5, "POOL2", 300)]
+    m.price.update(NEW=1.0, GOOD=1.0)
+    r.step()
+    assert opened(r) == {"gradbot:v0": ["GOOD"]}
