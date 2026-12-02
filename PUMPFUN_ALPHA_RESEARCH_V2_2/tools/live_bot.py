@@ -620,10 +620,11 @@ class LiveRunner:
                     continue
                 rows[s["key"]] = [(c.get("exit_ts", 0), c["live"]["pnl_usd"], (c.get("live") or {}).get("group") or group(c["mint"]))
                                   for c in s.get("closed") or [] if (c.get("live") or {}).get("pnl_usd") is not None]
-            pick, info = LP.auto_pick(rows, now, self.a.auto_window_h, self.a.auto_min_n, "pump" if self.cfg.get("pump_only", True) else None)
+            ranked, info = LP.auto_rank(rows, now, self.a.auto_window_h, self.a.auto_min_n, "pump" if self.cfg.get("pump_only", True) else None)
+            pick = LP.auto_choose(ranked, self.auto.get("top2"), self.auto.get("pick"))
             if pick != self.auto.get("pick"):
                 log(f"[live] auto: {pick or 'brak strategii z przewaga - nie kupuje'}")
-            self.auto = {"ts": now, "pick": pick, "info": info[:12]}
+            self.auto = {"ts": now, "pick": pick, "top2": ranked[:2], "info": info[:12]}
         return [self.auto["pick"]] if self.auto.get("pick") else []
 
     def all_closed(self):
@@ -802,7 +803,7 @@ def parser():
                     help="nie kupujemy, gdy cena z wyceny jest wyzsza od ceny bota o wiecej niz tyle (0.10 = 10%%)")
     ap.add_argument("--max-sell-impact", type=float, default=0.50, help="sprzedaz z wiekszym wplywem na cene jest ponawiana pozniej")
     ap.add_argument("--auto-source", default="realpaper", help="symulacja, z ktorej 'auto' wybiera strategie")
-    ap.add_argument("--auto-every-s", type=float, default=1800.0)
+    ap.add_argument("--auto-every-s", type=float, default=3600.0)
     ap.add_argument("--auto-window-h", type=float, default=6.0)
     ap.add_argument("--auto-min-n", type=int, default=30)
     ap.add_argument("--runner-name", default="livepart", help="prefiks plikow uslugi (realpaper - symulacja wszystkich strategii)")

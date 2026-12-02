@@ -44,6 +44,9 @@ SOL_CHAIN = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
 ENTRIES = {"A": "migracja (2–8 s)", "B": "potwierdzenie (+30 s)"}
 EXITS = {"R": "+50% albo 2 min", "M": "mikrostruktura (napływ kupujących)", "S": "skalowanie +25/+50% + 10% na loterię"}
 STRATS = {f"{e}{x}": f"{ENTRIES[e]} — {EXITS[x]}" for e in ENTRIES for x in EXITS}
+STRATS["BR0"] = f"{ENTRIES['B']} — {EXITS['R']} — BEZ wyjścia przed zrzutem (kontrola)"
+# porownanie pierwotne (zadeklarowane przed startem, reports/V3_PREREGISTRATION.md): BR vs BR0, lacznie pump.fun + inne
+PRIMARY = ("BR", "BR0")
 
 
 # ---------------------------------------------------------------- transakcje i cechy (czyste funkcje)
@@ -84,19 +87,29 @@ def features(trades, t0, creator, now):
             "first20": list(dict.fromkeys(t["trader"] for t in sorted(buys, key=lambda t: t["ts"])))[:20]}
 
 
-def dump_signal(trades, since, creator, early, min_sol=0.2):
-    """Powod wyjscia przed zrzutem albo None: tworca sprzedaje, sprzedaje duzy wczesny kupujacy, seria podobnych sprzedazy."""
-    sells = [t for t in trades if t["side"] == "sell" and t["ts"] >= since]
+def dump_signal(trades, since, creator, early, price_move=None, is_fresh=None):
+    """Powod wyjscia przed zrzutem albo None. Trzy niezalezne wyzwalacze (kazdy wystarcza):
+    T1 - tworca sprzedal cokolwiek;
+    T2 - >= 3 z 10 najwiekszych wczesnych kupujacych sprzedalo w oknie 15 s;
+    T3 - >= 5 roznych portfeli, kazdy >= 0.15 SOL, w oknie 30 s, gdy cena jest w granicach +-5% od wejscia (price_move), i >= 3 z nich
+         to swieze portfele (is_fresh: pierwsza transakcja < 5 min temu) - wzorzec rozdzielania podazy tworcy (BUFFETT)."""
+    sells = sorted((t for t in trades if t["side"] == "sell" and t["ts"] >= since), key=lambda t: t["ts"])
     for t in sells:
         if creator and t["trader"] == creator:
-            return "sprzedaje twórca"
-        if t["trader"] in early and t["sol"] >= 0.05:
-            return "sprzedaje duży wczesny kupujący"
-    big = sorted((t for t in sells if t["sol"] >= min_sol), key=lambda t: t["ts"])
+            return "T1: sprzedaje twórca"
+    es = [t for t in sells if t["trader"] in early]
+    for i, t in enumerate(es):
+        if len({u["trader"] for u in es[i:] if u["ts"] - t["ts"] <= 15}) >= 3:
+            return "T2: 3 duzi wcześni kupujący sprzedają w 15 s"
+    if price_move is not None and abs(price_move) > 0.05:
+        return None
+    big = [t for t in sells if t["sol"] >= 0.15]
     for i, t in enumerate(big):
-        win = [u for u in big[i:] if u["ts"] - t["ts"] <= 60 and abs(u["sol"] / t["sol"] - 1) <= 0.15]
-        if len({u["trader"] for u in win}) >= 3:
-            return f"seria podobnych sprzedaży ({len(win)}× ~{t['sol']:.2f} SOL z różnych portfeli)"
+        win = {u["trader"] for u in big[i:] if u["ts"] - t["ts"] <= 30}
+        if len(win) >= 5:
+            fresh = [a for a in list(win)[:8] if is_fresh and is_fresh(a)] if is_fresh else list(win)
+            if len(fresh) >= 3:
+                return f"T3: {len(win)} portfeli sprzedaje ≥ 0,15 SOL w 30 s przy płaskiej cenie ({len(fresh)} świeżych)"
     return None
 
 
@@ -120,7 +133,7 @@ def buy_sell_ratio(trades, t_from, t_to):
     return b / s if s else float("inf")
 
 
-def kelly_stake(results, base, capital_usd, min_n=100):
+def kelly_stake(results, base, capital_usd, min_n=200):
     """Pol Kelly z wynikow (ulamki), gdy >= min_n i dolna granica sredniej (90%) > 0; inaczej stawka bazowa. Maks. 2x."""
     if len(results) < min_n:
         return base
@@ -139,15 +152,17 @@ class Memory:
             self.d = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             self.d = {}
-        for k in ("bad", "good", "bad_names"):
+        for k in ("bad", "bad_creators", "good", "bad_names"):
             self.d.setdefault(k, {})
 
     def prune(self, now):
-        self.d["bad"] = {a: t for a, t in self.d["bad"].items() if now - t < 7 * 86400}
+        """Tworcy - 90 dni; portfele wczesnych kupujacych i sprzedajacych w zrzucie - 30 dni (zrzucil raz != zrzuca zawsze); nazwy - 24 h."""
+        self.d["bad_creators"] = {a: t for a, t in self.d["bad_creators"].items() if now - t < 90 * 86400}
+        self.d["bad"] = {a: t for a, t in self.d["bad"].items() if now - t < 30 * 86400}
         self.d["bad_names"] = {n: t for n, t in self.d["bad_names"].items() if now - t < 86400}
 
     def block(self, creator, first20, symbol):
-        if creator and creator in self.d["bad"]:
+        if creator and creator in self.d["bad_creators"]:
             return "twórca na czarnej liście (wcześniejszy zrzut)"
         if sum(1 for a in first20 if a in self.d["bad"]) >= 2:
             return "wśród pierwszych kupujących portfele z wcześniejszych zrzutów"
@@ -161,7 +176,9 @@ class Memory:
 
     def learn(self, coin, result, dumped, now):
         if dumped or result <= -0.5:
-            for a in [coin["creator"], *coin.get("early", [])[:5], *coin.get("dumpers", [])]:
+            if coin.get("creator"):
+                self.d["bad_creators"][coin["creator"]] = now
+            for a in [*coin.get("early", [])[:5], *coin.get("dumpers", [])]:
                 if a:
                     self.d["bad"][a] = now
             nm = norm_name(coin.get("symbol"))
@@ -198,6 +215,7 @@ class V3Bot:
             for f, v in (("open", []), ("closed", []), ("day", 0), ("day_pnl", 0.0), ("losses_row", 0), ("pause_until", 0), ("blocked", {})):
                 s.setdefault(f, v)
         self.coins, self.queue, self.next_board, self.src = {}, [], 0.0, {"trades": 0, "quote": 0}
+        self.fresh_cache = {}
 
     # --- dane
     def sol_usd(self):
@@ -222,6 +240,25 @@ class V3Bot:
         for t in parse_trades(j, self.sol_usd()):
             coin["trades"].setdefault(t["key"], t)
 
+    def fresh_wallet(self, addr, now):
+        """Portfel 'swiezy': < 20 transakcji w historii i najstarsza nie wczesniej niz 5 min temu (zapamietane na 10 min)."""
+        hit = self.fresh_cache.get(addr)
+        if hit and now - hit[0] < 600:
+            return hit[1]
+        r, _ = self.ex.rpc("getSignaturesForAddress", [addr, {"limit": 20}]) if hasattr(self.ex, "rpc") else (None, None)
+        fresh = None
+        if isinstance(r, list) and r:
+            fresh = len(r) < 20 and min(x.get("blockTime") or now for x in r) >= now - 300
+        self.fresh_cache[addr] = (now, bool(fresh))
+        return bool(fresh)
+
+    # --- log wszystkich kandydatek (shadow): decyzja, powod, cechy - do kalibracji filtrow takze na odrzuconych
+    def shadow(self, row):
+        p = self.dir / "research" / "v3_shadow" / f"{time.strftime('%Y-%m-%d', time.gmtime(row['ts']))}.jsonl"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with p.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(row) + "\n")
+
     # --- wejscia
     def candidates(self, now):
         held = {p["mint"] for s in self.st["strategies"].values() for p in s["open"]}
@@ -243,6 +280,11 @@ class V3Bot:
                     c["done"].add(e)
                     why = self.entry_check(c, e, now)
                     c["why"][e] = why
+                    f = c.get("feat") or {}
+                    self.shadow({"ts": round(now, 1), "kind": "check", "entry": e, "mint": m, "symbol": c["symbol"], "grp": c["grp"],
+                                 "t0": c["t0"], "age_s": round(age, 1), "creator": c["creator"], "pass": not why, "why": why,
+                                 **{k: f.get(k) for k in ("buyers", "top_share", "buy_sol", "vol_sol", "mom", "creator_sold")},
+                                 "first20": f.get("first20", [])[:20]})
                     if not why:
                         for k in STRATS:
                             if k[0] == e:
@@ -310,6 +352,10 @@ class V3Bot:
             return
         tokens = int(quote["outAmount"])
         back = self.ex.quote(c["mint"], WSOL, tokens)
+        rt = int(back["outAmount"]) / lam if back else 0.0
+        self.shadow({"ts": round(now, 1), "kind": "exec", "strategy": q["key"], "mint": c["mint"], "grp": c["grp"], "stake_sol": lam / LAMPORTS,
+                     "impact": float(quote.get("priceImpactPct") or 0), "roundtrip": round(rt, 4), "effective_cost": round(1 - rt, 4),
+                     "decision_delay_s": round(now - q["decided"], 2)})
         if not back or int(back["outAmount"]) < lam * self.a.min_roundtrip:
             s["blocked"]["drogie wejście (opłaty/poślizg)"] = s["blocked"].get("drogie wejście (opłaty/poślizg)", 0) + 1
             return
@@ -386,7 +432,8 @@ class V3Bot:
                     p["unreal"] = (lv["sol_out"] / LAMPORTS * self.sol_usd() + toks * px) / (lv["sol_in"] / LAMPORTS * self.sol_usd()) - 1
                 tr = list(c["trades"].values()) if c else []
                 held = now - p["since"]
-                ds = dump_signal(tr, p["since"], c and c["creator"], set((c or {}).get("early", []))) if c else None
+                ds = None if key == "BR0" or not c else dump_signal(tr, p["since"], c["creator"], set(c.get("early", [])),
+                                                                     p["last"] / p["entry"] - 1, lambda a: self.fresh_wallet(a, now))
                 if ds:
                     if c:
                         c["dumpers"] = list({t["trader"] for t in tr if t["side"] == "sell" and t["ts"] >= p["since"] and t["sol"] >= 0.2})[:20]
@@ -436,8 +483,8 @@ class V3Bot:
             lv = p["live"]
             keep = int(lv["tokens"] * 0.10)
             self.sell(s, p, max(0, lv["tokens_left"] - keep) / lv["tokens"], "powrót do ceny kupna: sprzedaż poza 10% na loterię", now)
-        elif held >= 1800:
-            self.sell(s, p, 1.0, "loteria: limit 30 min", now, final=True)
+        elif held >= 600:
+            self.sell(s, p, 1.0, "loteria: limit 10 min", now, final=True)
 
     def run_queue(self, now):
         for q in sorted([q for q in self.queue if q["due"] <= now], key=lambda q: q["due"]):
@@ -476,6 +523,8 @@ class V3Bot:
                           "grad_min": (now - c["t0"]) / 60, "holders": f.get("buyers"), "buy": any(v is None for v in c["why"].values()),
                           "why_not": why or (["czekam na 2/30 s po migracji"] if not c["why"] else []), "pool": c["pool"], "complete": True})
         return {"updated_at_ms": int(now * 1000), "mode": "NA SUCHO", "started": self.st["started"], "bot": self.NAME, "title": "Bot V3",
+                "prereg": {"primary": list(PRIMARY), "text": "porównanie pierwotne: BR (z wyjściem przed zrzutem) vs BR0 (bez), łącznie pump.fun + inne; "
+                           "pierwsza pełna doba = wybór wariantów, druga doba = holdout (bez zmian parametrów)"},
                 "entry_rule": "wszystkie migracje Solany • wejścia A (2–8 s) i B (+30 s) • filtry portfeli • wyjście przed zrzutem",
                 "watch": watch, "res": "transakcje", "interval_s": self.a.interval, "price_sources": dict(self.src),
                 "sim": {"latency_s": self.a.latency_s, "fee_sol": self.a.fee_lamports / LAMPORTS, "static": True, "quote_prices": 1},
@@ -490,9 +539,9 @@ class V3Bot:
                          "memory": {"bad": len(self.mem.d["bad"]), "good": len(self.mem.d["good"]), "bad_names": len(self.mem.d["bad_names"])}}}
 
     def rule_text(self, k):
-        return (f"wejście: {ENTRIES[k[0]]} • wyjście: {EXITS[k[1]]} • wyjście alarmowe przed zrzutem • kapitał {self.a.capital_sol:g} SOL, "
+        return (f"wejście: {ENTRIES[k[0]]} • wyjście: {EXITS[k[1]]} • {'BEZ wyjścia przed zrzutem (kontrola)' if k == 'BR0' else 'wyjście alarmowe przed zrzutem (T1/T2/T3)'} • kapitał {self.a.capital_sol:g} SOL, "
                 f"dzienny limit straty {self.a.daily_loss_frac:.0%}, maks. {self.a.max_open} otwartych, 3 straty z rzędu → {self.a.pause_s // 60:.0f} min pauzy "
-                f"• stawka ${self.a.stake:g} (pół Kelly po 100 transakcjach), wpływ na cenę ≤ {self.a.max_impact:.0%}")
+                f"• stawka ${self.a.stake:g} (pół Kelly dopiero po 200 transakcjach z istotnym zyskiem), wpływ na cenę ≤ {self.a.max_impact:.0%}")
 
     def save(self, now):
         st = {**self.st}
@@ -517,6 +566,7 @@ class V3Bot:
         self.st = {"started": int(now), "strategies": {}}
         for k in STRATS:
             self.st["strategies"][k] = {"open": [], "closed": [], "day": 0, "day_pnl": 0.0, "losses_row": 0, "pause_until": 0, "blocked": {}}
+        self.fresh_cache = {}
         self.queue = []
         log(f"[{self.NAME}] wyniki wyczyszczone - poprzednie w {arch}")
 

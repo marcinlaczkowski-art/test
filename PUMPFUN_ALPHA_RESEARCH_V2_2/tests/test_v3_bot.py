@@ -24,12 +24,15 @@ def test_features_and_creator_flag():
 
 
 def test_dump_signals():
-    early = {"E1"}
-    assert dump_signal([tr(T0 + 5, "sell", "C", 0.01)], T0, "C", early) == "sprzedaje twórca"
-    assert dump_signal([tr(T0 + 5, "sell", "E1", 0.1)], T0, "C", early) == "sprzedaje duży wczesny kupujący"
-    ser = [tr(T0 + 5 + i * 10, "sell", f"S{i}", 0.65 + i * 0.01) for i in range(3)]
-    assert dump_signal(ser, T0, "C", early).startswith("seria podobnych")
-    assert dump_signal([tr(T0 + 5, "sell", "X", 0.3), tr(T0 + 9, "sell", "Y", 1.0)], T0, "C", early) is None
+    early = {"E1", "E2", "E3"}
+    assert dump_signal([tr(T0 + 5, "sell", "C", 0.01)], T0, "C", early).startswith("T1")
+    assert dump_signal([tr(T0 + 5, "sell", "E1", 0.1)], T0, "C", early) is None  # jeden wczesny - zwykla realizacja zysku
+    assert dump_signal([tr(T0 + 5 + i * 5, "sell", f"E{i + 1}", 0.1) for i in range(3)], T0, "C", early).startswith("T2")
+    assert dump_signal([tr(T0 + 5 + i * 10, "sell", f"E{i + 1}", 0.1) for i in range(3)], T0, "C", early) is None  # > 15 s
+    ser = [tr(T0 + 5 + i * 5, "sell", f"S{i}", 0.2) for i in range(5)]
+    assert dump_signal(ser, T0, "C", early, 0.0, lambda a: True).startswith("T3")
+    assert dump_signal(ser, T0, "C", early, 0.2, lambda a: True) is None  # cena juz sie ruszyla - to nie ciche rozdzielanie
+    assert dump_signal(ser, T0, "C", early, 0.0, lambda a: False) is None  # stare portfele - zwykly handel
 
 
 def test_buyer_rate_ratio_kelly():
@@ -37,8 +40,9 @@ def test_buyer_rate_ratio_kelly():
     assert new_buyer_rate(trades, T0 + 9, set()) == 10 and new_buyer_rate(trades, T0 + 9, {"N9"}) == 9
     assert buy_sell_ratio(trades + [tr(T0 + 5, "sell", "Z", 2.0)], T0, T0 + 9) == 0.5
     assert kelly_stake([0.1] * 50, 5, 72) == 5  # za malo transakcji
-    assert kelly_stake([0.2, 0.1] * 60, 5, 72) == 10  # istotna przewaga -> maks. 2x
-    assert kelly_stake([0.5, -0.5] * 60, 5, 72) == 5  # brak przewagi
+    assert kelly_stake([0.2, 0.1] * 60, 5, 72) == 5  # < 200 transakcji - stala stawka
+    assert kelly_stake([0.2, 0.1] * 110, 5, 72) == 10  # istotna przewaga -> maks. 2x
+    assert kelly_stake([0.5, -0.5] * 110, 5, 72) == 5  # brak przewagi
 
 
 def test_memory(tmp_path):
@@ -100,6 +104,9 @@ class Ex:
     def exec_price(self, mint, amount, dec, ttl):
         return self.px
 
+    def rpc(self, method, params):  # kazdy portfel 'swiezy' (2 transakcje, przed chwila)
+        return [{"blockTime": T0 + 30}, {"blockTime": T0 + 31}], None
+
 
 def bot(tmp_path):
     a = parser().parse_args(["--dir", str(tmp_path), "--latency-s", "0", "--fee-lamports", "0", "--emergency-tip-lamports", "0"])
@@ -116,11 +123,14 @@ def test_full_cycle_entry_b_and_dump_exit(tmp_path):
     assert all(len(s[k]["open"]) == 1 for k in ("BR", "BM", "BS")) and not s["AR"]["open"]
     p = s["BR"]["open"][0]
     assert p["live"]["sol_in"] == 50_000_000 and abs(p["entry"] - 0.01) < 1e-9
-    m.trades += [tr(T0 + 40 + i * 5, "sell", f"D{i}", 0.65) for i in range(3)]  # rozdzielanie podazy
+    m.trades += [tr(T0 + 40 + i * 4, "sell", f"D{i}", 0.65) for i in range(5)]  # rozdzielanie podazy (cena plaska, swieze portfele)
     clk.t = T0 + 60
     b.step()
-    assert not s["BR"]["open"] and s["BR"]["closed"][0]["reason"].startswith("zrzut: seria podobnych")
-    assert "CRE" in b.mem.d["bad"] and json.loads((tmp_path / "v3sim_summary.json").read_text(encoding="utf-8"))["strategies"]
+    assert not s["BR"]["open"] and s["BR"]["closed"][0]["reason"].startswith("zrzut: T3")
+    assert s["BR0"]["open"]  # wariant kontrolny bez wyjscia przed zrzutem trzyma dalej
+    assert "CRE" in b.mem.d["bad_creators"]
+    rows = [json.loads(x) for x in next((tmp_path / "research" / "v3_shadow").glob("*.jsonl")).read_text(encoding="utf-8").splitlines()]
+    assert {r["kind"] for r in rows} == {"check", "exec"} and any(r["kind"] == "check" and r["pass"] for r in rows) and json.loads((tmp_path / "v3sim_summary.json").read_text(encoding="utf-8"))["strategies"]
 
 
 def test_entry_filters_creator_and_roundtrip(tmp_path):

@@ -608,6 +608,17 @@ def test_runner_auto_uses_simulation(tmp_path):
     (tmp_path / "realpaper_summary.json").write_text(json.dumps(sim))
     LP.save(tmp_path, {**DEF, "profiles": ["auto"], "pump_only": True}, 20)
     r.step()
+    assert not r.active and r.auto["top2"] == ["gradbot:v0"]  # histereza: pierwsza ocena - jeszcze nie gra
+    r.auto["ts"] = 0
+    r.step()
     assert r.active == {"gradbot:v0"} and r.auto["pick"] == "gradbot:v0"
     s = json.loads((tmp_path / "livepart_summary.json").read_text(encoding="utf-8"))
     assert s["entry_rule"].startswith("AUTO:")
+
+
+def test_auto_choose_hysteresis():
+    assert LP.auto_choose(["a", "b"], None, None) is None
+    assert LP.auto_choose(["a", "b"], ["b", "c"], None) == "b"
+    assert LP.auto_choose(["c", "a"], ["c", "x"], "a") == "a"  # poprzednia nadal z przewaga i w top-2 - zostaje
+    assert LP.auto_choose(["c", "d"], ["c", "x"], "a") == "c"
+    assert LP.auto_choose([], ["c"], "a") is None

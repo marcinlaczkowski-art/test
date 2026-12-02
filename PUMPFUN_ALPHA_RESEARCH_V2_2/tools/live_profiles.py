@@ -79,23 +79,45 @@ def active_ids(cfg):
     return list(PROFILES) if ALL in cfg["profiles"] else list(cfg["profiles"])
 
 
-def auto_pick(closed_by_key, now, window_h=6.0, min_n=30, group=None):
-    """Najlepsza strategia z wynikow symulacji: {klucz: [(exit_ts, pnl_usd, grupa)]} -> (klucz albo None, opis).
-    Warunki: >= min_n zamknietych w oknie, srednia > 0 i dolna granica (90%) > 0; zwyciezca = najwiekszy wynik laczny."""
-    import math
-    import statistics
-    best, info = None, []
+def bootstrap_low(xs, n=1000, q=0.10, seed=7):
+    """Dolna granica sredniej z bootstrapu (domyslnie 10. percentyl - jednostronnie 90%)."""
+    import random
+    rnd = random.Random(seed)
+    means = sorted(sum(rnd.choice(xs) for _ in xs) / len(xs) for _ in range(n))
+    return means[int(q * n)]
+
+
+def auto_rank(closed_by_key, now, window_h=6.0, min_n=30, group=None):
+    """Strategie z przewaga, od najlepszej: {klucz: [(exit_ts, pnl_usd, grupa)]} -> ([klucze], opis).
+    Warunki: >= min_n zamknietych w oknie i dolna granica bootstrapu sredniej (90%) > 0; kolejnosc - wynik laczny."""
+    ok, info = [], []
     for k, rows in closed_by_key.items():
         xs = [p for t, p, g in rows if now - t <= window_h * 3600 and (group is None or g == group)]
         if len(xs) < min_n:
             info.append(f"{k}: {len(xs)} transakcji (za mało)")
             continue
-        m, sd = statistics.mean(xs), statistics.pstdev(xs)
-        lo = m - 1.64 * sd / math.sqrt(len(xs))
+        lo = bootstrap_low(xs)
         info.append(f"{k}: {len(xs)} transakcji, wynik ${sum(xs):+.2f}, dolna granica {lo:+.3f}")
-        if m > 0 and lo > 0 and (best is None or sum(xs) > best[1]):
-            best = (k, sum(xs))
-    return (best[0] if best else None), info
+        if lo > 0:
+            ok.append((sum(xs), k))
+    return [k for _, k in sorted(ok, reverse=True)], info
+
+
+def auto_pick(closed_by_key, now, window_h=6.0, min_n=30, group=None):
+    r, info = auto_rank(closed_by_key, now, window_h, min_n, group)
+    return (r[0] if r else None), info
+
+
+def auto_choose(ranked, prev_top2, prev_pick):
+    """Histereza: nowa strategia tylko, gdy jest w top-2 teraz i w poprzedniej ocenie; inaczej poprzednia (jesli nadal ma przewage);
+    gdy zadna - brak (bot nie kupuje)."""
+    top2 = ranked[:2]
+    stable = [k for k in top2 if k in (prev_top2 or [])]
+    if prev_pick in top2:  # obecna nadal w czolowce - bez zmiany (mniej przeskakiwania)
+        return prev_pick
+    if stable:
+        return stable[0]
+    return prev_pick if prev_pick in ranked else None
 
 
 def load(d, max_stake, name="livepart"):
