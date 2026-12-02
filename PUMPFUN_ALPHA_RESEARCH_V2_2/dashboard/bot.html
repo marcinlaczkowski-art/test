@@ -43,16 +43,9 @@
   <a href="/">Radar wzrostów</a>
   <a id="nav-holdbot" href="bot.html">Bot TRZYMA SIĘ</a>
   <a id="nav-holddip" href="bot.html?bot=holddip">TRZYMA SIĘ — dołki</a>
-  <a id="nav-popbot" href="bot.html?bot=popbot">Bot popularne</a>
-  <a id="nav-popfast" href="bot.html?bot=popfast">Popularne — szybki</a>
-  <a id="nav-popstream" href="bot.html?bot=popstream">Popularne — strumień 1 s</a>
-  <a id="nav-popsafe" href="bot.html?bot=popsafe">Popularne — z potwierdzeniem</a>
-  <a id="nav-popstop" href="bot.html?bot=popstop">Popularne — stop-loss −30%</a>
   <a id="nav-gradbot" href="bot.html?bot=gradbot">Świeże PumpSwap</a>
   <a id="nav-gradsafe" href="bot.html?bot=gradsafe">Świeże PumpSwap — bez przegrzanych</a>
   <a id="nav-gradpart" href="bot.html?bot=gradpart">Świeże PumpSwap — zysk częściami</a>
-  <a id="nav-poppart" href="bot.html?bot=poppart">Popularne szybki — zysk częściami</a>
-  <a id="nav-moverbot" href="bot.html?bot=moverbot">Najwięksi gracze</a>
   <a href="forensics.html#paper">Ręczny papier</a>
   <a href="forensics.html#launch">Ustawione launche</a>
   <a href="forensics.html#cases">Przypadki</a>
@@ -102,7 +95,7 @@ const tok = p => `<a href="https://pump.fun/coin/${encodeURIComponent(p.mint)}${
 function table(id, head, rows, empty) {
   document.getElementById(id).innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.length ? rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('') : `<tr><td class="mut" colspan="${head.length}">${empty}</td></tr>`}</tbody>`;
 }
-const BOT = ['holddip', 'popbot', 'popfast', 'popstream', 'popsafe', 'popstop', 'gradbot', 'gradsafe', 'gradpart', 'poppart', 'moverbot'].includes(new URLSearchParams(location.search).get('bot')) ? new URLSearchParams(location.search).get('bot') : 'holdbot';
+const BOT = ['holddip', 'gradbot', 'gradsafe', 'gradpart'].includes(new URLSearchParams(location.search).get('bot')) ? new URLSearchParams(location.search).get('bot') : 'holdbot';
 const POP = !['holdbot', 'holddip'].includes(BOT);
 if (BOT === 'holddip') { document.getElementById('title').textContent = 'Bot TRZYMA SIĘ — dołki'; document.title = 'PUMPFUN Bot TRZYMA SIĘ dołki'; document.getElementById('cmpnote').textContent = 'Kopia bota TRZYMA SIĘ (te same sygnały z radaru, stawka i koszty). Strategie „na dołku” po sprzedaży nie kupują od razu (oryginał kupował 20–70 s po sprzedaży, prawie po cenie sprzedaży), tylko czekają na dołek: cena spada co najmniej 5% od szczytu z ostatnich 10 min, potem odbija od dołka o 2–30% i ostatnia świeca rośnie (świece 15 s z pump.fun, szukanie do 6 h po sprzedaży). Obok gra „+10% i koniec” bez ponownych wejść. Brak historii świec 15 s — wynik pokaże papier na żywo.'; }
 document.getElementById('nav-' + BOT).classList.add('active');

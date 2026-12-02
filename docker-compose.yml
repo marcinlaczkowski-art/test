@@ -1,20 +1,15 @@
 # PUMPFUN radar on the VPS (observation only: no keys, no real transactions).
 # - forensics: every new pump.fun launch (bundle, dispersal, funding) - also the launch feed for the radar.
 # - radar: coins rising / holding right now (Solana + Elysium) - the site root.
-# - holdbot: paper trading on "TRZYMA SIE" signals, 3 parallel strategies (+10%; +10% with re-entries; trailing target).
-# - popbot: paper trading on young (<12 h) coins from pump.fun "Popularne" board with a rising trend (exits: +10% / trailing target).
-# - popfast: the same popular bot with 1-min candles for the trend and prices every 5 s (compared side by side with popbot).
-# - popstream: a copy of popfast that prices Solana coins from the price stream every ~1 s (separate popstream_* files).
-# - popsafe: a copy of popstream comparing immediate entries with entries confirmed after 2 min.
-# - popstop: a copy of popstream comparing no stop-loss with a forced sale at -30% price.
+# - holdbot: paper trading on "TRZYMA SIE" signals, strategy v0 only (+10%; re-entry variants removed 2.12 as losing).
 # - gradbot: fast-trading experiment on Solana coins less than 10 min after migration to PumpSwap (15 min max hold).
-# - moverbot: popstream rules on the pump.fun "movers" list (app tab "Najwieksi gracze").
 # - holddip: copy of holdbot re-entering only on a dip and rebound (15 s candles).
 # - gradsafe: copy of gradbot skipping coins up more than 30% in the last 3 min.
-# - poppart / gradpart: copies of popfast / gradbot taking profit in parts at +50%, +100%, +150%.
+# - gradpart: copy of gradbot taking profit in parts at +50%, +100%, +150% (up to 60 min).
 # - pricestream: per-second prices of watched Solana coins from a Solana node (push, no polling) + tick recording for replay.
 # State lives in the host dir /opt/pumpfun-data (NOT in git): sudo mkdir -p /opt/pumpfun-data && sudo chown 10001 /opt/pumpfun-data
-# Removed in December 2026 (no edge in live paper results or inactive): paper (30-day V2.2 model), velocity scanner, operator tracker.
+# Removed in December 2026 (no edge in live paper results or inactive): paper (30-day V2.2 model), velocity scanner, operator tracker,
+# and on 2.12 the losing popular-list bots (popbot, popfast, popstream, popsafe, popstop, poppart) and moverbot.
 # - web: static dashboards behind the existing Traefik (project n8n, network n8n_default).
 services:
   # Forensics: bundled launches (create-slot bundle, token dispersal, funding) + dead-token revivals (observation only)
@@ -51,91 +46,16 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
-  # Hold bot: PAPER trading on radar "TRZYMA SIE" signals (strategies v0/v1/v3, no stop-loss) - no keys, no real transactions
+  # Hold bot: PAPER trading on radar "TRZYMA SIE" signals (strategy v0: +10%, no stop-loss) - no keys, no real transactions
   holdbot:
     build:
       context: .
       dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/hold_bot.py", "--dir", "/data/paper"]
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/hold_bot.py", "--dir", "/data/paper", "--strategies", "v0"]
     restart: unless-stopped
     environment:
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
-    volumes:
-      - /opt/pumpfun-data:/data
-    mem_limit: 128m
-    cpus: 0.2
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
-  # Popular bot: PAPER trading on young coins from pump.fun "Popularne" board with a rising trend (v0 +10%, v3 trailing) - no keys, no real transactions
-  popbot:
-    build:
-      context: .
-      dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/pop_bot.py", "--dir", "/data/paper"]
-    restart: unless-stopped
-    volumes:
-      - /opt/pumpfun-data:/data
-    mem_limit: 128m
-    cpus: 0.2
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
-  # Fast variant of the popular bot: 1-min candles for the trend, open positions priced every 5 s (PAPER, separate popfast_* files)
-  popfast:
-    build:
-      context: .
-      dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/pop_bot.py", "--dir", "/data/paper", "--name", "popfast", "--res", "1m", "--interval", "5"]
-    restart: unless-stopped
-    volumes:
-      - /opt/pumpfun-data:/data
-    mem_limit: 128m
-    cpus: 0.2
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
-  # Copy of popfast using the price stream (1 s loop); existing bots are unchanged (they do not read the stream)
-  popstream:
-    build:
-      context: .
-      dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/pop_bot.py", "--dir", "/data/paper", "--name", "popstream", "--res", "1m", "--interval", "1", "--use-stream", "--api-price-every", "5"]
-    restart: unless-stopped
-    volumes:
-      - /opt/pumpfun-data:/data
-    mem_limit: 128m
-    cpus: 0.2
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
-  # Copy of popstream with entry confirmation strategies (c0, c3: buy only if price after 2 min >= signal price) next to v0, v3
-  popsafe:
-    build:
-      context: .
-      dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/pop_bot.py", "--dir", "/data/paper", "--name", "popsafe", "--res", "1m", "--interval", "1", "--use-stream", "--api-price-every", "5", "--strategies", "v0,v3,c0,c3"]
-    restart: unless-stopped
-    volumes:
-      - /opt/pumpfun-data:/data
-    mem_limit: 128m
-    cpus: 0.2
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
-  # Copy of popstream with forced sale at -30% price (s0, s3) next to v0, v3 without stop-loss
-  popstop:
-    build:
-      context: .
-      dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/pop_bot.py", "--dir", "/data/paper", "--name", "popstop", "--res", "1m", "--interval", "1", "--use-stream", "--api-price-every", "5", "--strategies", "v0,v3,s0,s3"]
-    restart: unless-stopped
     volumes:
       - /opt/pumpfun-data:/data
     mem_limit: 128m
@@ -159,22 +79,7 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
-  # Biggest gainers bot: same rules as popstream, coins from the pump.fun "movers" list (app tab "Najwieksi gracze")
-  moverbot:
-    build:
-      context: .
-      dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/mover_bot.py", "--dir", "/data/paper"]
-    restart: unless-stopped
-    volumes:
-      - /opt/pumpfun-data:/data
-    mem_limit: 128m
-    cpus: 0.2
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
-  # Copy of the hold bot: same radar signals, re-entries only on a dip and rebound (15 s candles) instead of right after the sale
+  # Copy of the hold bot: same radar signals, re-entries only on a dip and rebound (15 s candles)
   holddip:
     build:
       context: .
@@ -204,21 +109,6 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
-  # Copy of popfast with partial take-profit: 1/3 at +50%, 1/3 at +100%, rest at +150% (p1: rest protected at +10%)
-  poppart:
-    build:
-      context: .
-      dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/pop_bot.py", "--dir", "/data/paper", "--name", "poppart", "--res", "1m", "--interval", "5", "--strategies", "p0,p1"]
-    restart: unless-stopped
-    volumes:
-      - /opt/pumpfun-data:/data
-    mem_limit: 128m
-    cpus: 0.2
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
   # Copy of gradbot with partial take-profit (+50/+100/+150%), up to 60 min in a position
   gradpart:
     build:
@@ -235,7 +125,7 @@ services:
       options: { max-size: "10m", max-file: "3" }
 
   # Price stream (read-only): Solana accountSubscribe on bonding curves / PumpSwap pool reserves of watched coins
-  # (young Popularne coins + open bot positions) -> stream_prices.json (~1 s) and ticks/ for strategy replay.
+  # (fresh PumpSwap coins + open bot positions) -> stream_prices.json (~1 s) and ticks/ for strategy replay.
   # Optional own node (e.g. Helius free plan): put SOLANA_WS / SOLANA_RPC (URLs with key) in /opt/pumpfun/.env
   pricestream:
     build:

@@ -49,7 +49,7 @@ def test_decoders():
 
 
 def test_watchlist_solana_young_and_open_positions(tmp_path):
-    (tmp_path / "popbot_summary.json").write_text(json.dumps({
+    (tmp_path / "gradbot_summary.json").write_text(json.dumps({
         "watch": [{"mint": "A", "chain": SOL, "symbol": "A", "complete": False}, {"mint": "E", "chain": "eip155:56"}],
         "strategies": [{"open": [{"mint": "B", "chain": SOL, "symbol": "B"}]}]}))
     (tmp_path / "holdbot_summary.json").write_text(json.dumps({"strategies": [{"open": [{"mint": "C", "chain": SOL}]}]}))
@@ -88,7 +88,7 @@ def _notify(s, account, data, sub_id):
 def test_curve_coin_ticks_and_prices_file(tmp_path):
     curve = bonding_curve_address(JELLY)
     s = _stream(tmp_path, {curve: (PUMP_PROGRAM, curve_bytes(800_000_000 * 10 ** 6, 40 * 10 ** 9))})
-    (tmp_path / "popbot_summary.json").write_text(json.dumps({"watch": [{"mint": JELLY, "chain": SOL, "symbol": "JELLY"}]}))
+    (tmp_path / "gradbot_summary.json").write_text(json.dumps({"watch": [{"mint": JELLY, "chain": SOL, "symbol": "JELLY"}]}))
     s.sync_watch()
     assert s.subs[curve]["role"] == "curve" and s.ws.sent[0]["method"] == "accountSubscribe"
     _notify(s, curve, curve_bytes(800_000_000 * 10 ** 6, 40 * 10 ** 9), 7)
