@@ -231,3 +231,25 @@ def test_seed_from_forensics_rigged_launches():
          {"mint": "OK", "ts": T0, "score": 0, "creator": "GOOD", "bundle_wallets": ["X"]}]
     assert add_forensics(seed, det, L) == 2
     assert set(seed["bad_creators"]) == {"CR", "CR2"} and set(seed["bad"]) == {"B1", "B2", "F1"} and "fundator" in det["F1"]["roles"][0]
+
+
+def test_partial_variants_levels_and_time_limits(tmp_path):
+    b, clk, m, ex = bot(tmp_path)
+    m.trades = [tr(T0 + 1 + i, "buy", f"W{i}", 0.4, px=1 + i / 20) for i in range(20)]
+    clk.t = T0 + 31
+    b.step()
+    s = b.st["strategies"]
+    assert all(len(s[k]["open"]) == 1 for k in ("BP2", "BP5", "BP30", "BP60"))
+    ex.px = 0.0155  # +55%: 1/3 sprzedane we wszystkich
+    clk.t += 5
+    b.step()
+    assert all(s[k]["open"][0]["levels"] == 1 for k in ("BP5", "BP30", "BP60"))
+    clk.t = T0 + 31 + 125  # po 2 min: BP2 sprzedaje reszte, BP5 trzyma
+    b.step()
+    assert not s["BP2"]["open"] and s["BP2"]["closed"][0]["reason"].startswith("limit czasu 2 min") and s["BP5"]["open"]
+    ex.px = 0.026  # +160%: reszta sprzedana w pozostalych
+    clk.t += 5
+    b.step()
+    b.step()
+    b.step()
+    assert not s["BP60"]["open"] and s["BP60"]["closed"][0]["live"]["pnl_usd"] > 0

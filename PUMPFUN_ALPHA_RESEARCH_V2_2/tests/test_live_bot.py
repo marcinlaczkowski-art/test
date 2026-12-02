@@ -245,10 +245,10 @@ def test_runner_default_strategy_and_all(tmp_path):
     r.step()
     assert opened(r) == {"gradpart2:p1": ["NEW"]}  # domyslnie ostry filtr: LATE (4 min po migracji) odpada
     s = json.loads((tmp_path / "livepart_summary.json").read_text(encoding="utf-8"))
-    assert s["config"]["profiles"] == ["gradpart2:p1"] and len(s["profiles"]) == 12 and s["strategies"][0]["active"]
+    assert s["config"]["profiles"] == ["gradpart2:p1"] and len(s["profiles"]) == len(LP.PROFILES) and s["strategies"][0]["active"]
     LP.save(tmp_path, {**DEF, "profiles": ["all"], "max_open": 5}, 20)
     r.step()
-    assert r.open_count() == 5 and len(r.bots) == 12  # wszystkie strategie, limit otwartych lacznie
+    assert r.open_count() == 5 and len(r.bots) == len(LP.PROFILES)  # wszystkie strategie, limit otwartych lacznie
 
 
 def test_runner_stop_keeps_selling_and_switch_keeps_open(tmp_path):
@@ -455,7 +455,7 @@ def test_realpaper_static_runner(tmp_path):
     m.board, m.price["NEW"] = [("NEW", SOL, 1.5, "POOL1", 300)], 1.0
     r.step()
     s = json.loads((tmp_path / "realpaper_summary.json").read_text(encoding="utf-8"))
-    assert s["bot"] == "realpaper" and len(r.active) == 12 and r.open_count() >= 6 and s["sim"]["static"]
+    assert s["bot"] == "realpaper" and len(r.active) == len(LP.PROFILES) and r.open_count() >= 6 and s["sim"]["static"]
     assert (tmp_path / "realpaper-gradbot-v0_state.json").exists() and not (tmp_path / "livepart_summary.json").exists()
 
 

@@ -65,6 +65,9 @@ ENTRIES = {"A": "migracja (2–8 s)", "B": "potwierdzenie (+30 s)"}
 EXITS = {"R": "+50% albo 2 min", "M": "mikrostruktura (napływ kupujących)", "S": "skalowanie +25/+50% + 10% na loterię"}
 STRATS = {f"{e}{x}": f"{ENTRIES[e]} — {EXITS[x]}" for e in ENTRIES for x in EXITS}
 STRATS["BR0"] = f"{ENTRIES['B']} — {EXITS['R']} — BEZ wyjścia przed zrzutem (kontrola)"
+PART_LIMITS = {"BP2": 120, "BP5": 300, "BP30": 1800, "BP60": 3600}  # czesci +50/+100/+150%, reszta po limicie czasu
+for _k, _s in PART_LIMITS.items():
+    STRATS[_k] = f"{ENTRIES['B']} — 1/3 przy +50%, 1/3 przy +100%, reszta przy +150% albo po {_s // 60} min"
 # porownanie pierwotne (zadeklarowane przed startem, reports/V3_PREREGISTRATION.md): BR vs BR0, lacznie pump.fun + inne
 PRIMARY = ("BR", "BR0")
 
@@ -484,6 +487,8 @@ class V3Bot:
                         self.sell(s, p, 1.0, "cel +50%", now, final=True)
                     elif held >= 120:
                         self.sell(s, p, 1.0, "limit czasu 2 min", now, final=True)
+                elif key in PART_LIMITS:
+                    self.parts(s, p, r, held, now, PART_LIMITS[key])
                 elif ex == "M":
                     self.micro(s, p, c, tr, r, held, now)
                 else:
@@ -506,6 +511,16 @@ class V3Bot:
             p["dip"] = None
         if held >= 300:
             self.sell(s, p, 1.0, "limit czasu 5 min", now, final=True)
+
+    def parts(self, s, p, r, held, now, limit):
+        """1/3 przy +50%, 1/3 przy +100%, reszta przy +150%; po limicie czasu sprzedaz reszty."""
+        for lvl, (target, frac) in enumerate(((0.5, 1 / 3), (1.0, 1 / 3), (1.5, 1.0))):
+            if p["levels"] == lvl and r >= target:
+                p["levels"] = lvl + 1
+                self.sell(s, p, frac, f"+{target:.0%}: {'reszta' if lvl == 2 else '1/3 pozycji'}", now, final=lvl == 2)
+                return
+        if held >= limit:
+            self.sell(s, p, 1.0, f"limit czasu {limit // 60} min" + (f" (po {p['levels']}. realizacji)" if p["levels"] else ""), now, final=True)
 
     def scale(self, s, p, r, held, now):
         if p["levels"] == 0 and r >= 0.25:
@@ -576,6 +591,10 @@ class V3Bot:
                          "memory": {"bad": len(self.mem.d["bad"]), "good": len(self.mem.d["good"]), "bad_names": len(self.mem.d["bad_names"])}}}
 
     def rule_text(self, k):
+        if k in PART_LIMITS:
+            return (f"wejście: {ENTRIES['B']} • wyjście: 1/3 przy +50%, 1/3 przy +100%, reszta przy +150%, najpóźniej po {PART_LIMITS[k] // 60} min "
+                    f"• wyjście alarmowe przed zrzutem (T1/T2/T3) • kapitał {self.a.capital_sol:g} SOL, dzienny limit straty {self.a.daily_loss_frac:.0%}, "
+                    f"maks. {self.a.max_open} otwartych, 3 straty z rzędu → {self.a.pause_s // 60:.0f} min pauzy")
         return (f"wejście: {ENTRIES[k[0]]} • wyjście: {EXITS[k[1]]} • {'BEZ wyjścia przed zrzutem (kontrola)' if k == 'BR0' else 'wyjście alarmowe przed zrzutem (T1/T2/T3)'} • kapitał {self.a.capital_sol:g} SOL, "
                 f"dzienny limit straty {self.a.daily_loss_frac:.0%}, maks. {self.a.max_open} otwartych, 3 straty z rzędu → {self.a.pause_s // 60:.0f} min pauzy "
                 f"• stawka ${self.a.stake:g} (pół Kelly dopiero po 200 transakcjach z istotnym zyskiem), wpływ na cenę ≤ {self.a.max_impact:.0%}")
