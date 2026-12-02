@@ -40,6 +40,10 @@ POP_STRATEGIES = {
     # z wymuszona sprzedaza przy spadku ceny o 30% od wejscia (bot popstop)
     "s0": {"name": "+10% ze stop-lossem −30%", "trail": 0.0, "reentry": False, "stop": 0.30},
     "s3": {"name": "ruchomy cel ze stop-lossem −30%", "trail": 0.10, "reentry": False, "stop": 0.30},
+    # czesciowa realizacja zyskow (boty poppart, gradpart): 1/3 przy +50%, 1/3 przy +100%, reszta przy +150% (po kosztach)
+    "p0": {"name": "częściowo +50/+100/+150%", "trail": 0.0, "reentry": False, "partials": [[0.5, 1 / 3], [1.0, 1 / 3], [1.5, 1 / 3]]},
+    "p1": {"name": "częściowo +50/+100/+150%, reszta chroniona na +10%", "trail": 0.0, "reentry": False,
+           "partials": [[0.5, 1 / 3], [1.0, 1 / 3], [1.5, 1 / 3]], "protect": 0.10},
 }
 
 
