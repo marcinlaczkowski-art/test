@@ -572,3 +572,9 @@ def test_reset_ignored_for_live_bot(tmp_path):
     (tmp_path / "livepart_RESET").write_text("1")
     r.step()
     assert r.open_count() == 1 and not (tmp_path / "archive").exists()
+
+
+def test_reset_endpoint_for_both_simulations(tmp_path):
+    app = ConfigApp(tmp_path, "sekretne-haslo", 20)
+    assert app.reset({"password": "sekretne-haslo"}, "realpaper2")[0] == 200 and (tmp_path / "realpaper2_RESET").exists()
+    assert app.reset({"password": "sekretne-haslo"}, "livepart")[0] == 404 and not (tmp_path / "livepart_RESET").exists()

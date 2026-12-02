@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from tools import live_profiles as LP  # noqa: E402
 
 MAX_BODY = 4096
+RESETTABLE = ("realpaper", "realpaper2")
 FAIL_LIMIT, FAIL_WINDOW_S = 5, 600
 
 
@@ -53,13 +54,15 @@ class ConfigApp:
             return 401, {"error": "złe hasło"}
         return None
 
-    def reset(self, body):
-        """Symulacja realna od nowa: bot przenosi wyniki do archiwum i zaczyna z czysta lista (plik realpaper_RESET)."""
+    def reset(self, body, name="realpaper"):
+        """Symulacja realna od nowa: bot przenosi wyniki do archiwum i zaczyna z czysta lista (plik {name}_RESET)."""
+        if name not in RESETTABLE:
+            return 404, {"error": "brak"}
         with self.lock:
             err = self.check(body, self.clock())
             if err:
                 return err
-            (self.dir / "realpaper_RESET").write_text(str(int(self.clock())), encoding="utf-8")
+            (self.dir / f"{name}_RESET").write_text(str(int(self.clock())), encoding="utf-8")
             return 200, {"ok": True}
 
     def update(self, body):
@@ -103,7 +106,7 @@ def handler(app):
 
         def do_POST(self):  # noqa: N802
             path = self.path.split("?")[0]
-            if path not in ("/api/livepart/config", "/api/realpaper/reset"):
+            if path != "/api/livepart/config" and path not in [f"/api/{n}/reset" for n in RESETTABLE]:
                 return self.send(404, {"error": "brak"})
             n = int(self.headers.get("Content-Length") or 0)
             if n <= 0 or n > MAX_BODY:
@@ -112,7 +115,7 @@ def handler(app):
                 body = json.loads(self.rfile.read(n))
             except (ValueError, UnicodeDecodeError):
                 return self.send(400, {"error": "zły JSON"})
-            self.send(*(app.reset(body) if path == "/api/realpaper/reset" else app.update(body)))
+            self.send(*(app.reset(body, path.split("/")[2]) if path.endswith("/reset") else app.update(body)))
 
         def log_message(self, fmt, *args):  # bez hasel i tresci zapytan w logach
             sys.stderr.write(f"{self.log_date_time_string()} {self.command} {self.path.split('?')[0]}\n")
