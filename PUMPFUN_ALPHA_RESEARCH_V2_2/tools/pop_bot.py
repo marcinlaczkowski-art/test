@@ -77,6 +77,8 @@ class PopBot(HoldBot):
     NAME = "popbot"
     TITLE = "Bot POPULARNE"
     STRATS = POP_STRATEGIES
+    BOARD_URL = BOARD  # lista monet - inne boty (np. moverbot) podmieniaja ja na inna zakladke pump.fun
+    LIST_NAME = "Popularne"
 
     def __init__(self, d, a, get=None, alerts=None):
         super().__init__(d, a, get, alerts)
@@ -85,7 +87,7 @@ class PopBot(HoldBot):
         self.win_short, self.win_long = f"{4 * mins:g} min", f"{12 * mins:g} min"
         self.act_n = 3600 // self.slot  # filtr ruchu ceny zawsze z ostatniej godziny
         self.act_min = math.ceil(a.min_active_bars / 12 * self.act_n)
-        self.ENTRY_RULE = (f"moneta z listy Popularne młodsza niż {a.max_age_h:g} h, MC ≥ ${a.min_mc / 1000:g}k, obrót 1 h ≥ ${a.min_vol_1h / 1000:g}k, "
+        self.ENTRY_RULE = (f"moneta z listy {self.LIST_NAME} młodsza niż {a.max_age_h:g} h, MC ≥ ${a.min_mc / 1000:g}k, obrót 1 h ≥ ${a.min_vol_1h / 1000:g}k, "
                            f"płynność ≥ ${a.min_liq / 1000:g}k, ≥ {a.min_holders} posiadaczy, top 10 ≤ {a.max_top10:.0%}, "
                            f"szybka (zakres ceny w 1 h ≥ {a.min_range_1h:.0%}, obrót w ≥ {self.act_min}/{self.act_n} świecach {self.res}), "
                            f"trend ROSNĄCY (świece {self.res}, okna {self.win_short} i {self.win_long}); sprzedaż najpóźniej po {a.max_hold_h:g} h; po sprzedaży kupuje ponownie, jeśli trend dalej rośnie")
@@ -99,9 +101,9 @@ class PopBot(HoldBot):
         if now < self.next_board:
             return []
         self.next_board = now + self.a.board_every
-        rows = board_coins(self.get(f"{BOARD}?limit={self.a.top}"), self.a.top)
+        rows = board_coins(self.get(f"{self.BOARD_URL}?limit={self.a.top}"), self.a.top)
         if not rows:
-            log("lista Popularne niedostepna - pomijam cykl")
+            log(f"lista {self.LIST_NAME} niedostepna - pomijam cykl")
             return []
         first_read = not self.st["board"]["ts"]
         self.st["board"]["ts"] = int(now)
@@ -138,7 +140,7 @@ class PopBot(HoldBot):
                           "buy": not why, "why_not": why})
             if not why:
                 out.append({"mint": m, "chain": ch, "symbol": sym,
-                            "reason": f"Popularne #{rank}, {age_h:.1f} h, MC ${(c.get('usd_market_cap') or 0) / 1000:.0f}k, "
+                            "reason": f"{self.LIST_NAME} #{rank}, {age_h:.1f} h, MC ${(c.get('usd_market_cap') or 0) / 1000:.0f}k, "
                                       f"trend {f['label']} {f['score']}/6"})
         self.watch = watch
         return out

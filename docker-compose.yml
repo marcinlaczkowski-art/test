@@ -8,6 +8,7 @@
 # - popsafe: a copy of popstream comparing immediate entries with entries confirmed after 2 min.
 # - popstop: a copy of popstream comparing no stop-loss with a forced sale at -30% price.
 # - gradbot: fast-trading experiment on Solana coins less than 10 min after migration to PumpSwap (15 min max hold).
+# - moverbot: popstream rules on the pump.fun "movers" list (app tab "Najwieksi gracze").
 # - pricestream: per-second prices of watched Solana coins from a Solana node (push, no polling) + tick recording for replay.
 # State lives in the host dir /opt/pumpfun-data (NOT in git): sudo mkdir -p /opt/pumpfun-data && sudo chown 10001 /opt/pumpfun-data
 # Removed in December 2026 (no edge in live paper results or inactive): paper (30-day V2.2 model), velocity scanner, operator tracker.
@@ -146,6 +147,21 @@ services:
       context: .
       dockerfile: Dockerfile.paper
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/grad_bot.py", "--dir", "/data/paper"]
+    restart: unless-stopped
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 128m
+    cpus: 0.2
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Biggest gainers bot: same rules as popstream, coins from the pump.fun "movers" list (app tab "Najwieksi gracze")
+  moverbot:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/mover_bot.py", "--dir", "/data/paper"]
     restart: unless-stopped
     volumes:
       - /opt/pumpfun-data:/data

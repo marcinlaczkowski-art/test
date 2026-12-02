@@ -139,3 +139,27 @@ def test_stop_loss_strategy_sells_at_minus_30(tmp_path):
     s = json.loads((tmp_path / "popstop_summary.json").read_text(encoding="utf-8"))
     assert next(x for x in s["strategies"] if x["key"] == "s0")["rules"]["stop_loss"] == 0.3
     assert next(x for x in s["strategies"] if x["key"] == "v0")["rules"]["stop_loss"] is None
+
+
+def test_mover_bot_reads_movers_list(tmp_path):
+    from tools.mover_bot import MoverBot, parser as mover_parser
+    m = Market("/coins/boards/movers")
+    b = MoverBot(tmp_path, mover_parser().parse_args(["--dir", str(tmp_path), "--board-every", "0"]), get=m.get, alerts=Alerts())
+    b.trend_ttl = 0
+    now = time.time()
+    m.get_orig = m.get
+
+    def get(url):
+        if "/coins/boards/movers" in url:
+            return {"coins": [{"mint": x, "chain_id": SOL, "symbol": x, "created_timestamp": (now - 3600) * 1000, "usd_market_cap": mc,
+                               "volume_1h_usd": 20000, "canonical_pool_liquidity_usd": 30000, "holder_count": 400,
+                               "top10_share_bps": 2500, "security_verdict": {"verdict": "allow"}} for x, mc in (("BIG", 80000), ("TINY", 5000))]}
+        assert "/boards/trending" not in url
+        return m.get_orig(url)
+    b.get = get
+    m.shape["BIG"] = [1.05 ** i for i in range(40)]
+    m.price.update(BIG=1.0, TINY=1.0)
+    b.step()
+    assert [p["mint"] for p in S(b, "v0")["open"]] == ["BIG"] and "Najwięksi gracze #1" in S(b, "v0")["open"][0]["why"]
+    s = json.loads((tmp_path / "moverbot_summary.json").read_text(encoding="utf-8"))
+    assert s["title"] == "Bot NAJWIĘKSI GRACZE" and b.a.use_stream and b.a.res == "1m"
