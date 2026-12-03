@@ -52,6 +52,48 @@ GRAD_STRATEGIES = {
 }
 
 
+CURVE_VENUES = ("pump", "pump_fun", "pumpfun", "bonding_curve", "meteora_dbc")
+
+
+def trade_pool(get, chain, mint, grad_ts):
+    """Pula po migracji (adres, gielda) z ostatnich transakcji pump.fun - od 3.12.2026 lista 'graduated' nie podaje juz
+    pump_swap_pool / pool_address. Transakcja po migracji (>= grad_ts - 5 s), nie na krzywej."""
+    j = get(f"{PF}/trades/{chain}/{mint}?limit=20")
+    for t in ((j or {}).get("trades") or []) if isinstance(j, dict) else []:
+        addr, venue = (t.get("pool") or {}).get("address"), str(t.get("venue") or "")
+        if addr and (t.get("blockTimeMs") or 0) / 1000 >= grad_ts - 5 and venue not in CURVE_VENUES and "curve" not in venue:
+            return addr, venue
+    return None, None
+
+
+class PoolCache:
+    """Pule z transakcji: znaleziona zapamietana na stale (48 h), brak - ponowna proba po 15 s."""
+
+    def __init__(self, get):
+        self.get, self.hit, self.miss = get, {}, {}
+
+    def __call__(self, c, grad_ts, now):
+        if c.get("pump_swap_pool"):
+            return c["pump_swap_pool"], "pump_amm"
+        if c.get("pool_address"):
+            return c["pool_address"], None
+        m = c["mint"]
+        if m in self.hit:
+            return self.hit[m][1:]
+        if now - self.miss.get(m, 0) < 15:
+            return None, None
+        pool, venue = trade_pool(self.get, c.get("chain_id"), m, grad_ts)
+        if pool:
+            self.hit[m] = (now, pool, venue)
+            for k in [k for k, v in self.hit.items() if now - v[0] > 48 * 3600]:
+                del self.hit[k]
+        else:
+            self.miss[m] = now
+            if len(self.miss) > 2000:
+                self.miss = {k: v for k, v in self.miss.items() if now - v < 60}
+        return pool, venue
+
+
 def momentum(bars, n):
     """Zmiana ceny w ostatnich n swiecach (zamkniecie ostatniej / zamkniecie n swiec wczesniej - 1) albo None."""
     if not bars or len(bars) < n + 1 or bars[-1 - n][3] <= 0:
@@ -106,13 +148,17 @@ class GradBot(PopBot):
         for rank, c in rows:
             grad_ts = (c.get("graduated_timestamp") or 0) / 1000
             grad_min = (now - grad_ts) / 60 if grad_ts else None
-            pool = c.get("pump_swap_pool") or c.get("pool_address")
-            if not str(c.get("chain_id", "")).startswith(SOL_PREFIX) or not pool or grad_min is None or grad_min >= self.a.max_grad_min:
-                continue  # tylko Solana z pula PumpSwap, swiezo po migracji
+            if not str(c.get("chain_id", "")).startswith(SOL_PREFIX) or grad_min is None or grad_min >= self.a.max_grad_min:
+                continue  # tylko Solana, swiezo po migracji
+            if not hasattr(self, "pools"):
+                self.pools = PoolCache(self.get)
+            pool, venue = self.pools(c, grad_ts, now)
+            if not pool:
+                continue  # jeszcze bez puli (brak transakcji po migracji) - kolejny odczyt
             m, ch = c["mint"], c["chain_id"]
             sym = (c.get("symbol") or "").strip() or None
             age_h, why = basic_check(c, self.a, now)
-            if getattr(self.a, "pump_only", False) and not (m.endswith("pump") and c.get("pump_swap_pool")):
+            if getattr(self.a, "pump_only", False) and not (m.endswith("pump") and venue == "pump_amm"):
                 why.insert(0, "nie pump.fun (inny launchpad - płynność można wycofać)")
             created_ts = (c.get("created_timestamp") or 0) / 1000
             launch_grad = (grad_ts - created_ts) / 60 if created_ts else None

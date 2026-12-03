@@ -33,7 +33,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from tools.grad_bot import norm_name  # noqa: E402
+from tools.grad_bot import PoolCache, norm_name  # noqa: E402
 from tools.hold_bot import PF, log, stats  # noqa: E402
 from tools.live_bot import CachedGet, day_start, group  # noqa: E402
 from tools.live_exec import WSOL, Executor  # noqa: E402
@@ -306,8 +306,12 @@ class V3Bot:
         j = self.get(f"{PF}/coins/boards/graduated?limit=60")
         for c in (j or {}).get("coins") or [] if isinstance(j, dict) else []:
             t0 = (c.get("graduated_timestamp") or 0) / 1000
-            pool = c.get("pump_swap_pool") or c.get("pool_address")
-            if not str(c.get("chain_id", "")).startswith("solana") or not pool or not t0 or now - t0 > self.a.max_age_s:
+            if not str(c.get("chain_id", "")).startswith("solana") or not t0 or now - t0 > self.a.max_age_s or c.get("mint") in self.coins:
+                continue
+            if not hasattr(self, "pools"):
+                self.pools = PoolCache(self.get)
+            pool, _ = self.pools(c, t0, now)
+            if not pool:
                 continue
             self.coins.setdefault(c["mint"], {"mint": c["mint"], "t0": t0, "creator": c.get("creator"), "symbol": (c.get("symbol") or "").strip() or None,
                                               "pool": pool, "grp": group(c["mint"]), "trades": {}, "done": set(), "why": {}, "seen_buyers": set()})

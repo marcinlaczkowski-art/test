@@ -322,6 +322,7 @@ class LiveBot(GradBot):
 
     def sell_amount(self, p, lv, amount, final):
         r = self.ex.swap(p["mint"], WSOL, amount, max_impact=self.a.max_sell_impact)
+        self.last_sell = r
         if not r.get("ok"):
             self.fail(p, "sprzedaż", r)
             key = f"{p['mint']}:{p['entry_ts']}"
@@ -448,6 +449,20 @@ class LiveBot(GradBot):
                 if y:
                     y["tries"] = x["tries"] + 1
                     y["next"] = now + self.a.retry_every_s * min(y["tries"], 10)
+                    imp = (getattr(self, "last_sell", None) or {}).get("impact")
+                    if imp is not None and imp >= self.a.dead_impact and y["tries"] >= self.a.dead_tries:
+                        self.write_off(p, y, imp)
+
+    def write_off(self, p, x, impact):
+        """Martwa moneta: sprzedaz odrzucana po --dead-tries probach z wplywem na cene >= --dead-impact (pula pusta) - reszta tokenow
+        odpisana na 0 i koniec ponawiania. Na zywo tokeny zostaja w portfelu (spalenie i zwrot kaucji: tools/live_cleanup.py)."""
+        lv = p["live"]
+        self.lv["retry"].remove(x)
+        lv["fills"].append({"ts": int(time.time()), "side": "odpis", "sol": 0, "tokens": lv["tokens_left"], "impact": impact,
+                            "route": None, "sig": None})
+        lv["tokens_left"], lv["written_off"] = 0, True
+        self.finish(p)
+        log(f"[live] {self.profile}: {p.get('symbol') or p['mint'][:8]} odpisana (wpływ {impact:.0%} po {x['tries']} próbach)")
 
     def reconcile(self):
         """Kupna wyslane bez potwierdzenia: po potwierdzeniu - faktyczne kwoty; odrzucone - pozycja usuwana; po --pending-max-s
@@ -862,6 +877,8 @@ def parser():
     ap.add_argument("--max-stake", type=float, default=float(os.environ.get("LIVE_MAX_STAKE") or 20),
                     help="najwyzsza stawka mozliwa do ustawienia na stronie (USD)")
     ap.add_argument("--retry-every-s", type=float, default=15.0, help="co ile s ponawiamy nieudana sprzedaz")
+    ap.add_argument("--dead-tries", type=int, default=20, help="po tylu nieudanych probach sprzedazy martwa moneta jest odpisywana")
+    ap.add_argument("--dead-impact", type=float, default=0.5, help="wplyw na cene (ulamek), od ktorego odrzucona sprzedaz liczy sie jako martwa moneta")
     return ap
 
 
