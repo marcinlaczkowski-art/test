@@ -313,9 +313,7 @@ class V3Bot:
             t0 = (c.get("graduated_timestamp") or 0) / 1000
             if not str(c.get("chain_id", "")).startswith("solana") or not t0 or now - t0 > self.a.max_age_s or c.get("mint") in self.coins:
                 continue
-            if not hasattr(self, "pools"):
-                self.pools = PoolCache(self.get)
-            pool, venue = self.pools(c, t0, now)
+            pool, venue = PoolCache.shared(self.get)(c, t0, now)
             if venue == "pump_amm" or c.get("program") == "pump":
                 is_pump(c)  # pump.fun takze bez koncowki "pump" w adresie
             if not pool:

@@ -67,7 +67,17 @@ def trade_pool(get, chain, mint, grad_ts):
 
 
 class PoolCache:
-    """Pule z transakcji: znaleziona zapamietana na stale (48 h), brak - ponowna proba po 15 s."""
+    """Pule z transakcji: znaleziona zapamietana na stale (48 h), brak - ponowna proba po 15 s. Jedna pamiec na proces
+    (shared): symulacje realne maja 17 strategii z tym samym zrodlem danych - osobne pamieci daly ~1000 zapytan do pump.fun
+    na odczyt listy i zatrzymaly boty."""
+    _shared = {}
+
+    @classmethod
+    def shared(cls, get):
+        key = id(get)
+        if key not in cls._shared:
+            cls._shared[key] = cls(get)
+        return cls._shared[key]
 
     def __init__(self, get):
         self.get, self.hit, self.miss = get, {}, {}
@@ -150,9 +160,7 @@ class GradBot(PopBot):
             grad_min = (now - grad_ts) / 60 if grad_ts else None
             if not str(c.get("chain_id", "")).startswith(SOL_PREFIX) or grad_min is None or grad_min >= self.a.max_grad_min:
                 continue  # tylko Solana, swiezo po migracji
-            if not hasattr(self, "pools"):
-                self.pools = PoolCache(self.get)
-            pool, venue = self.pools(c, grad_ts, now)
+            pool, venue = PoolCache.shared(self.get)(c, grad_ts, now)
             if not pool:
                 continue  # jeszcze bez puli (brak transakcji po migracji) - kolejny odczyt
             m, ch = c["mint"], c["chain_id"]
