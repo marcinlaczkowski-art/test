@@ -140,7 +140,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/v3_bot.py", "--dir", "/data/paper"]
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/v3_bot.py", "--dir", "/data/paper", "--pause-s", "0", "--daily-loss-frac", "0"]
     restart: unless-stopped
     environment:
       - SOLANA_RPC=${SOLANA_RPC:-}
@@ -158,7 +158,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/v3_bot.py", "--dir", "/data/paper", "--name", "v3sim2", "--no-blacklist"]
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/v3_bot.py", "--dir", "/data/paper", "--name", "v3sim2", "--no-blacklist", "--pause-s", "0", "--daily-loss-frac", "0"]
     restart: unless-stopped
     environment:
       - SOLANA_RPC=${SOLANA_RPC:-}
