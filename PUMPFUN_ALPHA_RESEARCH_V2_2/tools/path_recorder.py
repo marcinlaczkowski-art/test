@@ -7,7 +7,7 @@ Zapis przebiegow do badan (tylko odczyt, bez transakcji): decyzje botow + ceny w
   {dir}/research/paths/RRRR-MM-DD/quotes.jsonl    - ceny wykonania z Jupitera dla monet z decyzji (do --follow-s po pierwszej
         decyzji): ile tokenow za $stake (kupno) i ile SOL za te tokeny (sprzedaz) - z wplywem na cene i oplatami pul.
         Co --quote-every-s s przez pierwsze 30 min, potem co --quote-every-late-s s; lacznie najwyzej --quote-rps zapytan/s.
-        Bez klucza (lite-api, wspolny limit z botami): co 60 s / 5 min, 0,3/s; z JUP_API_KEY w .env: co 10 s / 30 s, 5/s.
+        Bez klucza (lite-api, wspolny limit z botami): co 60 s / 5 min, 0,3/s; z JUP_API_KEY w .env: co 10 s / 30 s, do 4/s (mniej przy odmowach).
   {dir}/export/RRRR-MM-DD.tar.gz + export/index.json - po --pack-hour UTC paczka poprzedniego dnia: paths/, migrations/,
         migrations_late/ (tasmy transakcji z tools/recorder.py) i ticks/ (ceny ze strumienia tools/price_stream.py);
         trzymane --keep-export-days dni. Strona: /live/export/index.json.
@@ -50,6 +50,7 @@ class PathRecorder:
         except (OSError, ValueError):
             pass
         self.budget, self.budget_ts, self.pause_until, self.fails = 0.0, clock(), 0.0, 0
+        self.rate = a.quote_rps  # dopasowywane do limitu konta Jupitera: odmowa (429) -> wolniej, sukces -> powoli szybciej
         self.stats = {"events": 0, "quotes": 0, "quote_fail": 0}
 
     # --- zapis
@@ -118,7 +119,7 @@ class PathRecorder:
 
     # --- ceny wykonania
     def quotes(self, now):
-        self.budget = min(self.budget + (now - self.budget_ts) * self.a.quote_rps, max(4.0, 2 * self.a.quote_rps * self.a.interval))
+        self.budget = min(self.budget + (now - self.budget_ts) * self.rate, max(4.0, 2 * self.rate * self.a.interval))
         self.budget_ts = now
         if now < self.pause_until:
             return
@@ -143,11 +144,18 @@ class PathRecorder:
             sell = self.ex.quote(m, WSOL, int(buy["outAmount"])) if buy else None
             if not buy:
                 self.stats["quote_fail"] += 1
-                self.fails += 1
-                if self.fails >= 5:  # duzo bledow z rzedu - prawdopodobnie limit Jupitera; przerwa
-                    self.pause_until, self.fails = now + 60, 0
+                if getattr(self.ex, "transient", False):  # odmowa (limit) - wolniej i bez zapisu pustej wyceny
+                    self.stats["limited"] = self.stats.get("limited", 0) + 1
+                    self.rate = max(0.2, self.rate * 0.7)
+                    t["last_q"] = now - self.a.quote_every_s + 5
+                    self.fails += 1
+                    if self.fails >= 5:
+                        self.pause_until, self.fails = now + 30, 0
+                        break
+                    continue
             else:
                 self.fails = 0
+                self.rate = min(self.a.quote_rps, self.rate * 1.03 + 0.01)
             self.stats["quotes"] += 1
             rows.append({"ts": round(now, 1), "mint": m, "symbol": t.get("symbol"), "age_s": round(now - t["first"]), "sol_usd": su,
                          "sol_in": lam, "tokens": int(buy["outAmount"]) if buy else None,
@@ -204,7 +212,7 @@ class PathRecorder:
         self.state_path.with_suffix(".tmp").write_text(json.dumps(self.st), encoding="utf-8")
         os.replace(self.state_path.with_suffix(".tmp"), self.state_path)
         p = self.dir / "pathrec_summary.json"
-        p.with_suffix(".tmp").write_text(json.dumps({"updated_at_ms": int(now * 1000), **self.stats,
+        p.with_suffix(".tmp").write_text(json.dumps({"updated_at_ms": int(now * 1000), **self.stats, "rate_rps": round(self.rate, 2),
                                                      "tracked": sum(1 for t in self.st["tracked"].values() if now - t["first"] < self.a.follow_s)}),
                                          encoding="utf-8")
         os.replace(p.with_suffix(".tmp"), p)
@@ -239,8 +247,9 @@ def parser():
                     help="co ile s wycena monety w pierwszych 30 min")
     ap.add_argument("--quote-every-late-s", type=float, default=float(os.environ.get("PATHREC_EVERY_LATE_S") or (30 if paid else 300)),
                     help="co ile s wycena pozniej")
-    ap.add_argument("--quote-rps", type=float, default=float(os.environ.get("PATHREC_QUOTE_RPS") or (5 if paid else 0.3)),
-                    help="najwyzej tyle zapytan do Jupitera na sekunde (plan Developer: 10/s na cale konto - reszta dla botow)")
+    ap.add_argument("--quote-rps", type=float, default=float(os.environ.get("PATHREC_QUOTE_RPS") or (4 if paid else 0.3)),
+                    help="najwyzej tyle zapytan do Jupitera na sekunde (plan Developer: 10/s na cale konto - ~6/s zostaje dla botow; "
+                         "przy odmowach samo zwalnia)")
     ap.add_argument("--stake", type=float, default=5.0)
     ap.add_argument("--pack-hour", type=int, default=3, help="godzina UTC, po ktorej powstaje paczka poprzedniego dnia (po dalszych tasmach)")
     ap.add_argument("--keep-days", type=int, default=30)

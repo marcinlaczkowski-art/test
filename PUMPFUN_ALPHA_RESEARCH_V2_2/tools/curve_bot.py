@@ -322,7 +322,7 @@ class CurveBot:
         else:
             qt = self.ex.quote(p["mint"], WSOL, tok)
             self.src["quote"] += 1
-            if not qt and q["tries"] < 20:  # tuz po migracji pula PumpSwap moze jeszcze nie miec trasy - ponawiamy
+            if not qt and (q["tries"] < 20 or (getattr(self.ex, "transient", False) and q["tries"] < 100)):  # brak trasy po migracji / limit - ponawiamy
                 q.update(due=now + 3, tries=q["tries"] + 1)
                 self.queue.append(q)
                 return

@@ -155,4 +155,30 @@ def test_jupiter_key_switches_to_paid_api(monkeypatch):
     ex.http_json("https://example.com/rpc", {"a": 1})
     assert seen["key"] is None
     a = parser().parse_args([])
-    assert a.quote_rps == 5 and a.quote_every_s == 10
+    assert a.quote_rps == 4 and a.quote_every_s == 10
+
+
+def test_rate_limit_slows_down_and_v3_retries_sell(tmp_path):
+    clk = Clock()
+
+    class Limited(Ex):
+        transient = True
+
+        def quote(self, i, o, amount):
+            self.calls += 1
+            return None
+    ex = Limited()
+    summary(tmp_path, "v3sim", [{"mint": f"M{i}pump", "chain": "solana:x", "buy": False, "why_not": ["x"]} for i in range(20)])
+    r = PathRecorder(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--quote-rps", "5"]), executor=ex, clock=clk)
+    for _ in range(5):
+        clk.t += 10
+        r.step()
+    assert r.rate < 1 and r.stats["limited"] > 0 and not rows(tmp_path, "quotes.jsonl")  # odmowy nie zapisywane jako wyceny
+    from tools.v3_bot import V3Bot, parser as vparser
+    b = V3Bot(tmp_path, vparser().parse_args(["--dir", str(tmp_path)]), get=lambda u: {}, executor=ex, clock=clk)
+    s = b.st["strategies"]["BR"]
+    p = {"mint": "Xpump", "live": {"tokens_left": 100, "sol_out": 0, "fills": []}}
+    s["open"].append(p)
+    q = {"due": clk.t, "kind": "sell", "strat": s, "pos": p, "mint": "Xpump", "amount": 100, "reason": "test", "emergency": False}
+    b.do_sell(q, clk.t)
+    assert p in s["open"] and b.queue and b.queue[0]["tries"] == 1  # limit - ponowienie, nie sprzedaz za 0
