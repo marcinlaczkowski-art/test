@@ -14,7 +14,16 @@ w2 ruchomy cel -20% od szczytu, stop-loss -15%. Obie: najpozniej po 3 h, koszt 2
 Test historyczny (wynik po kosztach na transakcje): sr. +6%, mediana ok. 0%, bez 3 najlepszych +2%, losowe wejscia -3%;
 najlepsze z 93 ustawien - mozliwe dopasowanie do szumu, dlatego tylko symulacja na nowych danych.
 
+Wariant z trendem (usluga maturewave, --wave): swiece 1 min (15 s sa w cienkich pulach w ok. 80% puste).
+  * wybicie po ciszy kupowane tylko, gdy trend 1 min rosnie (EMA 5 > EMA 20 i cena nie nizsza niz 5 min temu),
+  * po wzmozonym ruchu (w ostatnich 2 h: 15 min z obrotem >= 3x sredni i >= $300, zakres ceny >= 40%) przy trendzie spadkowym
+    moneta trafia na liste sledzonych (do 6 h, takze gdy zniknie z list pump.fun),
+  * kolejna fala: cena zeszla >= 15% od szczytu ruchu, trend 1 min znow rosnie, zamkniecie >= 3% nad szczytem 15 min,
+    obrot 5 min >= 2x sredni z ostatniej godziny i >= $100 -> kupno.
+  Test (154 monety, swiece 1 min): kolejna fala dodatnia we wszystkich 8 ustawieniach (mediana +2,3%/transakcje), ale bez 3 najlepszych ok. 0.
+
   python tools/mature_bot.py --dir paper_trading
+  python tools/mature_bot.py --dir paper_trading --wave --name maturewave
 """
 import sys
 import time
@@ -24,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from tools.hold_bot import PF, log  # noqa: E402
 from tools.pop_bot import PopBot, board_coins, parser as pop_parser  # noqa: E402
+from tools.trend import candles_to_bars  # noqa: E402
 
 BOARDS = (("Popularne", f"{PF}/coins/boards/trending"), ("Najwięksi gracze", f"{PF}/coins/boards/movers"))
 MATURE_STRATEGIES = {
@@ -50,6 +60,48 @@ def breakout(bars, quiet_range=0.15, brk=0.08, vol_x=3.0, min_vol=200.0):
     return {"quiet": hi / lo - 1, "up": now[-1][3] / hi - 1, "vol": vol, "vol_x": vol / max(avg, 1.0)}
 
 
+def ema(xs, n):
+    k, e, out = 2 / (n + 1), xs[0], []
+    for x in xs:
+        e += k * (x - e)
+        out.append(e)
+    return out
+
+
+def trend_up(m1):
+    """Trend 1 min rosnie: EMA 5 > EMA 20 i ostatnie zamkniecie nie nizsze niz 5 min wczesniej."""
+    if not m1 or len(m1) < 25:
+        return False
+    c = [b[3] for b in m1]
+    return ema(c, 5)[-1] > ema(c, 20)[-1] and c[-1] >= c[-6]
+
+
+def surge(m1, x=3.0, min_vol=300.0, rng=0.40):
+    """Wzmozony ruch w ostatnich 2 h (swiece 1 min): szczyt ceny albo None."""
+    if not m1 or len(m1) < 120:
+        return None
+    w = m1[-120:]
+    avg = sum(b[4] for b in w) / 8
+    best = max(sum(b[4] for b in w[j:j + 15]) for j in range(0, 106, 5))
+    hi, lo = max(b[1] for b in w), min(b[2] for b in w)
+    if best >= x * max(avg, 1.0) and best >= min_vol and lo > 0 and hi / lo - 1 >= rng:
+        return hi
+    return None
+
+
+def next_wave(m1, peak, pull=0.15, brk=0.03, vol_x=2.0, min_vol=100.0):
+    """Kolejna fala po spadku: opis albo None."""
+    if not m1 or len(m1) < 61 or not trend_up(m1):
+        return None
+    low15 = min(b[2] for b in m1[-15:])
+    hi15 = max(b[1] for b in m1[-16:-1])
+    v5 = sum(b[4] for b in m1[-5:])
+    vavg = sum(b[4] for b in m1[-60:-5]) / 55 * 5
+    if low15 > peak * (1 - pull) or m1[-1][3] < hi15 * (1 + brk) or v5 < vol_x * max(vavg, 1.0) or v5 < min_vol:
+        return None
+    return {"from_peak": low15 / peak - 1, "up": m1[-1][3] / hi15 - 1, "vol": v5}
+
+
 class MatureBot(PopBot):
     NAME = "maturebot"
     STRATS = MATURE_STRATEGIES
@@ -62,6 +114,32 @@ class MatureBot(PopBot):
                            f"powyżej szczytu ciszy, obrót 15 min ≥ {a.vol_x:g}× średni i ≥ ${a.min_vol_usd:g}; ta sama moneta najwyżej raz na 2 h; "
                            f"sprzedaż najpóźniej po {a.max_hold_h:g} h; koszt {a.cost:.0%}/stronę")
         self.st["board"].setdefault("last_sig", {})
+        self.st["board"].setdefault("waves", {})  # mint -> {chain, symbol, ts, peak}: sledzone po wzmozonym ruchu
+        self.m1_cache = {}
+        if a.wave:
+            self.TITLE = "Bot DOJRZAŁE — fale (trend 1 min)"
+            self.ENTRY_RULE += ("; TREND: wybicie tylko przy rosnącym trendzie 1 min (EMA 5 > EMA 20); po wzmożonym ruchu (zakres ≥ 40%, obrót 15 min "
+                                "≥ 3× średni) przy trendzie spadkowym moneta jest śledzona do 6 h, kupno w kolejnej fali: spadek ≥ 15% od szczytu, "
+                                "trend 1 min znów rośnie, zamknięcie ≥ 3% nad szczytem 15 min, obrót 5 min ≥ 2× średni i ≥ $100")
+
+    def m1(self, chain, mint):
+        """Swiece 1 min (ostatnie ok. 3 h) - pamiec 30 s."""
+        now = time.time()
+        hit = self.m1_cache.get(mint)
+        if hit and now - hit[0] < 30:
+            return hit[1]
+        j = self.get(f"{PF}/candles/{chain}/{mint}?res=1m&to={int(now * 1000)}&limit=200")
+        cs = (j or {}).get("candles") if isinstance(j, dict) else None
+        bars = None
+        if cs:
+            try:
+                bars = candles_to_bars(cs, 60)
+            except (KeyError, TypeError, ValueError):
+                bars = None
+        self.m1_cache[mint] = (now, bars)
+        if len(self.m1_cache) > 400:
+            self.m1_cache = {k: v for k, v in self.m1_cache.items() if now - v[0] < 300}
+        return bars
 
     def new_signals(self):
         now = time.time()
@@ -72,14 +150,15 @@ class MatureBot(PopBot):
         for name, url in BOARDS:
             for rank, c in board_coins(self.get(f"{url}?limit={self.a.top}"), self.a.top):
                 coins.setdefault((c["chain_id"], c["mint"]), (name, rank, c))
-        if not coins:
-            log("listy niedostepne - pomijam cykl")
-            return []
-        self.st["board"]["ts"] = int(now)
         last = self.st["board"]["last_sig"]
+        if not coins:
+            log("listy puste albo niedostepne - tylko sledzone monety")
+            return self.wave_entries(self.st["board"]["waves"], last, now, set()) if self.a.wave else []
+        self.st["board"]["ts"] = int(now)
         for k in [k for k, v in last.items() if now - v > 48 * 3600]:
             del last[k]
         out, watch = [], []
+        waves = self.st["board"]["waves"]
         for (ch, m), (name, rank, c) in coins.items():
             age_h = (now - (c.get("created_timestamp") or now * 1000) / 1000) / 3600
             mc = c.get("usd_market_cap") or 0
@@ -91,6 +170,16 @@ class MatureBot(PopBot):
             sig = None if why else breakout(self.bars(ch, m), self.a.quiet_range, self.a.breakout, self.a.vol_x, self.a.min_vol_usd)
             if not why and not sig:
                 why.append("brak wybicia po ciszy")
+            if self.a.wave and not why:
+                m1 = self.m1(ch, m)
+                if not trend_up(m1):
+                    why.append("wybicie, ale trend 1 min spadkowy")
+            if self.a.wave and why and m not in waves and now - last.get(m, 0) >= 2 * 3600:
+                m1 = self.m1(ch, m)
+                pk = surge(m1)
+                if pk and not trend_up(m1):
+                    waves[m] = {"chain": ch, "symbol": (c.get("symbol") or "").strip() or None, "ts": int(now), "peak": pk}
+                    why.append("wzmożony ruch, trend spadkowy — śledzę, kupno w kolejnej fali")
             sym = (c.get("symbol") or "").strip() or None
             watch.append({"rank": rank, "mint": m, "chain": ch, "symbol": sym, "age_h": round(age_h, 1), "mc": mc,
                           "vol_1h": c.get("volume_1h_usd"), "holders": c.get("holder_count"), "list": name,
@@ -100,8 +189,34 @@ class MatureBot(PopBot):
                 out.append({"mint": m, "chain": ch, "symbol": sym,
                             "reason": f"{name} #{rank}, {age_h / 24:.1f} dnia, MC ${mc / 1000:.0f}k: cisza {sig['quiet']:.0%}, "
                                       f"wybicie +{sig['up']:.0%}, obrót 15 min ${sig['vol']:.0f} ({sig['vol_x']:.1f}×)"})
+        if self.a.wave:
+            out += self.wave_entries(waves, last, now, {o["mint"] for o in out})
         self.watch = sorted(watch, key=lambda w: (not w["buy"], w["rank"]))[:60]
         return out
+
+    def wave_entries(self, waves, last, now, taken):
+        """Sledzone monety: kupno w kolejnej fali; sledzenie konczy sie po 6 h albo po kupnie."""
+        out = []
+        for m, w in list(waves.items()):
+            if now - w["ts"] > self.a.wave_watch_h * 3600:
+                del waves[m]
+                continue
+            if m in taken:
+                continue
+            m1 = self.m1(w["chain"], m)
+            if not m1:
+                continue
+            w["peak"] = max(w["peak"], max(b[1] for b in m1[-5:]))
+            nw = next_wave(m1, w["peak"])
+            if nw:
+                del waves[m]
+                last[m] = int(now)
+                out.append({"mint": m, "chain": w["chain"], "symbol": w["symbol"],
+                            "reason": f"kolejna fala: {nw['from_peak']:.0%} od szczytu ruchu, wybicie +{nw['up']:.0%} nad 15 min, obrót 5 min ${nw['vol']:.0f}"})
+        return out
+
+    def extra_summary(self):
+        return {**super().extra_summary(), "waves": [{"mint": m, **w} for m, w in self.st["board"]["waves"].items()]}
 
 
 def parser():
@@ -113,6 +228,8 @@ def parser():
     ap.add_argument("--breakout", type=float, default=0.08, help="zamkniecie co najmniej tyle powyzej szczytu ciszy")
     ap.add_argument("--vol-x", type=float, default=3.0, help="obrot ostatnich 15 min wzgledem sredniego w ciszy")
     ap.add_argument("--min-vol-usd", type=float, default=200.0, help="min. obrot ostatnich 15 min (USD)")
+    ap.add_argument("--wave", action="store_true", help="trend 1 min: bez wejsc przy spadku, sledzenie i kupno w kolejnej fali")
+    ap.add_argument("--wave-watch-h", type=float, default=6.0, help="jak dlugo sledzimy monete po wzmozonym ruchu")
     return ap
 
 
