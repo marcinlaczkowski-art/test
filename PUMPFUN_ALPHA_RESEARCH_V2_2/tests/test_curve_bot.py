@@ -154,3 +154,36 @@ def test_blind_sell_after_30s(tmp_path):
     run(b, clock, 30)
     assert not kb["open"] and kb["closed"][0]["reason"] == "w ciemno po 30 s" and kb["closed"][0]["live"]["fills"][-1]["venue"] == "krzywa"
     assert 30 <= kb["closed"][0]["exit_ts"] - kb["closed"][0]["entry_ts"] <= 36
+
+
+def test_half_at_50_then_trailing_rest(tmp_path):
+    b, clock, ex, st = make(tmp_path)
+    st["real"]["CURVE1"] = 40.0
+    run(b, clock, 12)
+    st["real"]["CURVE1"] = 46.0
+    run(b, clock, 6)
+    kh = b.st["strategies"]["K45H"]
+    p = kh["open"][0]
+    st["real"]["CURVE1"] = 70.0  # > +50% - sprzedaz polowy, reszta zostaje
+    run(b, clock, 8)
+    assert kh["open"] and p["half_done"] and abs(p["live"]["tokens_left"] - p["live"]["tokens"] / 2) <= 1 and p["live"]["sol_out"] > 0
+    st["real"]["CURVE1"] = 84.0  # nowy szczyt - reszta trzymana
+    run(b, clock, 8)
+    assert kh["open"]
+    st["real"]["CURVE1"] = 55.0  # cena reszty < 70% szczytu - sprzedaz reszty
+    run(b, clock, 8)
+    c = kh["closed"][0]
+    assert not kh["open"] and c["reason"].startswith("reszta: ruchomy cel") and c["live"]["tokens_left"] == 0 and len(c["live"]["fills"]) == 3
+    assert c["result"] > 0.3
+
+
+def test_half_variant_stop_loss_before_half(tmp_path):
+    b, clock, ex, st = make(tmp_path)
+    st["real"]["CURVE1"] = 40.0
+    run(b, clock, 12)
+    st["real"]["CURVE1"] = 46.0
+    run(b, clock, 6)
+    st["real"]["CURVE1"] = 10.0
+    run(b, clock, 8)
+    kh = b.st["strategies"]["K45H"]
+    assert not kh["open"] and kh["closed"][0]["reason"] == "strata −30%"
