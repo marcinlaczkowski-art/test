@@ -128,3 +128,15 @@ def test_curve_bot_tracks_launch_without_pump_suffix(tmp_path):
     st["real"]["CURVE1"] = 31.0
     run(b, clock, 6)
     assert b.st["strategies"]["K30"]["open"]
+
+
+def test_pool_cache_shared_between_bots_of_one_runner():
+    calls = []
+
+    def get(url):
+        calls.append(url)
+        return {"trades": [{"blockTimeMs": 2_000_000, "venue": "pump_amm", "pool": {"address": "P1"}}]}
+    c = {"mint": "Zpump", "chain_id": SOL}
+    for _ in range(17):  # 17 strategii symulacji realnej - jedno zapytanie
+        assert PoolCache.shared(get)(c, 1000.0, 2000.0) == ("P1", "pump_amm")
+    assert len(calls) == 1
