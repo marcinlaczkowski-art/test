@@ -16,7 +16,8 @@ Jesli moneta zmigrowala w czasie opoznienia kupna - kupno anulowane.
 
 Warianty (prog X SOL + wyjscie):
   P - +50% albo -30% albo 30 min;  T - ruchomy cel od +20% (sprzedaz przy -25% od szczytu), -30%, 30 min;
-  M - trzymanie przez migracje: sprzedaz 120 s po migracji, -30%, 30 min.
+  M - trzymanie przez migracje: sprzedaz 120 s po migracji, -30%, 30 min;
+  B - sprzedaz w ciemno 30 s po kupnie (bez celu i bez stop-lossa).
 
   python tools/curve_bot.py --dir paper_trading
 """
@@ -39,10 +40,12 @@ LAMPORTS = 10 ** 9
 DEC = 6
 SOL_CHAIN = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
 EXITS = {"P": "+50% albo −30% albo 30 min", "T": "ruchomy cel od +20% (−25% od szczytu), −30%, 30 min",
-         "M": "trzymanie przez migrację: sprzedaż 120 s po migracji, −30%, 30 min"}
+         "M": "trzymanie przez migrację: sprzedaż 120 s po migracji, −30%, 30 min",
+         "B": "sprzedaż w ciemno po 30 s (bez celu i stop-lossa)"}
 STRATS = {"K30": (30, "P"), "K45": (45, "P"), "K60": (60, "P"), "K70": (70, "P"),
-          "K45T": (45, "T"), "K60T": (60, "T"), "K45M": (45, "M"), "K60M": (60, "M")}
-TP, SL, MAX_HOLD, ARM, TRAIL, AFTER_MIG = 0.5, -0.3, 1800, 0.2, 0.25, 120
+          "K45T": (45, "T"), "K60T": (60, "T"), "K45M": (45, "M"), "K60M": (60, "M"),
+          "K30B": (30, "B"), "K45B": (45, "B"), "K60B": (60, "B"), "K70B": (70, "B")}
+TP, SL, MAX_HOLD, ARM, TRAIL, AFTER_MIG, BLIND_S = 0.5, -0.3, 1800, 0.2, 0.25, 120, 30
 MIN_PROGRESS = 5000  # z list pump.fun bierzemy monety od tylu bps postepu
 MAX_REAL_SOL = 100  # wiecej SOL niz w zwyklej krzywej pump.fun (ok. 85 przy migracji) - inny typ krzywej, pomijamy
 
@@ -278,6 +281,9 @@ class CurveBot:
                 c = self.coins.get(p["mint"]) or {}
                 mig = c.get("complete_ts")
                 held_s = now - p["entry_ts"]
+                if e == "B" and held_s >= BLIND_S:  # w ciemno: tylko czas, wynik nie ma znaczenia
+                    self.sell(s, p, "w ciemno po 30 s", now)
+                    continue
                 if v is None:
                     if (mig and now - mig > 600) or held_s > MAX_HOLD + 600:  # po migracji brak trasy przez 10 min - nikt nie kupi
                         self.sell(s, p, "brak płynności po migracji", now)
@@ -289,6 +295,8 @@ class CurveBot:
                     p["last"] = v / LAMPORTS * su / tok
                     p["max"], p["min"] = max(p["max"], p["last"]), min(p["min"], p["last"])
                 p["peak_val"] = max(p["peak_val"], r)
+                if e == "B":
+                    continue  # bez celu i stop-lossa
                 if r <= SL:
                     self.sell(s, p, "strata −30%", now)
                 elif held_s >= MAX_HOLD:
@@ -370,7 +378,8 @@ class CurveBot:
                   "migrowały": {"pnl_usd": round(sum(c["live"]["pnl_usd"] for c in mig), 2), "closed": len(mig),
                                 "wins": sum(1 for c in mig if c["live"]["pnl_usd"] > 0)}}
             strategies.append({"key": k, "name": f"krzywa ≥ {STRATS[k][0]} SOL — {EXITS[STRATS[k][1]]}", "active": True,
-                               "rules": {"text": self.rule_text(k), "take_profit": TP, "stake_usd": self.a.stake, "cost_per_side": 0, "max_hold_h": 0.5},
+                               "rules": {"text": self.rule_text(k), "take_profit": TP, "stake_usd": self.a.stake, "cost_per_side": 0,
+                                         "max_hold_h": BLIND_S / 3600 if STRATS[k][1] == "B" else 0.5},
                                "stats": stats(s["closed"], s["open"], self.a.stake), "open": s["open"], "closed": s["closed"][:200],
                                "live_stats": {"pnl_usd": round(sum(done), 2), "closed": len(done), "wins": sum(1 for x in done if x > 0),
                                               "open_pnl_usd": round(sum(opn), 2), "open": len(opn), "equity_usd": round(sum(done) + sum(opn), 2),

@@ -166,7 +166,7 @@ if (BOT === 'realpaper3') { document.getElementById('cmpnote').textContent = 'Tr
   + 'Porównanie z „Symulacją realną 2” pokazuje, ile daje sama czarna lista.'; document.getElementById('watchh').textContent = 'Monety Solana do 10 min po migracji — ocena przy ostatnim odczycie'; }
 if (BOT === 'curvesim') { document.getElementById('cmpnote').textContent = 'Bot KRZYWA (symulacja realna, bez transakcji): monety pump.fun PRZED migracją. '
   + 'Bot śledzi wszystkie nowe starty (z analizy startów) i listy „bliskie migracji” pump.fun, odczytuje konto krzywej z węzła Solany i kupuje, gdy w krzywej przybędzie SOL ponad próg 30, 45, 60 albo 70 SOL '
-  + '(przejście progu musi być widziane — monety już powyżej progu są pomijane). Wyjścia: K… — +50%, −30% albo 30 min; K…T — ruchomy cel od +20% (−25% od szczytu); K…M — trzymanie przez migrację, sprzedaż 120 s po niej. '
+  + '(przejście progu musi być widziane — monety już powyżej progu są pomijane). Wyjścia: K… — +50%, −30% albo 30 min; K…T — ruchomy cel od +20% (−25% od szczytu); K…M — trzymanie przez migrację, sprzedaż 120 s po niej; K…B — sprzedaż w ciemno 30 s po kupnie, bez celu i stop-lossa. '
   + 'Kupno i sprzedaż liczone wzorem krzywej z opłatą 1,25%/stronę, opóźnieniem 2 s i opłatą transakcji; po migracji sprzedaż wg wyceny Jupitera. '
   + 'Podstawa: na 532 startach z 3.12 wejście przy ≥ 45–60 SOL dało średnio +8–12%, ale tylko na 22 monetach (mediana ok. 0%, wynik nieistotny) — ten bot zbiera większą próbę.'; document.getElementById('watchh').textContent = 'Monety na krzywej z największą ilością SOL — stan przy ostatnim odczycie'; }
 if (BOT === 'v3sim' || BOT === 'v3sim2') { document.getElementById('cmpnote').textContent = 'Bot V3 (symulacja realna, bez transakcji): wszystkie migracje Solany. '
