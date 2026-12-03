@@ -349,3 +349,23 @@ def test_guards_can_be_disabled_for_data_collection(tmp_path):
     assert on.risk_block(on.st["strategies"]["BM"], clk.t) == "pauza po 3 stratach z rzędu"
     assert off.risk_block(off.st["strategies"]["BM"], clk.t) is None
     assert "bez pauzy po stratach" in off.rule_text("BM") and "bez dziennego limitu straty" in off.rule_text("BP60")
+
+
+def test_bm30t_sells_half_at_110_then_keeps_micro_rest(tmp_path):
+    from tools.v3_bot import MICRO_LIMITS, MICRO_TP, STRATS
+    assert "BM30T" in STRATS and MICRO_LIMITS["BM30T"] == 1800 and MICRO_TP["BM30T"] == 1.1
+    clk = Clock()
+    b = V3Bot(tmp_path, parser().parse_args(["--dir", str(tmp_path)]), get=Market().get, executor=Ex(), clock=clk)
+    s = b.st["strategies"]["BM30T"]
+    p = {"mint": "AAApump", "vel_peak": 0, "half_done": False, "dip": None, "last": 2.0, "max": 2.0, "entry": 1.0,
+         "live": {"tokens": 100, "tokens_left": 100, "sol_out": 0, "fills": []}}
+    s["open"].append(p)
+    b.micro(s, p, {}, [], 1.0, 60, clk.t, 1800, MICRO_TP["BM30T"])
+    assert not b.queue  # +100% - jeszcze nie
+    b.micro(s, p, {}, [], 1.15, 60, clk.t, 1800, MICRO_TP["BM30T"])
+    assert len(b.queue) == 1 and b.queue[0]["amount"] == 50 and b.queue[0]["reason"].startswith("+110%: połowa") and not p.get("closing")
+    b.micro(s, p, {}, [], 1.3, 70, clk.t, 1800, MICRO_TP["BM30T"])
+    assert len(b.queue) == 1  # druga polowa tylko wg mikrostruktury / limitu
+    b.micro(s, p, {}, [], 1.3, 1800, clk.t, 1800, MICRO_TP["BM30T"])
+    assert b.queue[-1]["reason"] == "limit czasu 30 min" and b.queue[-1]["amount"] == 50
+    assert "połowa przy +110%" in b.rule_text("BM30T") and "połowa przy" not in b.rule_text("BM30")
