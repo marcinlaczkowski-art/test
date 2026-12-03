@@ -9,6 +9,7 @@
 # - v3sim2: Bot V3 without the blacklist filter (comparison).
 # - v3sim50: Bot V3 + skip coins where one wallet holds >= 50% of supply (comparison).
 # - maturebot: paper bot for coins >= 24 h old - breakout after a quiet 2 h (Popular + Movers boards, all chains).
+# - maturewave: maturebot + 1-min trend filter; tracks coins after a surge and buys the next wave.
 # - curvesim: bonding-curve simulation - entries when a pump.fun curve crosses 30/45/60/70 SOL.
 # - recorder: research data (all migrations + launch sample, full tapes with wallets; second tape up to 2.5 h after migration).
 # - pathrec: bot decisions + Jupiter executable prices of assessed coins + daily export pack (/live/export/).
@@ -198,6 +199,22 @@ services:
       context: .
       dockerfile: Dockerfile.paper
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/mature_bot.py", "--dir", "/data/paper"]
+    restart: unless-stopped
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 128m
+    cpus: 0.2
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Mature-coin bot with 1-min trend: no entry while the 1-min trend falls; after a surge + downtrend it tracks the coin (6 h)
+  # and buys the next wave. Same boards, exits and costs as maturebot (comparison).
+  maturewave:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/mature_bot.py", "--dir", "/data/paper", "--wave", "--name", "maturewave", "--board-every", "60"]
     restart: unless-stopped
     volumes:
       - /opt/pumpfun-data:/data

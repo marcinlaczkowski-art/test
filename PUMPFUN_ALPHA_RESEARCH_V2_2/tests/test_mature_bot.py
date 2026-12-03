@@ -74,3 +74,77 @@ def test_bot_buys_only_mature_breakouts_once(tmp_path):
     assert not s.st["open"] and s.st["closed"][0]["reason"].startswith("stop-loss")
     summ = json.loads((tmp_path / "maturebot_summary.json").read_text(encoding="utf-8"))
     assert "wybicie" in summ["entry_rule"] and {x["key"] for x in summ["strategies"]} == {"w1", "w2"}
+
+
+# --- wariant z trendem 1 min i kolejna fala (maturewave)
+from tools.mature_bot import next_wave, surge, trend_up  # noqa: E402
+
+
+def m1(prices, vols):
+    return [(p, p * 1.002, p * 0.998, p, v) for p, v in zip(prices, vols)]
+
+
+# 60 min spokoju, 15 min wzmozonego ruchu w gore (+60%), potem 45 min spadku
+PUMP_DUMP = [1.0] * 60 + [1.0 + 0.04 * i for i in range(1, 16)] + [1.6 - 0.012 * i for i in range(1, 46)]
+PD_VOL = [20] * 60 + [200] * 15 + [30] * 45
+# po spadku kolejna fala: 10 min plasko, potem wzrost z obrotem
+WAVE = PUMP_DUMP + [1.06] * 10 + [1.06 * 1.01 ** i for i in range(1, 10)] + [1.06 * 1.01 ** 9 * 1.05]  # ostatnia swieca: +5%
+WAVE_VOL = PD_VOL + [20] * 10 + [150] * 10
+
+
+def test_trend_surge_and_next_wave_rules():
+    b = m1(PUMP_DUMP, PD_VOL)
+    assert surge(b) and not trend_up(b)
+    w = m1(WAVE, WAVE_VOL)
+    assert trend_up(w) and next_wave(w, max(PUMP_DUMP) * 1.002)
+    assert next_wave(w, 1.0) is None  # brak spadku od szczytu - to nie kolejna fala
+    assert next_wave(m1(WAVE, PD_VOL + [20] * 20), max(PUMP_DUMP)) is None  # bez obrotu
+
+
+class WaveMarket(Market):
+    def __init__(self):
+        super().__init__()
+        self.m1 = {}
+
+    def get(self, url):
+        if "/candles/" in url and "res=1m" in url:
+            mint = url.split("/")[5].split("?")[0]
+            p, v = self.m1[mint]
+            t0 = int(time.time()) - len(p) * 60
+            return {"candles": [{"openTimeMs": (t0 + i * 60) * 1000, "open": x, "high": x * 1.002, "low": x * 0.998, "close": x, "volumeUsd": vv}
+                                for i, (x, vv) in enumerate(zip(p, v))]}
+        return super().get(url)
+
+
+def test_wave_bot_tracks_dump_and_buys_next_wave(tmp_path):
+    m = WaveMarket()
+    m.board = [("PD", 72)]
+    m.m1 = {"PD": (PUMP_DUMP, PD_VOL)}
+    m.price = {"PD": 1.06}
+    b = MatureBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--wave", "--name", "maturewave"]),
+                  get=m.get, alerts=Alerts())
+    b.trend_ttl = 0
+    b.step()
+    assert "PD" in b.st["board"]["waves"] and not any(s.st["open"] for s in b.strats)
+    assert "śledzę" in b.watch[0]["why_not"][-1]
+    m.board = []  # zniknela z list - nadal sledzona
+    m.m1["PD"] = (WAVE, WAVE_VOL)
+    m.price["PD"] = WAVE[-1]
+    b.m1_cache.clear()
+    b.step()
+    assert all([p["mint"] for p in s.st["open"]] == ["PD"] for s in b.strats) and "PD" not in b.st["board"]["waves"]
+    assert "kolejna fala" in b.strats[0].st["open"][0]["why"]
+    summ = json.loads((tmp_path / "maturewave_summary.json").read_text(encoding="utf-8"))
+    assert "kolejnej fali" in summ["entry_rule"]
+
+
+def test_wave_bot_skips_breakout_in_downtrend(tmp_path):
+    m = WaveMarket()
+    m.board = [("UP", 72)]
+    m.shape = {"UP": (BREAK, VOLS)}
+    m.m1 = {"UP": ([1.2 - 0.002 * i for i in range(60)], [50] * 60)}  # 1 min: spadek
+    m.price = {"UP": 1.15}
+    b = MatureBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--wave"]), get=m.get, alerts=Alerts())
+    b.trend_ttl = 0
+    b.step()
+    assert not any(s.st["open"] for s in b.strats) and "trend 1 min spadkowy" in b.watch[0]["why_not"][0]
