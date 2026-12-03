@@ -17,7 +17,8 @@ Jesli moneta zmigrowala w czasie opoznienia kupna - kupno anulowane.
 Warianty (prog X SOL + wyjscie):
   P - +50% albo -30% albo 30 min;  T - ruchomy cel od +20% (sprzedaz przy -25% od szczytu), -30%, 30 min;
   M - trzymanie przez migracje: sprzedaz 120 s po migracji, -30%, 30 min;
-  B - sprzedaz w ciemno 30 s po kupnie (bez celu i bez stop-lossa).
+  B - sprzedaz w ciemno 30 s po kupnie (bez celu i bez stop-lossa);
+  H - polowa przy +50% (wczesniej -30% = calosc), reszta z ruchomym celem -30% od szczytu ceny, najpozniej po 2 h.
 
   python tools/curve_bot.py --dir paper_trading
 """
@@ -41,11 +42,18 @@ DEC = 6
 SOL_CHAIN = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
 EXITS = {"P": "+50% albo −30% albo 30 min", "T": "ruchomy cel od +20% (−25% od szczytu), −30%, 30 min",
          "M": "trzymanie przez migrację: sprzedaż 120 s po migracji, −30%, 30 min",
-         "B": "sprzedaż w ciemno po 30 s (bez celu i stop-lossa)"}
+         "B": "sprzedaż w ciemno po 30 s (bez celu i stop-lossa)",
+         "H": "połowa przy +50% (wcześniej −30% = całość), reszta: ruchomy cel −30% od szczytu, najpóźniej 2 h"}
 STRATS = {"K30": (30, "P"), "K45": (45, "P"), "K60": (60, "P"), "K70": (70, "P"),
           "K45T": (45, "T"), "K60T": (60, "T"), "K45M": (45, "M"), "K60M": (60, "M"),
-          "K30B": (30, "B"), "K45B": (45, "B"), "K60B": (60, "B"), "K70B": (70, "B")}
+          "K30B": (30, "B"), "K45B": (45, "B"), "K60B": (60, "B"), "K70B": (70, "B"),
+          "K45H": (45, "H"), "K60H": (60, "H"), "K70H": (70, "H")}
 TP, SL, MAX_HOLD, ARM, TRAIL, AFTER_MIG, BLIND_S = 0.5, -0.3, 1800, 0.2, 0.25, 120, 30
+HALF_TP, HALF_TRAIL, HALF_MAX_HOLD = 0.5, 0.3, 7200
+
+
+def max_hold(e):
+    return HALF_MAX_HOLD if e == "H" else MAX_HOLD
 MIN_PROGRESS = 5000  # z list pump.fun bierzemy monety od tylu bps postepu
 MAX_REAL_SOL = 100  # wiecej SOL niz w zwyklej krzywej pump.fun (ok. 85 przy migracji) - inny typ krzywej, pomijamy
 
@@ -285,10 +293,10 @@ class CurveBot:
                     self.sell(s, p, "w ciemno po 30 s", now)
                     continue
                 if v is None:
-                    if (mig and now - mig > 600) or held_s > MAX_HOLD + 600:  # po migracji brak trasy przez 10 min - nikt nie kupi
+                    if (mig and now - mig > 600) or held_s > max_hold(e) + 600:  # po migracji brak trasy przez 10 min - nikt nie kupi
                         self.sell(s, p, "brak płynności po migracji", now)
                     continue
-                r = v / p["live"]["sol_in"] - 1
+                r = (p["live"]["sol_out"] + v) / p["live"]["sol_in"] - 1  # cala pozycja (z czescia juz sprzedana)
                 p["unreal"], p["last_ts"] = r, int(now)
                 tok = p["live"]["tokens_left"] / 10 ** DEC
                 if tok:
@@ -297,6 +305,20 @@ class CurveBot:
                 p["peak_val"] = max(p["peak_val"], r)
                 if e == "B":
                     continue  # bez celu i stop-lossa
+                if e == "H":
+                    if not p.get("half_done"):
+                        if r <= SL:
+                            self.sell(s, p, "strata −30%", now)
+                        elif r >= HALF_TP:
+                            p["half_peak"] = p["last"]
+                            self.sell(s, p, "połowa przy +50%", now, frac=0.5)
+                    else:
+                        p["half_peak"] = max(p.get("half_peak") or p["last"], p["last"])
+                        if held_s >= HALF_MAX_HOLD:
+                            self.sell(s, p, "reszta: limit czasu 2 h", now)
+                        elif p["last"] <= p["half_peak"] * (1 - HALF_TRAIL):
+                            self.sell(s, p, f"reszta: ruchomy cel (−30% od szczytu, wynik {r:+.0%})", now)
+                    continue
                 if r <= SL:
                     self.sell(s, p, "strata −30%", now)
                 elif held_s >= MAX_HOLD:
@@ -308,9 +330,9 @@ class CurveBot:
                 elif e == "M" and mig and now - mig >= AFTER_MIG:
                     self.sell(s, p, "120 s po migracji", now)
 
-    def sell(self, s, p, reason, now):
+    def sell(self, s, p, reason, now, frac=None):
         p["closing"] = reason
-        self.queue.append({"due": now + self.a.latency_s, "kind": "sell", "key": s["key"], "pos": p, "reason": reason, "tries": 0})
+        self.queue.append({"due": now + self.a.latency_s, "kind": "sell", "key": s["key"], "pos": p, "reason": reason, "tries": 0, "frac": frac})
 
     def do_sell(self, q, now):
         s, p = self.st["strategies"][q["key"]], q["pos"]
@@ -323,7 +345,8 @@ class CurveBot:
             if cur["complete"] and not c.get("complete_ts"):
                 c["complete_ts"] = now
         lv = p["live"]
-        tok = lv["tokens_left"]
+        frac = q.get("frac")
+        tok = lv["tokens_left"] if not frac else min(lv["tokens_left"], int(lv["tokens"] * frac))
         on_curve = bool(cur and not cur["complete"])
         if on_curve:
             got = max(0, curve_sell(cur, tok, self.a.curve_fee_bps) - self.a.fee_lamports)
@@ -335,10 +358,15 @@ class CurveBot:
                 self.queue.append(q)
                 return
             got = max(0, int(qt["outAmount"]) - self.a.fee_lamports) if qt else 0
-        lv["tokens_left"] = 0
+        lv["tokens_left"] -= tok
         lv["sol_out"] += got
         lv["fills"].append({"ts": int(now), "side": "sprzedaż", "sol": got, "tokens": tok, "reason": q["reason"],
                             "venue": "krzywa" if on_curve else "PumpSwap"})
+        p.pop("q_val", None)
+        if frac and lv["tokens_left"] > 0:  # czesc sprzedana - reszta dalej w pozycji
+            p["half_done"], p["closing"] = True, None
+            return
+        lv["tokens_left"] = 0
         self.close(s, p, q["reason"], now)
 
     def close(self, s, p, reason, now):
@@ -379,7 +407,7 @@ class CurveBot:
                                 "wins": sum(1 for c in mig if c["live"]["pnl_usd"] > 0)}}
             strategies.append({"key": k, "name": f"krzywa ≥ {STRATS[k][0]} SOL — {EXITS[STRATS[k][1]]}", "active": True,
                                "rules": {"text": self.rule_text(k), "take_profit": TP, "stake_usd": self.a.stake, "cost_per_side": 0,
-                                         "max_hold_h": BLIND_S / 3600 if STRATS[k][1] == "B" else 0.5},
+                                         "max_hold_h": BLIND_S / 3600 if STRATS[k][1] == "B" else max_hold(STRATS[k][1]) / 3600},
                                "stats": stats(s["closed"], s["open"], self.a.stake), "open": s["open"], "closed": s["closed"][:200],
                                "live_stats": {"pnl_usd": round(sum(done), 2), "closed": len(done), "wins": sum(1 for x in done if x > 0),
                                               "open_pnl_usd": round(sum(opn), 2), "open": len(opn), "equity_usd": round(sum(done) + sum(opn), 2),
