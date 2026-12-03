@@ -207,3 +207,31 @@ def test_void_mint_removed_from_results(tmp_path):
     b, clock, ex, st = make(tmp_path)
     s = b.st["strategies"]["K60"]
     assert [p["mint"] for p in s["closed"]] == ["OK"] and s["void"][0]["pnl_usd"] == 139.68
+
+
+def test_void_single_position_only_in_its_strategy(tmp_path):
+    from tools.curve_bot import VOID_POS
+    ((k, m), _why), = VOID_POS.items()
+    pos = {"mint": m, "entry_ts": 1, "live": {"pnl_usd": 1705.24}}
+    (tmp_path / "curvesim_state.json").write_text(json.dumps({"strategies": {k: {"open": [], "closed": [pos]}, "K45": {"open": [], "closed": [pos]}}}))
+    b, clock, ex, st = make(tmp_path)
+    assert not b.st["strategies"][k]["closed"] and b.st["strategies"][k]["void"][0]["pnl_usd"] == 1705.24
+    assert len(b.st["strategies"]["K45"]["closed"]) == 1
+
+
+def test_absurd_jupiter_quote_capped_by_trade_prices(tmp_path):
+    b, clock, ex, st = make(tmp_path)
+    st["real"]["CURVE1"] = 40.0
+    run(b, clock, 12)
+    st["real"]["CURVE1"] = 46.0
+    run(b, clock, 6)
+    p = b.st["strategies"]["K45M"]["open"][0]
+    tok = p["live"]["tokens"] / 10 ** 6
+    fair = p["live"]["sol_in"] / 1e9 * 0.6 / tok  # realnie -40%
+    trades = [{"baseAmount": {"raw": str(10 ** 12), "decimals": 6}, "valueNative": str(fair * 10 ** 6)} for _ in range(5)]
+    b.get = lambda u: {"trades": trades} if "/trades/" in u else {"coins": []}
+    st["complete"].add("CURVE1")
+    ex.out = p["live"]["sol_in"] * 336  # fikcyjna wycena 336x
+    run(b, clock, 140)
+    c = b.st["strategies"]["K45M"]["closed"][0]
+    assert -0.5 < c["live"]["result"] < -0.3 and b.cnt["quote_capped"] >= 1

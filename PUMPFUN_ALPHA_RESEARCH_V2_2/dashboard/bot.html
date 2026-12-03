@@ -302,7 +302,7 @@ function render() {
     ['otwarte na minusie', T.open_underwater], ['najgorsza otwarta', pct(T.worst_open)], ['mediana czasu pozycji', T.median_hold_h == null ? '–' : T.median_hold_h + ' h']]
     .map(([k, v]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
   const goal = p => R.trail && p.tp_hit ? `sprzedaż poniżej ${px(p.stop)}` : p.parts_left != null && p.parts_left < 1 ? `${px(p.target)} <span class="mut">(sprzedane ${Math.round((1 - p.parts_left) * 100)}%)</span>` : px(p.target);
-  const liveIn = p => p.live ? `${px(p.live.fill_entry)} <span class="mut">(${(p.live.slip_entry * 100).toFixed(1)}%)</span>` : '–';
+  const liveIn = p => p.live ? `${px(p.live.fill_entry)} ${p.live.slip_entry == null ? '' : `<span class="mut">(${(p.live.slip_entry * 100).toFixed(1)}%)</span>`}` : '–';
   const liveOut = p => p.live ? (p.live.pnl_usd == null ? '<span class="mut">w toku</span>' : `${usd(p.live.pnl_usd)} <span class="mut">(${(p.live.result * 100).toFixed(1)}%)</span>`) : '–';
   table('open', ['moneta', 'wejście', 'w pozycji', 'cena wejścia', ...(LV ? ['kupione realnie'] : []), 'cena teraz', R.trail ? 'cel / ruchomy cel' : 'cel (+10% po kosztach)', 'wynik teraz', 'najniżej', 'najwyżej'],
     s.open.map(p => [tok(p), tm(p.entry_ts), dur(now - p.entry_ts), px(p.entry), ...(LV ? [liveIn(p)] : []), px(p.last), goal(p), pct(p.unreal),
