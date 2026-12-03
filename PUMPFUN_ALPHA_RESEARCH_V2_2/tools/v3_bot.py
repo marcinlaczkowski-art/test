@@ -68,12 +68,15 @@ STRATS = {f"{e}{x}": f"{ENTRIES[e]} — {EXITS[x]}" for e in ("A", "B") for x in
 STRATS["BR0"] = f"{ENTRIES['B']} — {EXITS['R']} — BEZ wyjścia przed zrzutem (kontrola)"
 # polaczenie: wejscie C (pozny ruch, jak Swieze PumpSwap / gradpart) albo B z wyjsciem mikrostruktury (BM - male straty);
 # warianty z dluzszym limitem czasu (30 min zamiast 5) - miejsce na duze wzrosty
-MICRO_LIMITS = {"AM": 300, "BM": 300, "CM": 300, "CM30": 1800, "BM30": 1800, "BM30T": 1800}
+MICRO_LIMITS = {"AM": 300, "BM": 300, "CM": 300, "CM30": 1800, "BM30": 1800, "BM30T": 1800, "BMI": 300}
 # BM30T = BM30 + polowa pozycji przy +110% (zwraca wejscie i koszty), reszta dalej wg mikrostruktury
 MICRO_TP = {"BM30T": 1.1}
-for _k in ("CM", "CM30", "BM30", "BM30T"):
+# BMI ("BM-inne") = BM tylko na monetach spoza pump.fun (Meteora, Raydium...) - w obu Botach V3 BM zarabial tylko na nich
+NONPUMP_ONLY = {"BMI"}
+for _k in ("CM", "CM30", "BM30", "BM30T", "BMI"):
     STRATS[_k] = (f"{ENTRIES[_k[0]]} — {EXITS['M']}" + (f", limit {MICRO_LIMITS[_k] // 60} min" if MICRO_LIMITS[_k] != 300 else "")
-                  + (f", połowa przy +{MICRO_TP[_k]:.0%}" if _k in MICRO_TP else ""))
+                  + (f", połowa przy +{MICRO_TP[_k]:.0%}" if _k in MICRO_TP else "")
+                  + (" — tylko monety spoza pump.fun" if _k in NONPUMP_ONLY else ""))
 PART_LIMITS = {"BP2": 120, "BP5": 300, "BP30": 1800, "BP60": 3600, "CP60": 3600}  # czesci +50/+100/+150%, reszta po limicie czasu
 # 'polowanie na najwyzszy zysk': wejscie A (migracja 2-8 s) + ruchomy cel, najpozniej po 5/30/60 min
 TRAIL_LIMITS = {"AT5": 300, "AT30": 1800, "AT60": 3600, "BT5": 300, "BT30": 1800, "CT30": 1800}  # BT/CT: wejscie B / C z ruchomym celem
@@ -459,7 +462,7 @@ class V3Bot:
 
     def try_enter(self, key, c, now, extra=None):
         s = self.st["strategies"][key]
-        rb = self.risk_block(s, now)
+        rb = "moneta z pump.fun" if key in NONPUMP_ONLY and c.get("grp") == "pump" else self.risk_block(s, now)
         if rb:
             s["blocked"][rb] = s["blocked"].get(rb, 0) + 1
             return
@@ -776,7 +779,7 @@ class V3Bot:
         if k in PART_LIMITS:
             return (f"wejście: {ENTRIES[k[0]]} • wyjście: 1/3 przy +50%, 1/3 przy +100%, reszta przy +150%, najpóźniej po {PART_LIMITS[k] // 60} min "
                     f"• wyjście alarmowe przed zrzutem (T1/T2/T3) • kapitał {self.a.capital_sol:g} SOL, {self.guards()}")
-        return (f"wejście: {ENTRIES[k[0]]} • wyjście: {EXITS[k[1]]}{f" (najpóźniej po {MICRO_LIMITS[k] // 60} min)" if k in MICRO_LIMITS else ""}{f", połowa przy +{MICRO_TP[k]:.0%}" if k in MICRO_TP else ""} • {'BEZ wyjścia przed zrzutem (kontrola)' if k == 'BR0' else 'wyjście alarmowe przed zrzutem (T1/T2/T3)'} • kapitał {self.a.capital_sol:g} SOL, "
+        return (f"wejście: {ENTRIES[k[0]]} • wyjście: {EXITS[k[1]]}{f" (najpóźniej po {MICRO_LIMITS[k] // 60} min)" if k in MICRO_LIMITS else ""}{f", połowa przy +{MICRO_TP[k]:.0%}" if k in MICRO_TP else ""}{" • tylko monety spoza pump.fun (Meteora, Raydium…)" if k in NONPUMP_ONLY else ""} • {'BEZ wyjścia przed zrzutem (kontrola)' if k == 'BR0' else 'wyjście alarmowe przed zrzutem (T1/T2/T3)'} • kapitał {self.a.capital_sol:g} SOL, "
                 f"{self.guards()} "
                 f"• stawka ${self.a.stake:g} (pół Kelly dopiero po 200 transakcjach z istotnym zyskiem), wpływ na cenę ≤ {self.a.max_impact:.0%}")
 
