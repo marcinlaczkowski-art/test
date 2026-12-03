@@ -7,6 +7,7 @@
 # - realpaper3: realpaper2 + rejects coins with blacklisted creator/early buyers (Bot V3 wallet memory).
 # - v3sim: Bot V3 simulation (fast post-migration entries, wallet filters, dump-watch exits, capital protection).
 # - v3sim2: Bot V3 without the blacklist filter (comparison).
+# - v3sim50: Bot V3 + skip coins where one wallet holds >= 50% of supply (comparison).
 # - curvesim: bonding-curve simulation - entries when a pump.fun curve crosses 30/45/60/70 SOL.
 # - recorder: research data (all migrations + launch sample, full tapes with wallets; second tape up to 2.5 h after migration).
 # - pathrec: bot decisions + Jupiter executable prices of assessed coins + daily export pack (/live/export/).
@@ -159,6 +160,24 @@ services:
       context: .
       dockerfile: Dockerfile.paper
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/v3_bot.py", "--dir", "/data/paper", "--name", "v3sim2", "--no-blacklist", "--pause-s", "0", "--daily-loss-frac", "0"]
+    restart: unless-stopped
+    environment:
+      - SOLANA_RPC=${SOLANA_RPC:-}
+      - JUP_API_KEY=${JUP_API_KEY:-}
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 192m
+    cpus: 0.3
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Bot V3-50: Bot V3 + no entry when one wallet (not a pool) holds >= 50% of supply (Meteora coins 2-3.12 died by one 90-92% dump).
+  v3sim50:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/v3_bot.py", "--dir", "/data/paper", "--name", "v3sim50", "--max-holder-share", "0.5", "--pause-s", "0", "--daily-loss-frac", "0"]
     restart: unless-stopped
     environment:
       - SOLANA_RPC=${SOLANA_RPC:-}
