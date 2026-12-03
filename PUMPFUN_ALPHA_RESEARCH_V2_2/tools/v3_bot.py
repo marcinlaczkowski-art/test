@@ -61,22 +61,23 @@ def top_dumpers(paths, n=25):
     return sorted(rows, key=lambda r: (-r["n_coins"], -r["sold_sol"]))[:n]
 POST_VENUES = ("pump_amm", "meteora_damm_v2")
 SOL_CHAIN = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
-ENTRIES = {"A": "migracja (2–8 s)", "B": "potwierdzenie (+30 s)"}
+ENTRIES = {"A": "migracja (2–8 s)", "B": "potwierdzenie (+30 s)", "C": "późny ruch (2–10 min, cena rośnie w 3 min)"}
+C_WINDOW, C_EVERY, C_MOM_MAX = (120, 600), 15.0, 1.0  # wejscie C: okno po migracji (s), co ile s sprawdzamy, maks. wzrost w 3 min
 EXITS = {"R": "+50% albo 2 min", "M": "mikrostruktura (napływ kupujących)", "S": "skalowanie +25/+50% + 10% na loterię"}
-STRATS = {f"{e}{x}": f"{ENTRIES[e]} — {EXITS[x]}" for e in ENTRIES for x in EXITS}
+STRATS = {f"{e}{x}": f"{ENTRIES[e]} — {EXITS[x]}" for e in ("A", "B") for x in EXITS}
 STRATS["BR0"] = f"{ENTRIES['B']} — {EXITS['R']} — BEZ wyjścia przed zrzutem (kontrola)"
-PART_LIMITS = {"BP2": 120, "BP5": 300, "BP30": 1800, "BP60": 3600}  # czesci +50/+100/+150%, reszta po limicie czasu
+PART_LIMITS = {"BP2": 120, "BP5": 300, "BP30": 1800, "BP60": 3600, "CP60": 3600}  # czesci +50/+100/+150%, reszta po limicie czasu
 # 'polowanie na najwyzszy zysk': wejscie A (migracja 2-8 s) + ruchomy cel, najpozniej po 5/30/60 min
-TRAIL_LIMITS = {"AT5": 300, "AT30": 1800, "AT60": 3600, "BT5": 300, "BT30": 1800}  # BT: wejscie B (+30 s) z ruchomym celem
+TRAIL_LIMITS = {"AT5": 300, "AT30": 1800, "AT60": 3600, "BT5": 300, "BT30": 1800, "CT30": 1800}  # BT/CT: wejscie B / C z ruchomym celem
 TRAIL_ARM, TRAIL_DROP, TRAIL_FLOOR = 0.20, 0.20, 0.10  # od +20% ruchomy cel: sprzedaz przy -20% od szczytu, nie nizej niz +10%
 # ruchomy cel (30 min), a po zyskownej sprzedazy obserwacja trendu i ponowne wejscia na dolkach z drabina +10/+20/+30%
 DIP_KEYS = {"AD30": "A", "BD30": "B"}
 DIP = {"drop": 0.20, "rebound": 0.05, "ratio": 1.2, "fresh_s": 30, "window_s": 3600, "max_cycles": 5,
        "ladder": ((0.10, 1 / 3), (0.20, 1 / 3), (0.30, 1.0)), "stop": 0.15, "ladder_max_s": 600}
 for _k, _s in PART_LIMITS.items():
-    STRATS[_k] = f"{ENTRIES['B']} — 1/3 przy +50%, 1/3 przy +100%, reszta przy +150% albo po {_s // 60} min"
+    STRATS[_k] = f"{ENTRIES[_k[0]]} — 1/3 przy +50%, 1/3 przy +100%, reszta przy +150% albo po {_s // 60} min"
 for _k, _s in TRAIL_LIMITS.items():
-    STRATS[_k] = f"{ENTRIES['A']} — ruchomy cel (od +20%, −20% od szczytu) albo po {_s // 60} min"
+    STRATS[_k] = f"{ENTRIES[_k[0]]} — ruchomy cel (od +20%, −20% od szczytu) albo po {_s // 60} min"
 for _k, _e in DIP_KEYS.items():
     STRATS[_k] = f"{ENTRIES[_e]} — ruchomy cel, potem ponowne wejścia na dołkach (+10/+20/+30%)"
 # porownanie pierwotne (zadeklarowane przed startem, reports/V3_PREREGISTRATION.md): BR vs BR0, lacznie pump.fun + inne
@@ -351,7 +352,8 @@ class V3Bot:
             if age > self.a.max_age_s and m not in held and not any(q["mint"] == m for q in self.queue):
                 del self.coins[m]
                 continue
-            want = (2 <= age <= 8 and "A" not in c["done"]) or (30 <= age <= 45 and "B" not in c["done"]) or m in held
+            c_due = C_WINDOW[0] <= age <= C_WINDOW[1] and "C" not in c["done"] and now >= c.get("c_next", 0)
+            want = (2 <= age <= 8 and "A" not in c["done"]) or (30 <= age <= 45 and "B" not in c["done"]) or m in held or c_due
             if want:
                 self.refresh_trades(c)
             for e, lo, hi in (("A", 2, 8), ("B", 30, 45)):
@@ -368,6 +370,23 @@ class V3Bot:
                         for k in STRATS:
                             if k[0] == e:
                                 self.try_enter(k, c, now)
+            if c_due:  # wejscie C: kilka prob w oknie, wejscie przy pierwszej spelnionej; log - przy wejsciu albo na koniec okna
+                c["c_next"] = now + C_EVERY
+                why = self.entry_check(c, "C", now)
+                last = age + C_EVERY > C_WINDOW[1]
+                if not why or last:
+                    c["done"].add("C")
+                c["why"]["C"] = why
+                if not why or last:
+                    f = c.get("feat") or {}
+                    self.shadow({"ts": round(now, 1), "kind": "check", "entry": "C", "mint": m, "symbol": c["symbol"], "grp": c["grp"],
+                                 "t0": c["t0"], "age_s": round(age, 1), "creator": c["creator"], "pass": not why, "why": why,
+                                 **{k: f.get(k) for k in ("buyers", "top_share", "buy_sol", "vol_sol", "mom", "creator_sold")},
+                                 "mom3": c.get("mom3"), "first20": f.get("first20", [])[:20]})
+                if not why:
+                    for k in STRATS:
+                        if k[0] == "C":
+                            self.try_enter(k, c, now)
 
     def entry_check(self, c, e, now):
         tr = list(c["trades"].values())
@@ -378,6 +397,22 @@ class V3Bot:
         b = None if getattr(self.a, "no_blacklist", False) else self.mem.block(c["creator"], f["first20"], c["symbol"])
         if b:
             return b
+        if e == "C":
+            pts = [(t["ts"], t["px"]) for t in sorted(tr, key=lambda t: t["ts"]) if t["px"] and t["usd"] >= 1.0 and t["venue"] in POST_VENUES]
+            p3 = next((px for ts, px in reversed(pts) if ts <= now - 180), pts[0][1] if pts else None)  # < 3 min po migracji: od migracji
+            mom3 = pts[-1][1] / p3 - 1 if pts and p3 else None
+            c["mom3"] = mom3
+            if f["buyers"] < 15:
+                return f"za mało kupujących ({f['buyers']} < 15)"
+            if f["top_share"] > 0.25:
+                return f"jeden portfel {f['top_share']:.0%} kupna"
+            if mom3 is None:
+                return "brak ceny sprzed 3 min"
+            if mom3 <= 0:
+                return f"cena nie rośnie ({mom3:+.0%} w 3 min)"
+            if mom3 > C_MOM_MAX:
+                return f"przegrzana ({mom3:+.0%} w 3 min)"
+            return None
         if e == "A":
             if f["buyers"] < 3:
                 return f"za mało kupujących ({f['buyers']})"
@@ -707,7 +742,7 @@ class V3Bot:
                          "powtarzana do 5 razy w ciągu 60 min od pierwszego wejścia")
             return base + " • wyjście alarmowe przed zrzutem (T1/T2/T3) • ochrona kapitału jak w pozostałych wariantach"
         if k in PART_LIMITS:
-            return (f"wejście: {ENTRIES['B']} • wyjście: 1/3 przy +50%, 1/3 przy +100%, reszta przy +150%, najpóźniej po {PART_LIMITS[k] // 60} min "
+            return (f"wejście: {ENTRIES[k[0]]} • wyjście: 1/3 przy +50%, 1/3 przy +100%, reszta przy +150%, najpóźniej po {PART_LIMITS[k] // 60} min "
                     f"• wyjście alarmowe przed zrzutem (T1/T2/T3) • kapitał {self.a.capital_sol:g} SOL, dzienny limit straty {self.a.daily_loss_frac:.0%}, "
                     f"maks. {self.a.max_open} otwartych, 3 straty z rzędu → {self.a.pause_s // 60:.0f} min pauzy")
         return (f"wejście: {ENTRIES[k[0]]} • wyjście: {EXITS[k[1]]} • {'BEZ wyjścia przed zrzutem (kontrola)' if k == 'BR0' else 'wyjście alarmowe przed zrzutem (T1/T2/T3)'} • kapitał {self.a.capital_sol:g} SOL, "
@@ -775,7 +810,7 @@ def parser():
     ap.add_argument("--no-blacklist", action="store_true", help="bez odrzucania monet z czarnej listy (porownanie z glownym Botem V3)")
     ap.add_argument("--interval", type=float, default=1.0)
     ap.add_argument("--board-every", type=float, default=3.0)
-    ap.add_argument("--max-age-s", type=float, default=120.0, help="sledzimy monety do tylu s po migracji (trzymane - dluzej)")
+    ap.add_argument("--max-age-s", type=float, default=660.0, help="sledzimy monety do tylu s po migracji (trzymane - dluzej)")
     ap.add_argument("--stake", type=float, default=5.0)
     ap.add_argument("--capital-sol", type=float, default=1.0)
     ap.add_argument("--daily-loss-frac", type=float, default=0.10)

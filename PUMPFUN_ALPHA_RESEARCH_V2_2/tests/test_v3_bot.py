@@ -303,3 +303,20 @@ def test_v3_without_blacklist(tmp_path):
     b2 = V3Bot(tmp_path / "main", a2, get=m.get, executor=ex, clock=clk)
     b2.step()
     assert not b2.st["strategies"]["BR"]["open"]  # glowny Bot V3 odrzuca
+
+
+def test_entry_c_late_momentum(tmp_path):
+    b, clk, m, ex = bot(tmp_path)
+    # przez pierwsze 30 s brak wzrostu (B odpada), potem od 3. minuty wzrost - wejscie C
+    m.trades = [tr(T0 + 1 + i, "buy", f"W{i}", 0.2, px=1.0) for i in range(20)]  # obrot 4 SOL, cena plaska
+    clk.t = T0 + 31
+    b.step()
+    s = b.st["strategies"]
+    assert not s["BR"]["open"] and set(k for k in s if k.startswith("C")) == {"CP60", "CT30"}
+    clk.t = T0 + 130
+    b.step()
+    assert not s["CP60"]["open"] and b.coins["AAApump"]["why"]["C"].startswith("cena nie rośnie")
+    m.trades += [tr(T0 + 140 + i * 5, "buy", f"L{i}", 0.5, px=1.0 + i * 0.05) for i in range(10)]
+    clk.t = T0 + 190
+    b.step()
+    assert s["CP60"]["open"] and s["CT30"]["open"] and "późny ruch" in s["CP60"]["open"][0]["why"]
