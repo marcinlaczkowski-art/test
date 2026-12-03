@@ -494,21 +494,25 @@ class V3Bot:
             s["blocked"]["drogie wejście (opłaty/poślizg)"] = s["blocked"].get("drogie wejście (opłaty/poślizg)", 0) + 1
             return
         dec = self.ex.decimals(c["mint"])
-        spent = lam + self.a.fee_lamports
+        self.open_position(s, c, q, now, lam + self.a.fee_lamports, tokens, dec, float(quote.get("priceImpactPct") or 0), su, "NA SUCHO")
+
+    def open_position(self, s, c, q, now, spent, tokens, dec, impact, su, mode, **live_extra):
+        """Nowa pozycja po wykonanym kupnie (symulacja: z wyceny; bot LIVE: z faktycznej transakcji)."""
         fill = spent / LAMPORTS * su / (tokens / 10 ** dec)
         p = {"mint": c["mint"], "chain": SOL_CHAIN, "symbol": c["symbol"], "entry_ts": int(now), "entry": fill, "stake": spent / LAMPORTS * su,
              "last": fill, "last_ts": int(now), "max": fill, "min": fill, "unreal": 0.0, "why": self.why_text(c, q["key"]),
              "target": fill * (1.5 if q["key"][1] == "R" else 1.25), "levels": 0, "half_done": False, "dip": None, "vel_peak": 0,
              "since": now, "t0": c["t0"], "creator": c["creator"], "early": c.get("early", []),
-             "live": {"mode": "NA SUCHO", "group": c["grp"], "sol_usd_entry": su, "sol_in": spent, "tokens": tokens, "tokens_left": tokens,
+             "live": {"mode": mode, "group": c["grp"], "sol_usd_entry": su, "sol_in": spent, "tokens": tokens, "tokens_left": tokens,
                       "dec": dec, "sol_out": 0, "refund": 0, "fill_entry": fill, "slip_entry": 0.0, "pnl_usd": None,
-                      "fills": [{"ts": int(now), "side": "kupno", "sol": spent, "tokens": tokens, "impact": float(quote.get("priceImpactPct") or 0)}]}}
+                      "fills": [{"ts": int(now), "side": "kupno", "sol": spent, "tokens": tokens, "impact": impact}], **live_extra}}
         if q.get("ladder"):
             p.update(ladder=True, cycle=q["cycle"], ref=q["ref"], first_ts=q["first_ts"],
                      why=f"dołek {q['cycle']}: spadek {q['dip']:.0%} od szczytu, odbicie, kupno/sprzedaż {q['ratio']:.1f}")
         else:
             p.update(first_ts=now)
         s["open"].append(p)
+        return p
 
     def why_text(self, c, key):
         f = c.get("feat") or {}

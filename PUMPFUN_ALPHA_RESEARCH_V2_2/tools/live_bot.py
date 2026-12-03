@@ -625,6 +625,12 @@ class LiveRunner:
                 setattr(a, k, v)
             a.name, a.strategies, a.max_open = self.bot_name(pid), prof["strategy"], 1000  # limit otwartych - lacznie, w buy_block
             a.stake = self.cfg["stake"]
+            a.pump_only = self.cfg.get("pump_only", True)
+            if prof.get("engine") == "v3":
+                from tools.live_v3 import LiveV3Bot  # tu, nie na gorze - v3_bot importuje ten modul
+                self.bots[pid] = LiveV3Bot(self.dir, a, get=self.get, alerts=self.alerts, executor=self.ex, runner=self, profile=pid,
+                                           key=prof["strategy"])
+                return self.bots[pid]
             self.bots[pid] = LiveBot(self.dir, a, get=self.get, alerts=self.alerts, executor=self.ex, runner=self, profile=pid)
         return self.bots[pid]
 
@@ -721,7 +727,7 @@ class LiveRunner:
         return None
 
     def busy(self, b):
-        return (b.profile in self.active or any(s.st["open"] for s in b.strats) or b.lv["retry"] or b.lv.get("pending")
+        return (b.profile in self.active or any(s.st["open"] for s in b.strats) or b.lv["retry"] or b.lv.get("pending") or getattr(b, "queue", None)
                 or any((p.get("live") or {}).get("sim_sells") for s in b.strats for p in s.st["closed"][:100]))
 
     def maybe_reset(self):

@@ -26,10 +26,14 @@ STRAT_NAMES = {"v0": "sprzedaż przy +10%", "v3": "ruchomy cel", "p0": "części
                "p1": "częściowo +50/+100/+150%, reszta chroniona na +10%"}
 PROFILES = {f"{b}:{k}": {"bot": b, "strategy": k, "label": f"{label} — {STRAT_NAMES[k]}", "args": args}
             for b, (label, args, keys) in BOTS.items() for k in keys}
+# strategie Bota V3 (tools/live_v3.py) - osobny silnik; nie wchodza do "all" w symulacjach realnych (maja wlasne symulacje: Bot V3)
+V3_PROFILES = {"v3:BM30": ("BM30", "Bot V3 — potwierdzenie (+30 s), mikrostruktura (napływ kupujących), limit 30 min")}
+PROFILES = {**{pid: {"bot": "v3", "strategy": k, "label": label, "args": {}, "engine": "v3"} for pid, (k, label) in V3_PROFILES.items()},
+            **PROFILES}  # domyslna strategia na poczatku listy na stronie
 # ustawiane na stronie: (domyslnie, min, maks)
 LIMITS = {"max_entry_gap": (0.10, 0.0, 1.0), "max_impact": (0.10, 0.0, 1.0), "daily_loss_usd": (15.0, 1.0, 1000.0),
           "max_buys_day": (30, 1, 500), "max_open": (3, 1, 50)}
-DEFAULT = {"profiles": ["gradpart2:p1"], "stake": 5.0, "running": True, "pump_only": True, **{k: v[0] for k, v in LIMITS.items()}}
+DEFAULT = {"profiles": ["v3:BM30"], "stake": 5.0, "running": True, "pump_only": True, **{k: v[0] for k, v in LIMITS.items()}}
 ALL = "all"
 AUTO = "auto"  # meta-strategia: strategia z najlepszym, istotnie dodatnim wynikiem symulacji realnej z ostatnich godzin
 MIN_STAKE = 1.0
@@ -82,7 +86,7 @@ def normalize(cfg, max_stake):
 def active_ids(cfg):
     if AUTO in cfg["profiles"]:
         return []  # wybiera LiveRunner.auto_pick
-    return list(PROFILES) if ALL in cfg["profiles"] else list(cfg["profiles"])
+    return [p for p in PROFILES if p not in V3_PROFILES] if ALL in cfg["profiles"] else list(cfg["profiles"])
 
 
 def bootstrap_low(xs, n=1000, q=0.10, seed=7):
