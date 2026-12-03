@@ -8,6 +8,7 @@
 # - v3sim: Bot V3 simulation (fast post-migration entries, wallet filters, dump-watch exits, capital protection).
 # - v3sim2: Bot V3 without the blacklist filter (comparison).
 # - v3sim50: Bot V3 + skip coins where one wallet holds >= 50% of supply (comparison).
+# - maturebot: paper bot for coins >= 24 h old - breakout after a quiet 2 h (Popular + Movers boards, all chains).
 # - curvesim: bonding-curve simulation - entries when a pump.fun curve crosses 30/45/60/70 SOL.
 # - recorder: research data (all migrations + launch sample, full tapes with wallets; second tape up to 2.5 h after migration).
 # - pathrec: bot decisions + Jupiter executable prices of assessed coins + daily export pack (/live/export/).
@@ -186,6 +187,22 @@ services:
       - /opt/pumpfun-data:/data
     mem_limit: 192m
     cpus: 0.3
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Mature-coin bot (paper only): coins >= 24 h old from the Popular + Movers boards (all chains); buys a breakout after a quiet 2 h
+  # (range <= 15%, close >= +8% above the quiet high, 15-min volume >= 3x average). Prices from the pump.fun API, 2% cost per side.
+  maturebot:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/mature_bot.py", "--dir", "/data/paper"]
+    restart: unless-stopped
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 128m
+    cpus: 0.2
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }

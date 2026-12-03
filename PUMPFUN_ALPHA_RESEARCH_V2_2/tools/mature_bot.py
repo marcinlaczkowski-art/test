@@ -1,0 +1,128 @@
+"""
+Bot DOJRZAŁE (PAPIER - tylko symulacja, bez kluczy i bez prawdziwych transakcji).
+
+Pomysl: dojrzala moneta (>= 24 h, bez ryzyka szybkiego rugu twórcy) po okresie ciszy nagle rusza w gore - np. IMG 3.12 14:00-15:35 CET
+(MC $72k -> $174k). Zrodlo: listy pump.fun Popularne (/coins/boards/trending) i Najwieksi gracze (/coins/boards/movers), wszystkie sieci.
+
+Sygnal "wybicie po ciszy" (swiece 5 min, reguly ustalone przed startem z testu na 147 dojrzalych monetach z 3.12):
+  * cisza: w 2 h przed ostatnimi 15 min (21 swiec) najwyzsza/najnizsza cena <= 1 + --quiet-range (15%),
+  * wybicie: zamkniecie ostatniej swiecy >= najwyzsza cena z ciszy * (1 + --breakout) (+8%),
+  * obrot ostatnich 15 min >= --vol-x (3) razy sredni obrot 15 min w ciszy i >= --min-vol-usd ($200),
+  * ta sama moneta najwyzej raz na 2 h.
+Wyjscia (rownolegle, osobne wyniki): w1 ruchomy cel od +10% (sprzedaz przy -15% od szczytu, nie nizej niz +10%), stop-loss -12%;
+w2 ruchomy cel -20% od szczytu, stop-loss -15%. Obie: najpozniej po 3 h, koszt 2% na strone (cienkie pule, inne sieci).
+Test historyczny (wynik po kosztach na transakcje): sr. +6%, mediana ok. 0%, bez 3 najlepszych +2%, losowe wejscia -3%;
+najlepsze z 93 ustawien - mozliwe dopasowanie do szumu, dlatego tylko symulacja na nowych danych.
+
+  python tools/mature_bot.py --dir paper_trading
+"""
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from tools.hold_bot import PF, log  # noqa: E402
+from tools.pop_bot import PopBot, board_coins, parser as pop_parser  # noqa: E402
+
+BOARDS = (("Popularne", f"{PF}/coins/boards/trending"), ("Najwięksi gracze", f"{PF}/coins/boards/movers"))
+MATURE_STRATEGIES = {
+    "w1": {"name": "ruchomy cel −15% od szczytu, stop −12%", "trail": 0.15, "reentry": False, "stop": 0.12},
+    "w2": {"name": "ruchomy cel −20% od szczytu, stop −15%", "trail": 0.20, "reentry": False, "stop": 0.15},
+}
+LOOK, RECENT = 24, 3  # 2 h swiec 5 min; ostatnie 15 min = wybicie
+
+
+def breakout(bars, quiet_range=0.15, brk=0.08, vol_x=3.0, min_vol=200.0):
+    """Slupki (o, h, l, c, vol) -> None (brak sygnalu) albo opis wybicia po ciszy."""
+    if not bars or len(bars) < LOOK:
+        return None
+    prev, now = bars[-LOOK:-RECENT], bars[-RECENT:]
+    hi, lo = max(b[1] for b in prev), min(b[2] for b in prev)
+    if lo <= 0 or hi / lo > 1 + quiet_range:
+        return None
+    if now[-1][3] < hi * (1 + brk):
+        return None
+    avg = sum(b[4] for b in prev) / len(prev) * RECENT
+    vol = sum(b[4] for b in now)
+    if vol < vol_x * max(avg, 1.0) or vol < min_vol:
+        return None
+    return {"quiet": hi / lo - 1, "up": now[-1][3] / hi - 1, "vol": vol, "vol_x": vol / max(avg, 1.0)}
+
+
+class MatureBot(PopBot):
+    NAME = "maturebot"
+    STRATS = MATURE_STRATEGIES
+
+    def __init__(self, d, a, get=None, alerts=None):
+        super().__init__(d, a, get, alerts)
+        self.TITLE = "Bot DOJRZAŁE — wybicie po ciszy"
+        self.ENTRY_RULE = (f"moneta z list Popularne / Największe ruchy starsza niż {a.min_age_h:g} h, MC ≥ ${a.min_mc / 1000:g}k; "
+                           f"cisza: w 2 h przed ostatnimi 15 min cena w zakresie ≤ {a.quiet_range:.0%}; wybicie: zamknięcie ≥ {a.breakout:.0%} "
+                           f"powyżej szczytu ciszy, obrót 15 min ≥ {a.vol_x:g}× średni i ≥ ${a.min_vol_usd:g}; ta sama moneta najwyżej raz na 2 h; "
+                           f"sprzedaż najpóźniej po {a.max_hold_h:g} h; koszt {a.cost:.0%}/stronę")
+        self.st["board"].setdefault("last_sig", {})
+
+    def new_signals(self):
+        now = time.time()
+        if now < self.next_board:
+            return []
+        self.next_board = now + self.a.board_every
+        coins = {}
+        for name, url in BOARDS:
+            for rank, c in board_coins(self.get(f"{url}?limit={self.a.top}"), self.a.top):
+                coins.setdefault((c["chain_id"], c["mint"]), (name, rank, c))
+        if not coins:
+            log("listy niedostepne - pomijam cykl")
+            return []
+        self.st["board"]["ts"] = int(now)
+        last = self.st["board"]["last_sig"]
+        for k in [k for k, v in last.items() if now - v > 48 * 3600]:
+            del last[k]
+        out, watch = [], []
+        for (ch, m), (name, rank, c) in coins.items():
+            age_h = (now - (c.get("created_timestamp") or now * 1000) / 1000) / 3600
+            mc = c.get("usd_market_cap") or 0
+            if age_h < self.a.min_age_h or mc < self.a.min_mc:
+                continue
+            why = []
+            if now - last.get(m, 0) < 2 * 3600:
+                why.append("sygnał w ostatnich 2 h")
+            sig = None if why else breakout(self.bars(ch, m), self.a.quiet_range, self.a.breakout, self.a.vol_x, self.a.min_vol_usd)
+            if not why and not sig:
+                why.append("brak wybicia po ciszy")
+            sym = (c.get("symbol") or "").strip() or None
+            watch.append({"rank": rank, "mint": m, "chain": ch, "symbol": sym, "age_h": round(age_h, 1), "mc": mc,
+                          "vol_1h": c.get("volume_1h_usd"), "holders": c.get("holder_count"), "list": name,
+                          "signal": sig, "rise_1h": sig and sig["up"], "buy": not why, "why_not": why})
+            if not why:
+                last[m] = int(now)
+                out.append({"mint": m, "chain": ch, "symbol": sym,
+                            "reason": f"{name} #{rank}, {age_h / 24:.1f} dnia, MC ${mc / 1000:.0f}k: cisza {sig['quiet']:.0%}, "
+                                      f"wybicie +{sig['up']:.0%}, obrót 15 min ${sig['vol']:.0f} ({sig['vol_x']:.1f}×)"})
+        self.watch = sorted(watch, key=lambda w: (not w["buy"], w["rank"]))[:60]
+        return out
+
+
+def parser():
+    ap = pop_parser()
+    ap.set_defaults(strategies="w1,w2", max_hold_h=3.0, name="maturebot", cost=0.02, take_profit=0.10, board_every=120.0, top=100,
+                    min_mc=20000.0)
+    ap.add_argument("--min-age-h", type=float, default=24.0, help="tylko monety starsze niz tyle godzin")
+    ap.add_argument("--quiet-range", type=float, default=0.15, help="maks. zakres ceny w ciszy (2 h)")
+    ap.add_argument("--breakout", type=float, default=0.08, help="zamkniecie co najmniej tyle powyzej szczytu ciszy")
+    ap.add_argument("--vol-x", type=float, default=3.0, help="obrot ostatnich 15 min wzgledem sredniego w ciszy")
+    ap.add_argument("--min-vol-usd", type=float, default=200.0, help="min. obrot ostatnich 15 min (USD)")
+    return ap
+
+
+def main():
+    a = parser().parse_args()
+    d = Path(a.dir)
+    d.mkdir(parents=True, exist_ok=True)
+    log(f"start bota {a.name} (PAPIER): dojrzale monety >= {a.min_age_h:g} h, wybicie po ciszy, strategie {a.strategies}")
+    MatureBot(d, a).run()
+
+
+if __name__ == "__main__":
+    main()
