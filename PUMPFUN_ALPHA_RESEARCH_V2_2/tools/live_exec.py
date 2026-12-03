@@ -9,6 +9,7 @@ Klucz nigdy nie trafia do logow, podsumowan ani repozytorium.
 """
 import base64
 import json
+import os
 import time
 import urllib.error
 import urllib.request
@@ -16,6 +17,7 @@ import urllib.request
 from tools.price_stream import b58decode, b58encode
 
 WSOL = "So11111111111111111111111111111111111111112"
+LITE_JUP = "https://lite-api.jup.ag"  # darmowe API Jupitera bez klucza (wspolny limit, wygaszane)
 TOKEN_PROGRAMS = ("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb")
 
 
@@ -106,8 +108,12 @@ class Executor:
     # --- siec ---
     def http_json(self, url, body=None, timeout=20):
         data = json.dumps(body).encode() if body is not None else None
-        req = urllib.request.Request(url, data=data, headers={"content-type": "application/json", "accept": "application/json",
-                                                              "User-Agent": "research-client"})
+        headers = {"content-type": "application/json", "accept": "application/json", "User-Agent": "research-client"}
+        key = os.environ.get("JUP_API_KEY", "").strip()
+        if key and url.startswith(LITE_JUP):  # klucz Jupitera (portal.jup.ag): api.jup.ag z wlasnym limitem zamiast wspolnego lite-api
+            url = "https://api.jup.ag" + url[len(LITE_JUP):]
+            headers["x-api-key"] = key
+        req = urllib.request.Request(url, data=data, headers=headers)
         try:
             return json.load(urllib.request.urlopen(req, timeout=timeout))
         except urllib.error.HTTPError as e:

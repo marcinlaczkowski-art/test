@@ -3,6 +3,8 @@ Nagrywanie danych do badan (tylko odczyt): kazda migracja na Solanie i probka st
 z adresami portfeli, zapisywana godzine po zdarzeniu (wtedy wiadomo juz, co sie stalo z moneta).
 
   {dir}/research/migrations/RRRR-MM-DD/<mint>.json.gz   - migracja: dane z listy + transakcje od 5 min przed migracja
+  {dir}/research/migrations_late/RRRR-MM-DD/<mint>.json.gz - ta sama migracja, dalszy ciag: transakcje od ~55 min do --late-delay-s
+                                                           po migracji (przebieg ceny przez 2,5 h - do testow regul wyjscia)
   {dir}/research/launches/RRRR-MM-DD.jsonl              - kazdy start z monitora forensics (cechy z chwili startu)
   {dir}/research/launch_tapes/RRRR-MM-DD/<mint>.json.gz - probka --launch-sample startow: transakcje z krzywej
 Dzieki temu kazdy nowy pomysl mozna sprawdzic na dniu, ktorego nie uzylismy do jego wymyslenia (bez dopasowania do przypadku).
@@ -72,11 +74,11 @@ class Recorder:
             json.dump(obj, f)
         os.replace(path.with_suffix(".tmp"), path)
 
-    def schedule(self, kind, key, ts, meta):
+    def schedule(self, kind, key, ts, meta, delay=None):
         if key in self.idx["seen"]:
             return
         self.idx["seen"][key] = int(ts)
-        self.idx["pending"].append({"kind": kind, "key": key, "ts": ts, "due": ts + self.a.delay_s, "meta": meta})
+        self.idx["pending"].append({"kind": kind, "key": key, "ts": ts, "due": ts + (self.a.delay_s if delay is None else delay), "meta": meta})
 
     def collect(self):
         now = self.clock()
@@ -84,9 +86,12 @@ class Recorder:
         for c in (j or {}).get("coins") or [] if isinstance(j, dict) else []:
             t0 = (c.get("graduated_timestamp") or 0) / 1000
             if str(c.get("chain_id", "")).startswith("solana") and t0:
-                self.schedule("migration", "m:" + c["mint"], t0, {k: c.get(k) for k in (
-                    "mint", "symbol", "name", "creator", "created_timestamp", "graduated_timestamp", "pump_swap_pool", "pool_address",
-                    "usd_market_cap", "holder_count", "top10_share_bps", "launchpad", "platform", "program", "twitter", "website")})
+                meta = {k: c.get(k) for k in ("mint", "symbol", "name", "creator", "created_timestamp", "graduated_timestamp", "pump_swap_pool",
+                                              "pool_address", "usd_market_cap", "holder_count", "top10_share_bps", "launchpad", "platform",
+                                              "program", "twitter", "website")}
+                self.schedule("migration", "m:" + c["mint"], t0, meta)
+                if self.a.late_delay_s > self.a.delay_s:
+                    self.schedule("migration_late", "n:" + c["mint"], t0, meta, self.a.late_delay_s)
         try:
             fs = json.loads((self.dir / "forensics_summary.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -115,15 +120,16 @@ class Recorder:
         for x in due:
             self.idx["pending"].remove(x)
             mint = x["key"][2:]
-            tr = self.tape(mint, x["ts"] - 300, self.a.max_pages)
-            sub = "migrations" if x["kind"] == "migration" else "launch_tapes"
+            since = x["ts"] + self.a.delay_s - 300 if x["kind"] == "migration_late" else x["ts"] - 300
+            tr = self.tape(mint, since, self.a.max_pages)
+            sub = {"migration": "migrations", "migration_late": "migrations_late"}.get(x["kind"], "launch_tapes")
             self.write_gz(self.root / sub / day(x["ts"]) / f"{mint}.json.gz", {"meta": x["meta"], "recorded_at": int(now), "trades": tr})
 
     def prune(self):
         now = self.clock()
         self.idx["seen"] = {k: t for k, t in self.idx["seen"].items() if now - t < 3 * 86400}
         cutoff = day(now - self.a.keep_days * 86400)
-        for sub in ("migrations", "launch_tapes"):
+        for sub in ("migrations", "migrations_late", "launch_tapes"):
             root = self.root / sub
             for dd in root.iterdir() if root.exists() else []:
                 if dd.is_dir() and dd.name < cutoff:
@@ -183,6 +189,7 @@ def parser():
     ap.add_argument("--dir", default="paper_trading")
     ap.add_argument("--interval", type=float, default=30.0)
     ap.add_argument("--delay-s", type=float, default=3600.0, help="tasma zapisywana tyle s po zdarzeniu")
+    ap.add_argument("--late-delay-s", type=float, default=9000.0, help="drugi zapis migracji (dalszy ciag przebiegu) tyle s po migracji; 0 = bez")
     ap.add_argument("--launch-sample", type=float, default=0.10, help="ulamek startow z zapisem tasmy")
     ap.add_argument("--max-pages", type=int, default=150, help="maks. stron po 100 transakcji na monete")
     ap.add_argument("--per-cycle", type=int, default=20, help="maks. monet zapisywanych w jednym cyklu")

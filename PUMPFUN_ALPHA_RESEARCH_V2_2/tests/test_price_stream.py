@@ -115,6 +115,10 @@ def test_graduated_coin_uses_pool_vaults_and_unwatch(tmp_path):
     (tmp_path / "livepart_summary.json").write_text(json.dumps({"strategies": [{"open": []}]}))
     s.last_watch = 0
     s.sync_watch()
+    assert s.subs  # sprzedana moneta - dalej sledzona do 2 h od pierwszego pojawienia (przebiegi do badan)
+    s.a.follow_s = 0
+    s.last_watch = 0
+    s.sync_watch()
     assert not s.subs and s.ws.sent[-1]["method"] == "accountUnsubscribe" and JELLY not in s.prices
 
 
