@@ -187,3 +187,23 @@ def test_half_variant_stop_loss_before_half(tmp_path):
     run(b, clock, 8)
     kh = b.st["strategies"]["K45H"]
     assert not kh["open"] and kh["closed"][0]["reason"] == "strata −30%"
+
+
+def test_coin_already_trading_off_curve_is_skipped(tmp_path):
+    b, clock, ex, st = make(tmp_path)
+    b.get = lambda u: {"trades": [{"venue": "pump_amm"}]} if "/trades/" in u else {"coins": []}
+    st["real"]["CURVE1"] = 58.0
+    run(b, clock, 12)
+    st["real"]["CURVE1"] = 62.0  # "przejscie progu 60" - ale moneta handlowana na PumpSwap: odczyt krzywej nie jest cena rynkowa
+    run(b, clock, 6)
+    assert not b.held() and b.cnt["off_curve"] >= 1 and MINT in b.dropped
+
+
+def test_void_mint_removed_from_results(tmp_path):
+    from tools.curve_bot import VOID_MINTS
+    bad = next(iter(VOID_MINTS))
+    pos = {"mint": bad, "entry_ts": 1, "live": {"pnl_usd": 139.68}}
+    (tmp_path / "curvesim_state.json").write_text(json.dumps({"strategies": {"K60": {"open": [], "closed": [pos, {**pos, "mint": "OK"}]}}}))
+    b, clock, ex, st = make(tmp_path)
+    s = b.st["strategies"]["K60"]
+    assert [p["mint"] for p in s["closed"]] == ["OK"] and s["void"][0]["pnl_usd"] == 139.68

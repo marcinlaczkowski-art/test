@@ -33,7 +33,7 @@ PROFILES = {**{pid: {"bot": "v3", "strategy": k, "label": label, "args": {}, "en
 # ustawiane na stronie: (domyslnie, min, maks)
 LIMITS = {"max_entry_gap": (0.10, 0.0, 1.0), "max_impact": (0.10, 0.0, 1.0), "daily_loss_usd": (15.0, 1.0, 1000.0),
           "max_buys_day": (30, 1, 500), "max_open": (3, 1, 50)}
-DEFAULT = {"profiles": ["v3:BM30"], "stake": 5.0, "running": True, "pump_only": True, **{k: v[0] for k, v in LIMITS.items()}}
+DEFAULT = {"profiles": ["v3:BM30"], "stake": 5.0, "running": True, "pump_only": False, **{k: v[0] for k, v in LIMITS.items()}}
 ALL = "all"
 AUTO = "auto"  # meta-strategia: strategia z najlepszym, istotnie dodatnim wynikiem symulacji realnej z ostatnich godzin
 MIN_STAKE = 1.0
@@ -67,7 +67,7 @@ def normalize(cfg, max_stake):
     running = cfg.get("running", True)
     if not isinstance(running, bool):
         raise ValueError("zła wartość running")
-    pump_only = cfg.get("pump_only", True)
+    pump_only = cfg.get("pump_only", DEFAULT["pump_only"])
     if not isinstance(pump_only, bool):
         raise ValueError("zła wartość pump_only")
     out = {"profiles": prof, "stake": round(stake, 2), "running": running, "pump_only": pump_only}
