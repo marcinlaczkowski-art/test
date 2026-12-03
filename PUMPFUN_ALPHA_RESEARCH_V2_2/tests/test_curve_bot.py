@@ -1,0 +1,139 @@
+"""Bot KRZYWA: wzor krzywej, wykrycie przejscia progu, kupno/sprzedaz na krzywej, sprzedaz po migracji (kontrolowany czas i wezel)."""
+import base64
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from tools.curve_bot import CurveBot, curve_buy, curve_sell, decode_curve_full, parser  # noqa: E402
+
+T0 = 1_000_000.0
+L = 10 ** 9
+MINT = "Coin1111111111111111111111111111111111pump"
+
+
+def acc(real_sol, complete=False, vt=None):
+    vs = int((30 + real_sol) * L)
+    vt = vt or int(30 * 1_073_000_000 * 10 ** 6 / (30 + real_sol))
+    data = bytes(8) + vt.to_bytes(8, "little") + vs.to_bytes(8, "little") + bytes(8) + int(real_sol * L).to_bytes(8, "little") \
+        + bytes(8) + bytes([1 if complete else 0]) + bytes(157)
+    return {"data": [base64.b64encode(data).decode(), "base64"]}
+
+
+class Clock:
+    def __init__(self):
+        self.t = T0
+
+    def __call__(self):
+        return self.t
+
+
+class Ex:
+    def __init__(self):
+        self.out = None  # wycena Jupitera po migracji (lamporty) albo None
+
+    def sol_usd(self):
+        return 100.0
+
+    def quote(self, i, o, amount):
+        return None if self.out is None else {"outAmount": str(self.out), "inAmount": str(amount)}
+
+
+def make(tmp_path, launches=None):
+    clock, ex, state = Clock(), Ex(), {"real": {}, "complete": set()}
+
+    def rpc(method, params):
+        assert method == "getMultipleAccounts"
+        return {"value": [acc(state["real"][a], a in state["complete"]) if a in state["real"] else None for a in params[0]]}, None
+    (tmp_path / "forensics_summary.json").write_text(json.dumps({"launches": launches or [{"mint": MINT, "ts": T0 - 60, "curve": "CURVE1", "score": 1}]}))
+    a = parser().parse_args(["--dir", str(tmp_path)])
+    b = CurveBot(tmp_path, a, get=lambda u: {"coins": []}, executor=ex, clock=clock, rpc=rpc)
+    return b, clock, ex, state
+
+
+def run(b, clock, secs, step=2):
+    for _ in range(int(secs / step)):
+        clock.t += step
+        b.step()
+
+
+def test_curve_math():
+    cv = decode_curve_full(base64.b64decode(acc(45)["data"][0]))
+    assert abs(cv["real_sol"] - 45) < 1e-9 and not cv["complete"]
+    tok = curve_buy(cv, L // 10, 125)
+    back = curve_sell({**cv, "vs": cv["vs"] + L // 10, "vt": cv["vt"] - tok}, tok, 125)
+    assert 0.97 * L // 10 < back < 0.98 * L // 10  # dwie oplaty 1,25% - kupno i natychmiastowa sprzedaz oddaje ok. 97,5%
+
+
+def test_crossing_buy_and_stop_loss(tmp_path):
+    b, clock, ex, st = make(tmp_path)
+    st["real"]["CURVE1"] = 28.0
+    run(b, clock, 12)
+    assert b.cnt["crossings"] == 0 and not b.held()
+    st["real"]["CURVE1"] = 31.0  # przejscie progu 30 widziane z 28 -> kupno K30 po opoznieniu
+    run(b, clock, 6)
+    k30 = b.st["strategies"]["K30"]
+    assert b.cnt["crossings"] == 1 and len(k30["open"]) == 1 and not b.st["strategies"]["K45"]["open"]
+    assert k30["open"][0]["feat"]["score"] == 1
+    st["real"]["CURVE1"] = 5.0  # zrzut na krzywej -> strata, sprzedaz po krzywej
+    run(b, clock, 8)
+    assert not k30["open"] and k30["closed"][0]["reason"] == "strata −30%" and k30["closed"][0]["live"]["fills"][-1]["venue"] == "krzywa"
+    assert k30["closed"][0]["result"] < -0.5
+    s = json.loads((tmp_path / "curvesim_summary.json").read_text(encoding="utf-8"))
+    assert s["bot"] == "curvesim" and s["strategies"][0]["live_stats"]["closed"] == 1
+
+
+def test_seen_above_and_overshoot_no_buy(tmp_path):
+    b, clock, ex, st = make(tmp_path)
+    st["real"]["CURVE1"] = 50.0  # pierwszy odczyt juz powyzej 30 i 45 - bez wejscia
+    run(b, clock, 12)
+    assert b.cnt["seen_above"] == 2 and not b.held()
+    st["real"]["CURVE1"] = 72.0  # 50 -> 72: prog 60 przeskoczony o 12 (> 10) - bez wejscia; prog 70 przekroczony o 2 - wejscie
+    run(b, clock, 6)
+    assert b.cnt["overshoot"] == 1 and b.st["strategies"]["K70"]["open"] and not b.st["strategies"]["K60"]["open"]
+
+
+def test_take_profit_and_migration_exit(tmp_path):
+    b, clock, ex, st = make(tmp_path)
+    st["real"]["CURVE1"] = 40.0
+    run(b, clock, 12)
+    st["real"]["CURVE1"] = 46.0
+    run(b, clock, 6)
+    assert b.st["strategies"]["K45"]["open"] and b.st["strategies"]["K45M"]["open"]
+    st["real"]["CURVE1"] = 84.0  # mocny wzrost - K45 sprzedaje przy +50% na krzywej
+    run(b, clock, 6)
+    k45 = b.st["strategies"]["K45"]
+    assert not k45["open"] and k45["closed"][0]["reason"] == "cel +50%" and k45["closed"][0]["result"] > 0.5
+    st["complete"].add("CURVE1")  # migracja: K45M czeka 120 s, potem sprzedaz wg Jupitera (najpierw brak trasy - ponawia)
+    p = b.st["strategies"]["K45M"]["open"][0]
+    ex.out = None
+    run(b, clock, 20)
+    assert b.st["strategies"]["K45M"]["open"]
+    ex.out = int(p["live"]["sol_in"] * 1.8)
+    run(b, clock, 130)
+    k45m = b.st["strategies"]["K45M"]
+    assert not k45m["open"] and k45m["closed"][0]["live"]["fills"][-1]["venue"] == "PumpSwap" and k45m["closed"][0]["migrated"]
+
+
+def test_buy_cancelled_when_migrated_during_latency(tmp_path):
+    b, clock, ex, st = make(tmp_path)
+    st["real"]["CURVE1"] = 68.0
+    run(b, clock, 12)
+    st["real"]["CURVE1"] = 71.0
+    clock.t += 2
+    b.step()  # decyzja K70
+    st["complete"].add("CURVE1")
+    run(b, clock, 4)
+    assert b.cnt["cancelled_migrated"] >= 1 and not b.st["strategies"]["K70"]["open"]
+
+
+def test_reset(tmp_path):
+    b, clock, ex, st = make(tmp_path)
+    st["real"]["CURVE1"] = 28.0
+    run(b, clock, 12)
+    st["real"]["CURVE1"] = 31.0
+    run(b, clock, 6)
+    assert b.held()
+    (tmp_path / "curvesim_RESET").write_text("1")
+    run(b, clock, 2)
+    assert not b.held() and b.st["started"] == int(clock.t) and list((tmp_path / "archive").iterdir())

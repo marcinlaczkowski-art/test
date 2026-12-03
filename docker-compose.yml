@@ -7,6 +7,7 @@
 # - realpaper3: realpaper2 + rejects coins with blacklisted creator/early buyers (Bot V3 wallet memory).
 # - v3sim: Bot V3 simulation (fast post-migration entries, wallet filters, dump-watch exits, capital protection).
 # - v3sim2: Bot V3 without the blacklist filter (comparison).
+# - curvesim: bonding-curve simulation - entries when a pump.fun curve crosses 30/45/60/70 SOL.
 # - recorder: research data (all migrations + launch sample, full tapes with wallets).
 # - pricestream: per-second prices of watched Solana coins from a Solana node (push, no polling) + tick recording for replay.
 # State lives in the host dir /opt/pumpfun-data (NOT in git): sudo mkdir -p /opt/pumpfun-data && sudo chown 10001 /opt/pumpfun-data
@@ -152,6 +153,24 @@ services:
       context: .
       dockerfile: Dockerfile.paper
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/v3_bot.py", "--dir", "/data/paper", "--name", "v3sim2", "--no-blacklist"]
+    restart: unless-stopped
+    environment:
+      - SOLANA_RPC=${SOLANA_RPC:-}
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 192m
+    cpus: 0.3
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Curve bot (simulation only): pump.fun bonding-curve entries when the curve crosses 30/45/60/70 SOL (near migration).
+  # Reads all new launches from forensics_summary.json + the graduating/movers boards; curve accounts from the Solana node.
+  curvesim:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/curve_bot.py", "--dir", "/data/paper"]
     restart: unless-stopped
     environment:
       - SOLANA_RPC=${SOLANA_RPC:-}
