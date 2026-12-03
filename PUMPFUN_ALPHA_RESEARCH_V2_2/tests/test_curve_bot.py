@@ -137,3 +137,20 @@ def test_reset(tmp_path):
     (tmp_path / "curvesim_RESET").write_text("1")
     run(b, clock, 2)
     assert not b.held() and b.st["started"] == int(clock.t) and list((tmp_path / "archive").iterdir())
+
+
+def test_blind_sell_after_30s(tmp_path):
+    b, clock, ex, st = make(tmp_path)
+    st["real"]["CURVE1"] = 28.0
+    run(b, clock, 12)
+    st["real"]["CURVE1"] = 31.0
+    run(b, clock, 6)
+    kb = b.st["strategies"]["K30B"]
+    assert len(kb["open"]) == 1
+    st["real"]["CURVE1"] = 5.0  # strata - K30 sprzedaje (stop-loss), K30B czeka do 30 s
+    run(b, clock, 8)
+    assert not b.st["strategies"]["K30"]["open"] and kb["open"]
+    st["real"]["CURVE1"] = 40.0
+    run(b, clock, 30)
+    assert not kb["open"] and kb["closed"][0]["reason"] == "w ciemno po 30 s" and kb["closed"][0]["live"]["fills"][-1]["venue"] == "krzywa"
+    assert 30 <= kb["closed"][0]["exit_ts"] - kb["closed"][0]["entry_ts"] <= 36
