@@ -312,11 +312,27 @@ def test_entry_c_late_momentum(tmp_path):
     clk.t = T0 + 31
     b.step()
     s = b.st["strategies"]
-    assert not s["BR"]["open"] and set(k for k in s if k.startswith("C")) == {"CP60", "CT30"}
+    assert not s["BR"]["open"] and set(k for k in s if k.startswith("C")) == {"CP60", "CT30", "CM", "CM30"}
     clk.t = T0 + 130
     b.step()
     assert not s["CP60"]["open"] and b.coins["AAApump"]["why"]["C"].startswith("cena nie rośnie")
     m.trades += [tr(T0 + 140 + i * 5, "buy", f"L{i}", 0.5, px=1.0 + i * 0.05) for i in range(10)]
     clk.t = T0 + 190
     b.step()
-    assert s["CP60"]["open"] and s["CT30"]["open"] and "późny ruch" in s["CP60"]["open"][0]["why"]
+    assert s["CP60"]["open"] and s["CT30"]["open"] and s["CM"]["open"] and s["CM30"]["open"] and "późny ruch" in s["CP60"]["open"][0]["why"]
+
+
+def test_cm_variants_micro_exit_with_longer_limit(tmp_path):
+    from tools.v3_bot import MICRO_LIMITS, STRATS
+    assert {"CM", "CM30", "BM30"} <= set(STRATS) and MICRO_LIMITS["CM30"] == 1800 and MICRO_LIMITS["BM"] == 300
+    clk = Clock()
+    b = V3Bot(tmp_path, parser().parse_args(["--dir", str(tmp_path)]), get=Market().get, executor=Ex(), clock=clk)
+    s = b.st["strategies"]["CM30"]
+    p = {"mint": "AAApump", "vel_peak": 0, "half_done": False, "dip": None, "last": 1.0, "max": 1.0, "entry": 1.0,
+         "live": {"tokens_left": 100, "sol_out": 0, "fills": []}}
+    s["open"].append(p)
+    b.micro(s, p, {}, [], 0.0, 400, clk.t, MICRO_LIMITS["CM30"])
+    assert not b.queue  # po 5 min jeszcze trzyma (BM sprzedalby)
+    b.micro(s, p, {}, [], 0.0, 1800, clk.t, MICRO_LIMITS["CM30"])
+    assert b.queue and b.queue[-1]["reason"] == "limit czasu 30 min"
+    assert "najpóźniej po 30 min" in b.rule_text("CM30")

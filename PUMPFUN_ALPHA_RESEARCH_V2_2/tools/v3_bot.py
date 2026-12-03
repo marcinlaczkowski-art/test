@@ -66,6 +66,11 @@ C_WINDOW, C_EVERY, C_MOM_MAX = (120, 600), 15.0, 1.0  # wejscie C: okno po migra
 EXITS = {"R": "+50% albo 2 min", "M": "mikrostruktura (napływ kupujących)", "S": "skalowanie +25/+50% + 10% na loterię"}
 STRATS = {f"{e}{x}": f"{ENTRIES[e]} — {EXITS[x]}" for e in ("A", "B") for x in EXITS}
 STRATS["BR0"] = f"{ENTRIES['B']} — {EXITS['R']} — BEZ wyjścia przed zrzutem (kontrola)"
+# polaczenie: wejscie C (pozny ruch, jak Swieze PumpSwap / gradpart) albo B z wyjsciem mikrostruktury (BM - male straty);
+# warianty z dluzszym limitem czasu (30 min zamiast 5) - miejsce na duze wzrosty
+MICRO_LIMITS = {"AM": 300, "BM": 300, "CM": 300, "CM30": 1800, "BM30": 1800}
+for _k in ("CM", "CM30", "BM30"):
+    STRATS[_k] = f"{ENTRIES[_k[0]]} — {EXITS['M']}" + (f", limit {MICRO_LIMITS[_k] // 60} min" if MICRO_LIMITS[_k] != 300 else "")
 PART_LIMITS = {"BP2": 120, "BP5": 300, "BP30": 1800, "BP60": 3600, "CP60": 3600}  # czesci +50/+100/+150%, reszta po limicie czasu
 # 'polowanie na najwyzszy zysk': wejscie A (migracja 2-8 s) + ruchomy cel, najpozniej po 5/30/60 min
 TRAIL_LIMITS = {"AT5": 300, "AT30": 1800, "AT60": 3600, "BT5": 300, "BT30": 1800, "CT30": 1800}  # BT/CT: wejscie B / C z ruchomym celem
@@ -593,11 +598,11 @@ class V3Bot:
                 elif key in TRAIL_LIMITS or key in DIP_KEYS:
                     self.trail(s, p, r, held, now, TRAIL_LIMITS.get(key, 1800))
                 elif ex == "M":
-                    self.micro(s, p, c, tr, r, held, now)
+                    self.micro(s, p, c, tr, r, held, now, MICRO_LIMITS.get(key, 300))
                 else:
                     self.scale(s, p, r, held, now)
 
-    def micro(self, s, p, c, tr, r, held, now):
+    def micro(self, s, p, c, tr, r, held, now, limit=300):
         seen = {t["trader"] for t in tr if t["side"] == "buy" and t["ts"] < now - 10}
         v = new_buyer_rate(tr, now, seen)
         p["vel_peak"] = max(p["vel_peak"], v)
@@ -612,8 +617,8 @@ class V3Bot:
                 self.sell(s, p, 1.0, "spadek niewchłonięty (sprzedaż przeważa)", now, final=True)
                 return
             p["dip"] = None
-        if held >= 300:
-            self.sell(s, p, 1.0, "limit czasu 5 min", now, final=True)
+        if held >= limit:
+            self.sell(s, p, 1.0, f"limit czasu {limit // 60} min", now, final=True)
 
     def trail(self, s, p, r, held, now, limit):
         """Polowanie na najwyzszy zysk: od +20% ruchomy cel - sprzedaz przy -20% od szczytu (nie nizej niz +10%), najpozniej po limicie."""
@@ -755,7 +760,7 @@ class V3Bot:
             return (f"wejście: {ENTRIES[k[0]]} • wyjście: 1/3 przy +50%, 1/3 przy +100%, reszta przy +150%, najpóźniej po {PART_LIMITS[k] // 60} min "
                     f"• wyjście alarmowe przed zrzutem (T1/T2/T3) • kapitał {self.a.capital_sol:g} SOL, dzienny limit straty {self.a.daily_loss_frac:.0%}, "
                     f"maks. {self.a.max_open} otwartych, 3 straty z rzędu → {self.a.pause_s // 60:.0f} min pauzy")
-        return (f"wejście: {ENTRIES[k[0]]} • wyjście: {EXITS[k[1]]} • {'BEZ wyjścia przed zrzutem (kontrola)' if k == 'BR0' else 'wyjście alarmowe przed zrzutem (T1/T2/T3)'} • kapitał {self.a.capital_sol:g} SOL, "
+        return (f"wejście: {ENTRIES[k[0]]} • wyjście: {EXITS[k[1]]}{f" (najpóźniej po {MICRO_LIMITS[k] // 60} min)" if k in MICRO_LIMITS else ""} • {'BEZ wyjścia przed zrzutem (kontrola)' if k == 'BR0' else 'wyjście alarmowe przed zrzutem (T1/T2/T3)'} • kapitał {self.a.capital_sol:g} SOL, "
                 f"dzienny limit straty {self.a.daily_loss_frac:.0%}, maks. {self.a.max_open} otwartych, 3 straty z rzędu → {self.a.pause_s // 60:.0f} min pauzy "
                 f"• stawka ${self.a.stake:g} (pół Kelly dopiero po 200 transakcjach z istotnym zyskiem), wpływ na cenę ≤ {self.a.max_impact:.0%}")
 
