@@ -208,7 +208,7 @@ function ctlFill(d) {
   if (CTL_FILLED) return;
   CTL_FILLED = true;
   const c = d.config, sel = document.getElementById('c_prof');
-  sel.innerHTML = '<option value="auto">AUTO — najlepsza strategia z symulacji realnej (6 h), albo żadna</option><option value="all">Wszystkie strategie (każda osobno swoją stawką)</option>' + d.profiles.map(p => `<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('');
+  sel.innerHTML = '<option value="auto">AUTO — najlepsza strategia z symulacji realnej (6 h), albo żadna</option><option value="all">Wszystkie strategie świeże PumpSwap (każda osobno swoją stawką, bez Bota V3)</option>' + d.profiles.map(p => `<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('');
   sel.value = c.profiles.includes('auto') ? 'auto' : c.profiles.includes('all') ? 'all' : c.profiles[0];
   document.getElementById('c_stake').value = c.stake; document.getElementById('c_stake').max = d.max_stake || 20;
   document.getElementById('c_gap').value = Math.round(c.max_entry_gap * 100); document.getElementById('c_imp').value = Math.round(c.max_impact * 100);

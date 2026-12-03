@@ -222,7 +222,7 @@ from tools import live_profiles as LP  # noqa: E402
 from tools.live_bot import LiveRunner  # noqa: E402
 from tools.live_config_server import ConfigApp  # noqa: E402
 
-DEF = {**LP.DEFAULT, "pump_only": False}  # monety testowe nie maja adresow ...pump
+DEF = {**LP.DEFAULT, "profiles": ["gradpart2:p1"], "pump_only": False}  # monety testowe nie maja adresow ...pump; strategie swieze PumpSwap
 
 
 def runner(tmp_path, ex=None, board=(("NEW", SOL, 1.5, "POOL1", 300),)):
@@ -248,7 +248,8 @@ def test_runner_default_strategy_and_all(tmp_path):
     assert s["config"]["profiles"] == ["gradpart2:p1"] and len(s["profiles"]) == len(LP.PROFILES) and s["strategies"][0]["active"]
     LP.save(tmp_path, {**DEF, "profiles": ["all"], "max_open": 5}, 20)
     r.step()
-    assert r.open_count() == 5 and len(r.bots) == len(LP.PROFILES)  # wszystkie strategie, limit otwartych lacznie
+    assert r.open_count() == 5 and len(r.bots) == len(LP.PROFILES) - len(LP.V3_PROFILES)  # wszystkie (bez Bota V3), limit otwartych lacznie
+    assert LP.DEFAULT["profiles"] == ["v3:BM30"] and "v3:BM30" not in LP.active_ids({"profiles": ["all"]})
 
 
 def test_runner_stop_keeps_selling_and_switch_keeps_open(tmp_path):
@@ -455,7 +456,7 @@ def test_realpaper_static_runner(tmp_path):
     m.board, m.price["NEW"] = [("NEW", SOL, 1.5, "POOL1", 300)], 1.0
     r.step()
     s = json.loads((tmp_path / "realpaper_summary.json").read_text(encoding="utf-8"))
-    assert s["bot"] == "realpaper" and len(r.active) == len(LP.PROFILES) and r.open_count() >= 6 and s["sim"]["static"]
+    assert s["bot"] == "realpaper" and len(r.active) == len(LP.PROFILES) - len(LP.V3_PROFILES) and r.open_count() >= 6 and s["sim"]["static"]
     assert (tmp_path / "realpaper-gradbot-v0_state.json").exists() and not (tmp_path / "livepart_summary.json").exists()
 
 
