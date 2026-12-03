@@ -38,6 +38,18 @@ from tools.operator_tracker import Alerts, log  # noqa: E402
 from tools.trend import candles_to_bars, dip_rebound, is_rising, trend_features  # noqa: E402
 
 PF = "https://frontend-api-v3.pump.fun"
+# Monety pump.fun bez koncowki 'pump' w adresie (od 3.12.2026, np. Gqnq57...ae7R): rozpoznawane po program/launchpad z list pump.fun
+# albo po gieldzie pump_amm; zbior wypelniany przez boty w trakcie pracy (i z zapisanych pozycji).
+PUMP_MINTS = set()
+
+
+def is_pump(c):
+    """Moneta pump.fun: koncowka 'pump' albo program / launchpad 'pump' (wpis z listy pump.fun). Zapamietuje mint."""
+    m = str(c.get("mint") or "")
+    ok = m.endswith("pump") or m in PUMP_MINTS or c.get("program") == "pump" or c.get("launchpad") == "pump"
+    if ok and m:
+        PUMP_MINTS.add(m)
+    return ok
 SOL_CHAIN = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
 SIGNAL = "TRZYMA SIĘ"
 REENTRY_WINDOW_S = 24 * 3600

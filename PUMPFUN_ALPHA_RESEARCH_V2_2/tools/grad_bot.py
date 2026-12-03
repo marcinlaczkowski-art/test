@@ -30,7 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from tools.hold_bot import PF, log  # noqa: E402
+from tools.hold_bot import PF, is_pump, log  # noqa: E402
 from tools.pop_bot import PopBot, basic_check, board_coins, parser as pop_parser  # noqa: E402
 
 GRADUATED = f"{PF}/coins/boards/graduated"
@@ -156,9 +156,11 @@ class GradBot(PopBot):
             if not pool:
                 continue  # jeszcze bez puli (brak transakcji po migracji) - kolejny odczyt
             m, ch = c["mint"], c["chain_id"]
+            if venue == "pump_amm":
+                is_pump(c)  # zapamietanie monety pump.fun bez koncowki "pump" (grupa, ceny)
             sym = (c.get("symbol") or "").strip() or None
             age_h, why = basic_check(c, self.a, now)
-            if getattr(self.a, "pump_only", False) and not (m.endswith("pump") and venue == "pump_amm"):
+            if getattr(self.a, "pump_only", False) and not (is_pump(c) and venue == "pump_amm"):
                 why.insert(0, "nie pump.fun (inny launchpad - płynność można wycofać)")
             created_ts = (c.get("created_timestamp") or 0) / 1000
             launch_grad = (grad_ts - created_ts) / 60 if created_ts else None

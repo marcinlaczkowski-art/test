@@ -119,7 +119,7 @@ class CurveBot:
             return
         for x in j.get("launches") or []:
             m, ts = x.get("mint"), x.get("ts") or 0
-            if not m or not str(m).endswith("pump") or now - ts > self.a.max_coin_age_min * 60 or m in self.dropped:
+            if not m or now - ts > self.a.max_coin_age_min * 60 or m in self.dropped:
                 continue
             new = m not in self.coins
             c = self.coin(m, ts, now)
@@ -137,7 +137,7 @@ class CurveBot:
             j = self.get(f"{PF}/coins/boards/{b}")
             self.src["board"] += 1
             for c in (j or {}).get("coins") or [] if isinstance(j, dict) else []:
-                if c.get("program") != "pump" or c.get("complete") or not str(c.get("mint", "")).endswith("pump"):
+                if c.get("program") != "pump" or c.get("complete") or not c.get("mint"):
                     continue
                 if (c.get("progress_bps") or 0) < MIN_PROGRESS:
                     continue

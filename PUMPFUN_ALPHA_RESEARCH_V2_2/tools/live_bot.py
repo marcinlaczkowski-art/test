@@ -28,7 +28,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from tools.grad_bot import GRAD_STRATEGIES, GradBot, parser as grad_parser  # noqa: E402
-from tools.hold_bot import PF, Strategy, log, tp_price  # noqa: E402
+from tools.hold_bot import PF, PUMP_MINTS, Strategy, log, tp_price  # noqa: E402
 from tools.live_exec import WSOL, Executor  # noqa: E402
 from tools import live_profiles as LP  # noqa: E402
 
@@ -40,7 +40,7 @@ PF_TTL = (("/coins/boards/", 5.0), ("/candles/", 10.0), ("/trades/", 0.9))
 
 def group(mint):
     """pump.fun (adres ...pump) albo inny launchpad - osobne wyniki."""
-    return "pump" if mint.endswith("pump") else "inne"
+    return "pump" if mint.endswith("pump") or mint in PUMP_MINTS else "inne"
 
 
 def open_value_usd(p, sol_usd):
@@ -120,6 +120,8 @@ class LiveBot(GradBot):
         for k, v in (("failed", []), ("retry", []), ("blocked", 0), ("buys", []), ("pending", [])):
             lv.setdefault(k, v)
         self.lv = lv
+        for s in self.strats:  # monety pump.fun bez koncowki "pump" z zapisanych pozycji (po restarcie)
+            PUMP_MINTS.update(p["mint"] for p in s.st["open"] if (p.get("live") or {}).get("group") == "pump")
         self.balance = (0.0, None)
         self.blocked_seen = set()
         self.calib = {}  # mint -> (czas wyceny, wycena / cena strumienia)
