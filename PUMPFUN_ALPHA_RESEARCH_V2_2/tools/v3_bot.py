@@ -511,6 +511,10 @@ class V3Bot:
         p, s = q["pos"], q["strat"]
         lv = p["live"]
         quote = self.ex.quote(p["mint"], WSOL, q["amount"])
+        if not quote and getattr(self.ex, "transient", False) and q.get("tries", 0) < 60:  # limit zapytan / siec - ponawiamy, nie zero
+            q.update(due=now + 2, tries=q.get("tries", 0) + 1)
+            self.queue.append(q)
+            return
         got = int(quote["outAmount"]) if quote else 0  # brak trasy = nikt nie kupi (pula pusta)
         got = max(0, got - self.a.fee_lamports - (self.a.emergency_tip_lamports if q["emergency"] else 0))
         lv["tokens_left"] -= q["amount"]

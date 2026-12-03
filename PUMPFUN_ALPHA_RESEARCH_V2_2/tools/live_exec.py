@@ -80,6 +80,7 @@ class Executor:
         self.sol_cache = (0.0, None)
         self.dec_cache = {}
         self.px_cache, self.cooldown = {}, 0.0
+        self.transient = False  # ostatnia nieudana wycena: True = limit zapytan / siec (ponowic), False = brak trasy (brak plynnosci)
 
     @classmethod
     def from_args(cls, a, env):
@@ -219,7 +220,10 @@ class Executor:
                       f"&slippageBps={self.a.slippage_bps}&restrictIntermediateTokens=true")
         if not isinstance(q, dict) or "outAmount" not in q or q.get("inputMint") != in_mint or q.get("outputMint") != out_mint \
                 or int(q.get("inAmount", -1)) != int(amount):
+            err = str(q.get("errorCode") or q.get("error") or "") if isinstance(q, dict) else ""
+            self.transient = not any(w in err.upper() for w in ("ROUTE", "NOT_TRADABLE", "NOT TRADABLE"))
             return None
+        self.transient = False
         return q
 
     def swap(self, in_mint, out_mint, amount, max_impact=None, check=None):
