@@ -18,6 +18,9 @@ BOTS = {
     # bez limitu wieku monety: takze stare monety, ktore po dniach nagle migruja (np. MoonMan 3.12 - 66 h od startu)
     "gradold": ("Świeże PumpSwap — także stare monety (bez limitu wieku)", {"max_hold_h": 0.25, "max_age_h": 1e6}, ("v0", "v3")),
     "gradpartold": ("Świeże PumpSwap — zysk częściami, także stare monety", {"max_hold_h": 1.0, "max_age_h": 1e6}, ("p0", "p1")),
+    # kopia gradpartf p1 z limitem 20 min zamiast 60: w symulacji realnej 2 (2-3.12) pozycje zamykane po limicie 60 min daly -$231
+    # na 49 wejsciach (zysk 6%), a trzymane > 30 min prawie zawsze tracily
+    "gradpartf20": ("Świeże PumpSwap — częściami z filtrami, limit 20 min", {"max_hold_h": 20 / 60, **FILTERS}, ("p1",)),
 }
 STRAT_NAMES = {"v0": "sprzedaż przy +10%", "v3": "ruchomy cel", "p0": "częściowo +50/+100/+150%",
                "p1": "częściowo +50/+100/+150%, reszta chroniona na +10%"}
