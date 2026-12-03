@@ -65,6 +65,7 @@ services:
     environment:
       - LIVE_TRADING=${LIVE_TRADING:-NO}
       - SOLANA_RPC=${SOLANA_RPC:-}
+      - JUP_API_KEY=${JUP_API_KEY:-}
       - LIVE_MAX_STAKE=${LIVE_MAX_STAKE:-20}
     volumes:
       - /opt/pumpfun-data:/data
@@ -85,6 +86,7 @@ services:
     restart: unless-stopped
     environment:
       - SOLANA_RPC=${SOLANA_RPC:-}
+      - JUP_API_KEY=${JUP_API_KEY:-}
     volumes:
       - /opt/pumpfun-data:/data
     mem_limit: 192m
@@ -104,6 +106,7 @@ services:
     restart: unless-stopped
     environment:
       - SOLANA_RPC=${SOLANA_RPC:-}
+      - JUP_API_KEY=${JUP_API_KEY:-}
     volumes:
       - /opt/pumpfun-data:/data
     mem_limit: 192m
@@ -123,6 +126,7 @@ services:
     restart: unless-stopped
     environment:
       - SOLANA_RPC=${SOLANA_RPC:-}
+      - JUP_API_KEY=${JUP_API_KEY:-}
     volumes:
       - /opt/pumpfun-data:/data
     mem_limit: 192m
@@ -140,6 +144,7 @@ services:
     restart: unless-stopped
     environment:
       - SOLANA_RPC=${SOLANA_RPC:-}
+      - JUP_API_KEY=${JUP_API_KEY:-}
     volumes:
       - /opt/pumpfun-data:/data
     mem_limit: 192m
@@ -157,6 +162,7 @@ services:
     restart: unless-stopped
     environment:
       - SOLANA_RPC=${SOLANA_RPC:-}
+      - JUP_API_KEY=${JUP_API_KEY:-}
     volumes:
       - /opt/pumpfun-data:/data
     mem_limit: 192m
@@ -175,6 +181,7 @@ services:
     restart: unless-stopped
     environment:
       - SOLANA_RPC=${SOLANA_RPC:-}
+      - JUP_API_KEY=${JUP_API_KEY:-}
     volumes:
       - /opt/pumpfun-data:/data
     mem_limit: 192m
@@ -192,7 +199,11 @@ services:
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/path_recorder.py", "--dir", "/data/paper"]
     restart: unless-stopped
     environment:
+      - PATHREC_QUOTE_RPS=${PATHREC_QUOTE_RPS:-}
+      - PATHREC_EVERY_S=${PATHREC_EVERY_S:-}
+      - PATHREC_EVERY_LATE_S=${PATHREC_EVERY_LATE_S:-}
       - SOLANA_RPC=${SOLANA_RPC:-}
+      - JUP_API_KEY=${JUP_API_KEY:-}
     volumes:
       - /opt/pumpfun-data:/data
     mem_limit: 192m
@@ -247,7 +258,9 @@ services:
     restart: unless-stopped
     environment:
       - SOLANA_WS=${SOLANA_WS:-}
+      - PRICESTREAM_MAX_COINS=${PRICESTREAM_MAX_COINS:-}
       - SOLANA_RPC=${SOLANA_RPC:-}
+      - JUP_API_KEY=${JUP_API_KEY:-}
     volumes:
       - /opt/pumpfun-data:/data
     mem_limit: 128m

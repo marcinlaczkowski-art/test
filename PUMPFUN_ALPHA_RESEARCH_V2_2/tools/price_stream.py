@@ -356,9 +356,19 @@ class PriceStream:
             return
         self.last_watch = time.time()
         want = watchlist(self.dir)
+        now = time.time()
+        fol = getattr(self, "follow", {})
+        for m, info in want.items():
+            fol.setdefault(m, (now, info))
+        fol = {m: v for m, v in fol.items() if now - v[0] < getattr(self.a, "follow_s", 0)}
+        self.follow = fol
+        for m, (_t, info) in sorted(fol.items(), key=lambda kv: -kv[1][0]):  # do 2 h po pierwszym pojawieniu (przebiegi do badan)
+            if m not in want:
+                want[m] = {**info, "why": "śledzenie 2 h"}
         if len(want) > self.a.max_coins:
             log(f"{len(want)} monet do sledzenia - biore {self.a.max_coins} (otwarte pozycje najpierw)")
-            want = dict(sorted(want.items(), key=lambda kv: kv[1].get("why") != "otwarta pozycja")[:self.a.max_coins])
+            rank = {"otwarta pozycja": 0, "śledzenie 2 h": 2}
+            want = dict(sorted(want.items(), key=lambda kv: (rank.get(kv[1].get("why"), 1), -fol.get(kv[0], (0,))[0]))[:self.a.max_coins])
         need = {}
         for mint, info in want.items():
             r = self.resolve(mint, info)
@@ -578,7 +588,9 @@ def parser():
     ap.add_argument("--dir", default="paper_trading")
     ap.add_argument("--rpc-ws", default=os.environ.get("SOLANA_WS") or "wss://api.mainnet-beta.solana.com")
     ap.add_argument("--rpc-http", default=os.environ.get("SOLANA_RPC") or "https://api.mainnet-beta.solana.com")
-    ap.add_argument("--max-coins", type=int, default=20, help="najwiecej monet naraz (limit polaczenia i transferu)")
+    ap.add_argument("--max-coins", type=int, default=int(os.environ.get("PRICESTREAM_MAX_COINS") or 150),
+                    help="najwiecej monet naraz (limit polaczenia i transferu)")
+    ap.add_argument("--follow-s", type=float, default=7200.0, help="monety z list obserwowanych sledzimy jeszcze tyle s po pierwszym pojawieniu")
     ap.add_argument("--watch-every", type=float, default=15.0, help="co ile s odswiezamy liste obserwowanych")
     ap.add_argument("--sol-every", type=float, default=60.0, help="co ile s kurs SOL/USD")
     ap.add_argument("--migrations", type=int, default=1, help="1 = wykrywanie migracji pump.fun na zywo (migrations.json)")

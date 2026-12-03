@@ -6,8 +6,8 @@ Zapis przebiegow do badan (tylko odczyt, bez transakcji): decyzje botow + ceny w
         entry - nowa pozycja strategii (czas, cena, powod, dane wejscia), exit - zamknieta pozycja (wynik, powod, czas trzymania)
   {dir}/research/paths/RRRR-MM-DD/quotes.jsonl    - ceny wykonania z Jupitera dla monet z decyzji (do --follow-s po pierwszej
         decyzji): ile tokenow za $stake (kupno) i ile SOL za te tokeny (sprzedaz) - z wplywem na cene i oplatami pul.
-        Co --quote-every-s s przez pierwsze 30 min, potem co --quote-every-late-s s; lacznie najwyzej --quote-rps zapytan/s
-        (wspolny limit Jupitera z innymi botami).
+        Co --quote-every-s s przez pierwsze 30 min, potem co --quote-every-late-s s; lacznie najwyzej --quote-rps zapytan/s.
+        Bez klucza (lite-api, wspolny limit z botami): co 60 s / 5 min, 0,3/s; z JUP_API_KEY w .env: co 10 s / 30 s, 5/s.
   {dir}/export/RRRR-MM-DD.tar.gz + export/index.json - po --pack-hour UTC paczka poprzedniego dnia: paths/, migrations/,
         migrations_late/ (tasmy transakcji z tools/recorder.py) i ticks/ (ceny ze strumienia tools/price_stream.py);
         trzymane --keep-export-days dni. Strona: /live/export/index.json.
@@ -118,7 +118,7 @@ class PathRecorder:
 
     # --- ceny wykonania
     def quotes(self, now):
-        self.budget = min(self.budget + (now - self.budget_ts) * self.a.quote_rps, 4.0)
+        self.budget = min(self.budget + (now - self.budget_ts) * self.a.quote_rps, max(4.0, 2 * self.a.quote_rps * self.a.interval))
         self.budget_ts = now
         if now < self.pause_until:
             return
@@ -234,9 +234,13 @@ def parser():
     ap.add_argument("--dir", default="paper_trading")
     ap.add_argument("--interval", type=float, default=10.0)
     ap.add_argument("--follow-s", type=float, default=7200.0, help="ceny wykonania przez tyle s od pierwszej decyzji o monecie")
-    ap.add_argument("--quote-every-s", type=float, default=60.0, help="co ile s wycena monety w pierwszych 30 min")
-    ap.add_argument("--quote-every-late-s", type=float, default=300.0, help="co ile s wycena pozniej")
-    ap.add_argument("--quote-rps", type=float, default=0.3, help="najwyzej tyle zapytan do Jupitera na sekunde")
+    paid = bool(os.environ.get("JUP_API_KEY", "").strip())  # z kluczem Jupitera (portal.jup.ag) - wlasny limit, gesciej
+    ap.add_argument("--quote-every-s", type=float, default=float(os.environ.get("PATHREC_EVERY_S") or (10 if paid else 60)),
+                    help="co ile s wycena monety w pierwszych 30 min")
+    ap.add_argument("--quote-every-late-s", type=float, default=float(os.environ.get("PATHREC_EVERY_LATE_S") or (30 if paid else 300)),
+                    help="co ile s wycena pozniej")
+    ap.add_argument("--quote-rps", type=float, default=float(os.environ.get("PATHREC_QUOTE_RPS") or (5 if paid else 0.3)),
+                    help="najwyzej tyle zapytan do Jupitera na sekunde (plan Developer: 10/s na cale konto - reszta dla botow)")
     ap.add_argument("--stake", type=float, default=5.0)
     ap.add_argument("--pack-hour", type=int, default=3, help="godzina UTC, po ktorej powstaje paczka poprzedniego dnia (po dalszych tasmach)")
     ap.add_argument("--keep-days", type=int, default=30)

@@ -129,3 +129,30 @@ def test_recorder_late_tape(tmp_path):
 def test_gradpartf20_profile():
     p = PROFILES["gradpartf20:p1"]
     assert abs(p["args"]["max_hold_h"] - 1 / 3) < 1e-9 and p["args"]["min_mc"] == PROFILES["gradpartf:p1"]["args"]["min_mc"]
+
+
+def test_jupiter_key_switches_to_paid_api(monkeypatch):
+    import urllib.request
+    from types import SimpleNamespace
+    from tools.live_exec import Executor
+    seen = {}
+
+    class Resp:
+        def read(self):
+            return b"{}"
+
+    def fake(req, timeout=20):
+        seen["url"], seen["key"] = req.full_url, req.headers.get("X-api-key")
+        return Resp()
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    ex = Executor(SimpleNamespace())
+    monkeypatch.delenv("JUP_API_KEY", raising=False)
+    ex.http_json("https://lite-api.jup.ag/swap/v1/quote?x=1")
+    assert seen == {"url": "https://lite-api.jup.ag/swap/v1/quote?x=1", "key": None}
+    monkeypatch.setenv("JUP_API_KEY", "k123")
+    ex.http_json("https://lite-api.jup.ag/swap/v1/quote?x=1")
+    assert seen == {"url": "https://api.jup.ag/swap/v1/quote?x=1", "key": "k123"}
+    ex.http_json("https://example.com/rpc", {"a": 1})
+    assert seen["key"] is None
+    a = parser().parse_args([])
+    assert a.quote_rps == 5 and a.quote_every_s == 10
