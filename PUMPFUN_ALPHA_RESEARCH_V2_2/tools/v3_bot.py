@@ -213,6 +213,42 @@ def kelly_stake(results, base, capital_usd, min_n=200):
 
 # ---------------------------------------------------------------- pamiec portfeli
 
+SYSTEM_PROGRAM = "11111111111111111111111111111111"
+
+
+def top_wallet_share(rpc, mint):
+    """Najwiekszy udzial podazy w jednym PORTFELU (wlasciciel konta tokena = zwykle konto systemowe; pule i konta programow -
+    PDA bez konta albo konta innych programow - pomijane). -> (udzial, adres) albo (None, None) przy braku danych."""
+    sup, _ = rpc("getTokenSupply", [mint, {"commitment": "confirmed"}])
+    big, _ = rpc("getTokenLargestAccounts", [mint, {"commitment": "confirmed"}])
+    try:
+        total = int(sup["value"]["amount"])
+        rows = [(r["address"], int(r["amount"])) for r in big["value"][:8] if int(r["amount"]) > 0]
+    except (KeyError, TypeError, ValueError):
+        return None, None
+    if not total or not rows:
+        return None, None
+    acc, _ = rpc("getMultipleAccounts", [[a for a, _ in rows], {"encoding": "jsonParsed", "commitment": "confirmed"}])
+    try:
+        owners = [((v or {}).get("data") or {}).get("parsed", {}).get("info", {}).get("owner") for v in acc["value"]]
+    except (KeyError, TypeError, AttributeError):
+        return None, None
+    uniq = [o for o in dict.fromkeys(owners) if o]
+    info, _ = rpc("getMultipleAccounts", [uniq, {"encoding": "base64", "commitment": "confirmed"}]) if uniq else ({"value": []}, None)
+    try:
+        wallet = {o: bool(v) and v.get("owner") == SYSTEM_PROGRAM for o, v in zip(uniq, info["value"])}
+    except (KeyError, TypeError, AttributeError):
+        return None, None
+    held = {}
+    for (a, amt), o in zip(rows, owners):
+        if o and wallet.get(o):
+            held[o] = held.get(o, 0) + amt
+    if not held:
+        return 0.0, ""
+    o, amt = max(held.items(), key=lambda kv: kv[1])
+    return amt / total, o
+
+
 class Memory:
     def __init__(self, path, seed=None):
         self.path = path
@@ -291,6 +327,9 @@ class V3Bot:
         # --no-blacklist (Bot V3 bez czarnej listy): wlasna pamiec, bez odrzucania monet - do porownania z glownym Botem V3
         self.mem = Memory(d / ("wallet_memory.json" if not getattr(a, "no_blacklist", False) else f"{self.NAME}_wallet_memory.json"),
                           None if getattr(a, "no_blacklist", False) else SEED)
+        # kopie Bota V3 z czarna lista (np. V3-50): ta sama pamiec co glowny Bot V3, tylko odczyt (odswiezana co godzine) -
+        # identyczna czarna lista w porownaniu i bez wyscigu zapisu jednego pliku
+        self.mem_ro = not getattr(a, "no_blacklist", False) and self.NAME != "v3sim"
         self.state_path = d / f"{self.NAME}_state.json"
         self.st = {"started": int(clock()), "strategies": {}}
         try:
@@ -404,6 +443,29 @@ class V3Bot:
                             self.try_enter(k, c, now)
 
     def entry_check(self, c, e, now):
+        why = self.entry_rules(c, e, now)
+        if why is None and getattr(self.a, "max_holder_share", 0) > 0:
+            why = self.holder_block(c, now)
+        return why
+
+    def holder_block(self, c, now):
+        """--max-holder-share (Bot V3-50): jeden portfel (nie pula) trzyma >= tyle podazy -> bez wejscia. Monety Meteora 2-3.12 (PQC, QI,
+        BUFFETT, ICON): portfel, ktory nie kupil w puli, sprzedawal naraz 90-92% podazy. Brak danych z RPC = bez wejscia."""
+        hit = c.get("holder_chk")
+        if hit and now - hit[0] < 30:
+            return hit[1]
+        share, who = top_wallet_share(self.ex.rpc, c["mint"])
+        c["holder_share"] = share
+        if share is None:
+            why = "brak danych o posiadaczach (RPC)"
+        elif share >= self.a.max_holder_share:
+            why = f"jeden portfel ma {share:.0%} podaży ({who[:6]}…)"
+        else:
+            why = None
+        c["holder_chk"] = (now, why)
+        return why
+
+    def entry_rules(self, c, e, now):
         tr = list(c["trades"].values())
         f = features(tr, c["t0"], c["creator"], now)
         c.update(early=f["early"], first20=f["first20"], feat=f)
@@ -750,11 +812,13 @@ class V3Bot:
             watch.append({"rank": len(watch) + 1, "mint": m, "chain": SOL_CHAIN, "symbol": c["symbol"], "age_h": (now - c["t0"]) / 3600,
                           "grad_min": (now - c["t0"]) / 60, "holders": f.get("buyers"), "buy": any(v is None for v in c["why"].values()),
                           "why_not": why or (["czekam na 2/30 s po migracji"] if not c["why"] else []), "pool": c["pool"], "complete": True})
-        return {"updated_at_ms": int(now * 1000), "mode": "NA SUCHO", "started": self.st["started"], "bot": self.NAME, "title": "Bot V3" + (" — bez czarnej listy" if getattr(self.a, "no_blacklist", False) else ""),
+        return {"updated_at_ms": int(now * 1000), "mode": "NA SUCHO", "started": self.st["started"], "bot": self.NAME, "title": "Bot V3" + (" — bez czarnej listy" if getattr(self.a, "no_blacklist", False) else "")
+                + (f"-{self.a.max_holder_share * 100:.0f} — bez monet z jednym portfelem ≥ {self.a.max_holder_share:.0%} podaży" if getattr(self.a, "max_holder_share", 0) > 0 else ""),
                 "dump_wallets": getattr(self, "dumpers", []),
                 "prereg": {"primary": list(PRIMARY), "text": "porównanie pierwotne: BR (z wyjściem przed zrzutem) vs BR0 (bez), łącznie pump.fun + inne; "
                            "pierwsza pełna doba = wybór wariantów, druga doba = holdout (bez zmian parametrów)"},
-                "entry_rule": "wszystkie migracje Solany • wejścia A (2–8 s) i B (+30 s) • filtry portfeli • wyjście przed zrzutem",
+                "entry_rule": "wszystkie migracje Solany • wejścia A (2–8 s) i B (+30 s) • filtry portfeli • wyjście przed zrzutem"
+                + (f" • bez wejścia, gdy jeden portfel ma ≥ {self.a.max_holder_share:.0%} podaży" if getattr(self.a, "max_holder_share", 0) > 0 else ""),
                 "watch": watch, "res": "transakcje", "interval_s": self.a.interval, "price_sources": dict(self.src),
                 "sim": {"latency_s": self.a.latency_s, "fee_sol": self.a.fee_lamports / LAMPORTS, "static": True, "quote_prices": 1},
                 "strategies": strategies,
@@ -790,8 +854,9 @@ class V3Bot:
         p = self.dir / f"{self.NAME}_summary.json"
         p.with_suffix(".tmp").write_text(json.dumps(self.summary(now)), encoding="utf-8")
         os.replace(p.with_suffix(".tmp"), p)
-        self.mem.prune(now)
-        self.mem.save()
+        if not self.mem_ro:
+            self.mem.prune(now)
+            self.mem.save()
 
     def maybe_reset(self, now):
         f = self.dir / f"{self.NAME}_RESET"
@@ -816,6 +881,8 @@ class V3Bot:
         self.maybe_reset(now)
         if now - getattr(self, "seed_ts", 0) >= 3600 and not getattr(self.a, "no_blacklist", False):  # czarna lista z nagrywania
             self.seed_ts = now
+            if self.mem_ro:
+                self.mem = Memory(self.dir / "wallet_memory.json", SEED)
             n = self.mem.merge_seed(self.dir / "wallet_memory_seed_live.json")
             self.dumpers = top_dumpers([DETAILS, self.dir / "dump_wallets.json"])
             if n:
@@ -842,6 +909,8 @@ def parser():
     ap.add_argument("--dir", default="paper_trading")
     ap.add_argument("--name", default="v3sim", help="nazwa uslugi (pliki, zakladka)")
     ap.add_argument("--no-blacklist", action="store_true", help="bez odrzucania monet z czarnej listy (porownanie z glownym Botem V3)")
+    ap.add_argument("--max-holder-share", type=float, default=0.0,
+                    help="Bot V3-50: bez wejscia, gdy jeden portfel (nie pula) ma >= tyle podazy (0.5 = 50%%; 0 = bez sprawdzania)")
     ap.add_argument("--interval", type=float, default=1.0)
     ap.add_argument("--board-every", type=float, default=3.0)
     ap.add_argument("--max-age-s", type=float, default=660.0, help="sledzimy monety do tylu s po migracji (trzymane - dluzej)")

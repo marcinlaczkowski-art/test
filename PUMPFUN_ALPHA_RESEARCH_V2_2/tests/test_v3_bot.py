@@ -383,3 +383,48 @@ def test_bmi_skips_pump_coins_and_enters_others(tmp_path):
     b.try_enter("BM", {"mint": "AAApump", "grp": "pump"}, clk.t)
     assert [q["key"] for q in b.queue] == ["BMI", "BM"]
     assert "tylko monety spoza pump.fun" in b.rule_text("BMI") and "spoza" not in b.rule_text("BM")
+
+
+def holders_rpc(top_share, owner_is_wallet=True):
+    """RPC: podaz 1000; najwieksze konta: pula (wlasciciel = konto programu) 300 i portfel z udzialem top_share."""
+    def rpc(method, params):
+        if method == "getTokenSupply":
+            return {"value": {"amount": "1000"}}, None
+        if method == "getTokenLargestAccounts":
+            return {"value": [{"address": "ACC_POOL", "amount": "300"}, {"address": "ACC_W", "amount": str(int(top_share * 1000))}]}, None
+        if method == "getMultipleAccounts" and params[1]["encoding"] == "jsonParsed":
+            own = {"ACC_POOL": "POOL", "ACC_W": "WALLET1"}
+            return {"value": [{"data": {"parsed": {"info": {"owner": own[a]}}}} for a in params[0]]}, None
+        if method == "getMultipleAccounts":
+            prog = {"POOL": "AMMprogram", "WALLET1": "11111111111111111111111111111111" if owner_is_wallet else "Other"}
+            return {"value": [{"owner": prog[a]} for a in params[0]]}, None
+        if method == "getSignaturesForAddress":
+            return [{"blockTime": T0 + 30}, {"blockTime": T0 + 31}], None
+        return None, None
+    return rpc
+
+
+def test_top_wallet_share_skips_pools():
+    from tools.v3_bot import top_wallet_share
+    assert top_wallet_share(holders_rpc(0.6), "M") == (0.6, "WALLET1")
+    assert top_wallet_share(holders_rpc(0.6, owner_is_wallet=False), "M") == (0.0, "")  # tylko konta programow
+    assert top_wallet_share(lambda m, p: (None, "blad"), "M") == (None, None)
+
+
+def test_v3_50_blocks_coin_with_dominant_wallet(tmp_path):
+    for share, opened in ((0.92, False), (0.2, True)):
+        d = tmp_path / str(share)
+        d.mkdir()
+        a = parser().parse_args(["--dir", str(d), "--latency-s", "0", "--fee-lamports", "0", "--name", "v3sim50", "--max-holder-share", "0.5"])
+        clk, m, ex = Clock(), Market(), Ex()
+        ex.rpc = holders_rpc(share)
+        b = V3Bot(d, a, get=m.get, executor=ex, clock=clk)
+        m.trades = [tr(T0 + 1 + i, "buy", f"W{i}", 0.4, px=1.0 + i / 20) for i in range(20)]
+        clk.t = T0 + 31
+        b.step()
+        assert bool(b.st["strategies"]["BM"]["open"]) is opened
+        if not opened:
+            assert b.coins["AAApump"]["why"]["B"].startswith("jeden portfel ma 92%")
+        assert b.mem_ro and not (d / "wallet_memory.json").exists()  # kopia czyta pamiec Bota V3, nie zapisuje
+    s = json.loads((tmp_path / "0.2" / "v3sim50_summary.json").read_text(encoding="utf-8"))
+    assert s["title"].startswith("Bot V3-50") and "≥ 50% podaży" in s["entry_rule"]
