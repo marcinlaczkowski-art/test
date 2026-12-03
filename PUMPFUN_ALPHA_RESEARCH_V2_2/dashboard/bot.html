@@ -251,8 +251,9 @@ function render() {
   if (!L.some(s => s.key === SEL)) SEL = L[0].key;
   const S0 = L[0].rules;
   document.getElementById('rules').innerHTML = `Wejście: ${esc(d.entry_rule || 'każdy nowy sygnał TRZYMA SIĘ z radaru')} • stawka $${S0.stake_usd} • koszt ${Math.round(S0.cost_per_side * 100)}%/stronę • działa od ${tm(d.started)} • aktualizacja ${Math.round(now - d.updated_at_ms / 1000)} s temu${d.price_sources && BOT === 'popstream' ? ` • ceny: strumień co ~1 s ${d.price_sources.stream} / API ${d.price_sources.api} (od startu)` : ''}`;
+  const PP = d.live ? '<br><span class="mut">papier</span>' : '';
   table('cmp', ['strategia', ...(d.live ? [{em: 'ZYSK REALNY<br><span class="mut">zamknięte</span>'}, {em: 'STAN TERAZ<br><span class="mut">zamknięte + otwarte</span>'}] : []),
-    'wejść (ponownych)', 'zamknięte', 'trafność', 'zrealizowane', 'otwarte (na minusie)', 'niezrealizowane', 'wynik łączny', 'na wejście', ...(d.live ? ['pump.fun', 'inne launchpady'] : [])],
+    'wejść (ponownych)', 'zamknięte', 'trafność' + PP, 'zrealizowane' + PP, 'otwarte (na minusie)', 'niezrealizowane' + PP, 'wynik łączny' + PP, 'na wejście' + PP, ...(d.live ? ['pump.fun', 'inne launchpady'] : [])],
     L.map(s => { const t = s.stats, ls = s.live_stats || {}; return [`<a href="#${esc(s.key)}" data-k="${esc(s.key)}">${esc(s.name)}</a>` + (s.active === false ? ' <span class="mut">(wyłączona — dokańcza pozycje)</span>' : ''),
       ...(d.live ? [{em: s.live_stats ? `${usd(ls.pnl_usd)} <span class="mut">(${ls.closed})</span>` : '–'},
                     {em: ls.equity_usd != null ? `${usd(ls.equity_usd)} <span class="mut">(+${ls.open || 0} otw.)</span>` : '–'}] : []),
@@ -287,9 +288,15 @@ function render() {
   document.getElementById('tabs').innerHTML = L.map(s => `<button data-k="${esc(s.key)}" class="${s.key === SEL ? 'active' : ''}">${esc(s.name)}</button>`).join('');
   const s = L.find(x => x.key === SEL), R = s.rules, T = s.stats;
   document.getElementById('srules').textContent = ruleText(R);
-  document.getElementById('kpis').innerHTML = [['zamknięte', T.closed], ['trafność', T.win_rate == null ? '–' : Math.round(T.win_rate * 100) + '%'],
-    ['zysk zrealizowany', usd(T.realized_usd)], ['otwarte pozycje', T.open], ['wartość otwartych (niezreal.)', usd(T.unrealized_usd)],
-    ['wynik łączny', usd(T.equity_usd)], ['na wejście', pct(T.per_entry)], ['ponowne wejścia', T.reentries], ['zamrożony kapitał', '$' + T.capital_in_use_usd],
+  const LS = s.live_stats, PL = LS ? ' (papier, cena bota)' : '';
+  const KN = document.getElementById('kpinote');
+  if (!KN.dataset.base) KN.dataset.base = KN.textContent;
+  KN.textContent = (LS ? 'Wynik realny = kupno i sprzedaż wg wycen Jupitera z opóźnieniem i opłatami (to dałoby się osiągnąć). Papier = cena bota z wykresu, bez wpływu na cenę i opóźnienia — zawyża zyski na płytkich pulach. ' : '') + KN.dataset.base;
+  document.getElementById('kpis').innerHTML = [...(LS ? [['zysk realny (zamknięte)', usd(LS.pnl_usd)], ['stan teraz realnie (+ otwarte)', usd(LS.equity_usd)],
+      ['trafność realnie', LS.closed ? Math.round(LS.wins / LS.closed * 100) + '%' : '–'], ['na wejście realnie', LS.closed ? pct(LS.pnl_usd / LS.closed / R.stake_usd) : '–']] : []),
+    ['zamknięte', T.closed], ['trafność' + PL, T.win_rate == null ? '–' : Math.round(T.win_rate * 100) + '%'],
+    ['zysk zrealizowany' + PL, usd(T.realized_usd)], ['otwarte pozycje', T.open], ['wartość otwartych' + PL, usd(T.unrealized_usd)],
+    ['wynik łączny' + PL, usd(T.equity_usd)], ['na wejście' + PL, pct(T.per_entry)], ['ponowne wejścia', T.reentries], ['zamrożony kapitał', '$' + T.capital_in_use_usd],
     ['otwarte na minusie', T.open_underwater], ['najgorsza otwarta', pct(T.worst_open)], ['mediana czasu pozycji', T.median_hold_h == null ? '–' : T.median_hold_h + ' h']]
     .map(([k, v]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
   const goal = p => R.trail && p.tp_hit ? `sprzedaż poniżej ${px(p.stop)}` : p.parts_left != null && p.parts_left < 1 ? `${px(p.target)} <span class="mut">(sprzedane ${Math.round((1 - p.parts_left) * 100)}%)</span>` : px(p.target);
@@ -305,7 +312,7 @@ function render() {
       w.trend ? `<span class="${w.trend.label === 'ROSNĄCY' ? 'pos' : w.trend.label === 'SPADKOWY' ? 'neg' : 'warn'}">${esc(w.trend.label)} ${w.trend.score}/6</span>${w.trend.overheated ? ' <span class="neg">przegrzany</span>' : ''}` : '–',
       w.trend ? `${pct(w.trend.change_short)} / ${pct(w.trend.change_long)}` : w.momentum != null ? `${pct(w.momentum)} w 3 min` : w.rise_1h != null ? `${pct(w.rise_1h)} w 1 h` : '–',
       w.buy ? '<span class="pos">KUPUJE</span>' : `<span class="mut">${esc(w.why_not.join(', '))}</span>`]), BOT.startsWith('grad') ? 'brak monet Solana do 10 min po migracji' : 'brak monet młodszych niż 12 h na liście');
-  table('closed', ['moneta', 'wejście', 'wyjście', 'czas', 'cena wejścia', 'cena wyjścia', 'wynik', ...(LV ? ['kupione realnie', 'wynik realny'] : []), 'najniżej w trakcie', 'powód'],
+  table('closed', ['moneta', 'wejście', 'wyjście', 'czas', 'cena wejścia', 'cena wyjścia', LV ? 'wynik (papier)' : 'wynik', ...(LV ? ['kupione realnie', 'wynik realny'] : []), 'najniżej w trakcie', 'powód'],
     s.closed.map(p => [tok(p), tm(p.entry_ts), tm(p.exit_ts), dur(p.exit_ts - p.entry_ts), px(p.entry), px(p.exit), pct(p.result), ...(LV ? [liveIn(p), liveOut(p)] : []), pct(p.min / p.entry - 1), esc(p.reason)]),
     'brak zamkniętych pozycji');
 }
