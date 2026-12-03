@@ -371,6 +371,20 @@ def test_bm30t_sells_half_at_110_then_keeps_micro_rest(tmp_path):
     assert "połowa przy +110%" in b.rule_text("BM30T") and "połowa przy" not in b.rule_text("BM30")
 
 
+def test_bmi_skips_pump_coins_and_enters_others(tmp_path):
+    from tools.v3_bot import MICRO_LIMITS, STRATS
+    assert "BMI" in STRATS and MICRO_LIMITS["BMI"] == 300 and "spoza pump.fun" in STRATS["BMI"]
+    clk = Clock()
+    b = V3Bot(tmp_path, parser().parse_args(["--dir", str(tmp_path)]), get=Market().get, executor=Ex(), clock=clk)
+    s = b.st["strategies"]["BMI"]
+    b.try_enter("BMI", {"mint": "AAApump", "grp": "pump"}, clk.t)
+    assert not b.queue and s["blocked"] == {"moneta z pump.fun": 1}
+    b.try_enter("BMI", {"mint": "BBBbags", "grp": "inne"}, clk.t)
+    b.try_enter("BM", {"mint": "AAApump", "grp": "pump"}, clk.t)
+    assert [q["key"] for q in b.queue] == ["BMI", "BM"]
+    assert "tylko monety spoza pump.fun" in b.rule_text("BMI") and "spoza" not in b.rule_text("BM")
+
+
 def holders_rpc(top_share, owner_is_wallet=True):
     """RPC: podaz 1000; najwieksze konta: pula (wlasciciel = konto programu) 300 i portfel z udzialem top_share."""
     def rpc(method, params):
