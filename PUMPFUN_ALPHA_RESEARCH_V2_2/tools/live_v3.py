@@ -52,6 +52,7 @@ class LiveV3Bot(V3Bot):
         self.st["strategies"] = {key: self.st["strategies"][key]}  # tylko wybrana strategia
         # wlasna pamiec portfeli (bez wyscigu zapisu z v3sim) + lista startowa; czarna lista v3sim dopisywana co godzine w step()
         self.mem = Memory(d / f"{name}_wallet_memory.json", SEED)
+        self.mem_ro = False  # wlasny plik pamieci (zapis w save()); czarna liste v3sim dopisuje step()
         self.mode = "NA ŻYWO" if self.ex.live else "NA SUCHO"
         lv = self.st.setdefault("live", {})
         for k, v in (("failed", []), ("retry", []), ("blocked", 0), ("buys", []), ("pending", [])):
