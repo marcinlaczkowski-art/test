@@ -96,3 +96,35 @@ def test_dead_coin_written_off_after_tries(tmp_path):
     lv = b.strats[0].st["closed"][0]["live"]
     assert not b.lv["retry"] and lv["tokens_left"] == 0 and lv["written_off"] and lv["fills"][-1]["side"] == "odpis"
     assert lv["pnl_usd"] == -5.0 and time.time() > 0
+
+
+def test_pump_coin_without_pump_suffix(tmp_path):
+    from tools.hold_bot import PUMP_MINTS
+    from tools.live_bot import group
+
+    class PM(NewMarket):
+        def get(self, url):
+            j = super().get(url)
+            if self.board_path in url:
+                for c in j["coins"]:
+                    c["program"] = "pump" if c["mint"].startswith("Gq") else "meteora_dbc"
+            return j
+    m = PM("/coins/boards/graduated", {"Gqnq57ae7R": ("POOLQ", "pump_amm"), "DBC2": ("D2", "meteora_damm_v2")})
+    b = GradBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--pump-only"]), get=m.get, alerts=Alerts())
+    b.trend_ttl = 0
+    m.board = [("Gqnq57ae7R", SOL, 3.0, None, 300), ("DBC2", SOL, 3.0, None, 300)]
+    m.price.update(Gqnq57ae7R=1.0, DBC2=1.0)
+    b.step()
+    w = {x["mint"]: x for x in b.watch}
+    assert w["Gqnq57ae7R"]["buy"] and w["DBC2"]["why_not"][0].startswith("nie pump.fun")
+    assert group("Gqnq57ae7R") == "pump" and group("DBC2") == "inne" and "DBC2" not in PUMP_MINTS
+
+
+def test_curve_bot_tracks_launch_without_pump_suffix(tmp_path):
+    from tests.test_curve_bot import make, run
+    b, clock, ex, st = make(tmp_path, launches=[{"mint": "Gqnq57DZ1MDkPpHHJLwLUB1mqR8Y4yn9L5UCsP4ae7R", "ts": 1_000_000.0 - 60, "curve": "CURVE1"}])
+    st["real"]["CURVE1"] = 28.0
+    run(b, clock, 12)
+    st["real"]["CURVE1"] = 31.0
+    run(b, clock, 6)
+    assert b.st["strategies"]["K30"]["open"]

@@ -34,7 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from tools.grad_bot import PoolCache, norm_name  # noqa: E402
-from tools.hold_bot import PF, log, stats  # noqa: E402
+from tools.hold_bot import PF, is_pump, log, stats  # noqa: E402
 from tools.live_bot import CachedGet, day_start, group  # noqa: E402
 from tools.live_exec import WSOL, Executor  # noqa: E402
 
@@ -310,7 +310,9 @@ class V3Bot:
                 continue
             if not hasattr(self, "pools"):
                 self.pools = PoolCache(self.get)
-            pool, _ = self.pools(c, t0, now)
+            pool, venue = self.pools(c, t0, now)
+            if venue == "pump_amm" or c.get("program") == "pump":
+                is_pump(c)  # pump.fun takze bez koncowki "pump" w adresie
             if not pool:
                 continue
             self.coins.setdefault(c["mint"], {"mint": c["mint"], "t0": t0, "creator": c.get("creator"), "symbol": (c.get("symbol") or "").strip() or None,
