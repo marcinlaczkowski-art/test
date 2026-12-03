@@ -36,6 +36,7 @@ from tools.hold_bot import PF, log, stats  # noqa: E402
 from tools.live_bot import CachedGet  # noqa: E402
 from tools.live_exec import WSOL, Executor  # noqa: E402
 from tools.price_stream import bonding_curve_address  # noqa: E402
+from tools.grad_bot import CURVE_VENUES  # noqa: E402
 
 LAMPORTS = 10 ** 9
 DEC = 6
@@ -54,6 +55,9 @@ HALF_TP, HALF_TRAIL, HALF_MAX_HOLD = 0.5, 0.3, 7200
 
 def max_hold(e):
     return HALF_MAX_HOLD if e == "H" else MAX_HOLD
+# monety, ktorych "krzywa" nie byla prawdziwa (np. token $PUMP 3.12: handel na PumpSwap od rana, a odczyt konta krzywej dawal
+# 62 SOL i cene 29x nizsza od rynkowej -> fikcyjny wynik +2830%); pozycje usuwane z wynikow przy starcie
+VOID_MINTS = {"pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn": "moneta nie była na krzywej (token $PUMP, handel na PumpSwap) — fikcyjna cena wejścia"}
 MIN_PROGRESS = 5000  # z list pump.fun bierzemy monety od tylu bps postepu
 MAX_REAL_SOL = 100  # wiecej SOL niz w zwyklej krzywej pump.fun (ok. 85 przy migracji) - inny typ krzywej, pomijamy
 
@@ -102,9 +106,23 @@ class CurveBot:
     def init_strats(self):
         for k in STRATS:
             s = self.st["strategies"].setdefault(k, {})
-            for f, v in (("open", []), ("closed", [])):
+            for f, v in (("open", []), ("closed", []), ("void", [])):
                 s.setdefault(f, v)
             s["key"] = k
+            for f in ("open", "closed"):  # pozycje z fikcyjnymi cenami - poza wynikami (zapis w 'void')
+                bad = [p for p in s[f] if p["mint"] in VOID_MINTS]
+                if bad:
+                    s[f] = [p for p in s[f] if p["mint"] not in VOID_MINTS]
+                    s["void"] += [{"mint": p["mint"], "entry_ts": p["entry_ts"], "why": VOID_MINTS[p["mint"]],
+                                   "pnl_usd": (p.get("live") or {}).get("pnl_usd")} for p in bad]
+
+    def off_curve(self, mint):
+        """Moneta juz handlowana poza krzywa (PumpSwap, Meteora, Raydium) - odczyt krzywej nie jest jej cena rynkowa."""
+        if mint in VOID_MINTS:
+            return True
+        j = self.get(f"{PF}/trades/{SOL_CHAIN}/{mint}?limit=50")
+        venues = {t.get("venue") for t in ((j or {}).get("trades") or [] if isinstance(j, dict) else [])}
+        return bool(venues - set(CURVE_VENUES) - {None})
 
     def sol_usd(self):
         return self.ex.sol_usd() or 72.0
@@ -239,6 +257,11 @@ class CurveBot:
         s = self.st["strategies"][q["key"]]
         if not cv or cv["complete"]:
             self.cnt["cancelled_migrated"] += 1
+            return
+        if self.off_curve(q["mint"]):
+            self.cnt["off_curve"] = self.cnt.get("off_curve", 0) + 1
+            self.dropped[q["mint"]] = now
+            self.coins.pop(q["mint"], None)
             return
         su = self.sol_usd()
         lam = int(self.a.stake / su * LAMPORTS)
