@@ -784,7 +784,7 @@ class LiveRunner:
                 "title": "Bot LIVE — świeże PumpSwap" if self.name == "livepart" else "Symulacja realna — świeże PumpSwap",
                 "sim": {"latency_s": self.a.sim_latency_s, "fee_sol": self.a.sim_fee_lamports / LAMPORTS, "quote_prices": self.a.quote_prices,
                         "static": bool(self.a.static_profiles)},
-                "entry_rule": ("wszystkie 12 strategii" if LP.ALL in c["profiles"] else
+                "entry_rule": (f"wszystkie {len(LP.PROFILES)} strategii" if LP.ALL in c["profiles"] else
                                ("AUTO: " + (LP.PROFILES[self.auto["pick"]]["label"] if self.auto.get("pick") else "żadna strategia nie ma teraz przewagi - bot nie kupuje"))
                                if LP.AUTO in c["profiles"] else "wybrana strategia: " + ", ".join(LP.PROFILES[x]["label"] for x in c["profiles"]))
                 + (" • tylko monety pump.fun" if c.get("pump_only", True) else " • monety pump.fun i z innych launchpadów"),

@@ -15,6 +15,9 @@ BOTS = {
     "gradfilt": ("Świeże PumpSwap — z filtrami", {"max_hold_h": 0.25, **FILTERS}, ("v0", "v3")),
     "gradpartf": ("Świeże PumpSwap — częściami z filtrami", {"max_hold_h": 1.0, **FILTERS}, ("p0", "p1")),
     "gradpart2": ("Świeże PumpSwap — częściami, ostry filtr", {"max_hold_h": 1.0, **FILTERS, "max_grad_min": 2.0, "max_momentum": 0.30}, ("p0", "p1")),
+    # bez limitu wieku monety: takze stare monety, ktore po dniach nagle migruja (np. MoonMan 3.12 - 66 h od startu)
+    "gradold": ("Świeże PumpSwap — także stare monety (bez limitu wieku)", {"max_hold_h": 0.25, "max_age_h": 1e6}, ("v0", "v3")),
+    "gradpartold": ("Świeże PumpSwap — zysk częściami, także stare monety", {"max_hold_h": 1.0, "max_age_h": 1e6}, ("p0", "p1")),
 }
 STRAT_NAMES = {"v0": "sprzedaż przy +10%", "v3": "ruchomy cel", "p0": "częściowo +50/+100/+150%",
                "p1": "częściowo +50/+100/+150%, reszta chroniona na +10%"}

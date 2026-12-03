@@ -231,3 +231,92 @@ def test_seed_from_forensics_rigged_launches():
          {"mint": "OK", "ts": T0, "score": 0, "creator": "GOOD", "bundle_wallets": ["X"]}]
     assert add_forensics(seed, det, L) == 2
     assert set(seed["bad_creators"]) == {"CR", "CR2"} and set(seed["bad"]) == {"B1", "B2", "F1"} and "fundator" in det["F1"]["roles"][0]
+
+
+def test_partial_variants_levels_and_time_limits(tmp_path):
+    b, clk, m, ex = bot(tmp_path)
+    m.trades = [tr(T0 + 1 + i, "buy", f"W{i}", 0.4, px=1 + i / 20) for i in range(20)]
+    clk.t = T0 + 31
+    b.step()
+    s = b.st["strategies"]
+    assert all(len(s[k]["open"]) == 1 for k in ("BP2", "BP5", "BP30", "BP60"))
+    ex.px = 0.0155  # +55%: 1/3 sprzedane we wszystkich
+    clk.t += 5
+    b.step()
+    assert all(s[k]["open"][0]["levels"] == 1 for k in ("BP5", "BP30", "BP60"))
+    clk.t = T0 + 31 + 125  # po 2 min: BP2 sprzedaje reszte, BP5 trzyma
+    b.step()
+    assert not s["BP2"]["open"] and s["BP2"]["closed"][0]["reason"].startswith("limit czasu 2 min") and s["BP5"]["open"]
+    ex.px = 0.026  # +160%: reszta sprzedana w pozostalych
+    clk.t += 5
+    b.step()
+    b.step()
+    b.step()
+    assert not s["BP60"]["open"] and s["BP60"]["closed"][0]["live"]["pnl_usd"] > 0
+
+
+def test_find_dip_and_trailing_and_ladder(tmp_path):
+    from tools.v3_bot import find_dip
+    base = [tr(T0 + i, "buy", f"U{i}", 0.5, px=1.0 + i * 0.05) for i in range(10)]  # wzrost do 1.45
+    fall = [tr(T0 + 10 + i, "sell", f"S{i}", 0.5, px=1.45 - i * 0.08) for i in range(5)]  # spadek do 1.13 (-22%)
+    rebound = [tr(T0 + 16 + i, "buy", f"R{i}", 1.0, px=1.13 + i * 0.03) for i in range(4)]  # odbicie do 1.22 przy przewadze kupna
+    d = find_dip(base + fall + rebound, T0, 1.0, T0 + 20)
+    assert d and d["low"] < d["peak"] * 0.8 and d["last"] >= d["low"] * 1.05
+    assert find_dip(base + fall + rebound, T0, 1.3, T0 + 20) is None  # cena ponizej pierwszego wejscia - brak trendu
+    assert find_dip(base + fall, T0, 1.0, T0 + 20) is None  # brak odbicia
+    b, clk, m, ex = bot(tmp_path)
+    m.trades = [tr(T0 + 1 + i, "buy", f"W{i}", 0.4, px=1 + i / 20) for i in range(20)]
+    clk.t = T0 + 31
+    b.step()
+    s = b.st["strategies"]
+    assert s["BT5"]["open"] and s["BD30"]["open"]
+    ex.px = 0.02  # +100%: ruchomy cel uzbrojony
+    clk.t += 5
+    b.step()
+    ex.px = 0.0155  # -22,5% od szczytu -> sprzedaz
+    clk.t += 5
+    b.step()
+    assert s["BT5"]["closed"][0]["reason"].startswith("ruchomy cel") and s["BT5"]["closed"][0]["live"]["pnl_usd"] > 0
+    assert "AAApump" in s["BD30"]["dipwatch"]  # po zyskownej sprzedazy - obserwacja dolkow
+    p = {"mint": "AAApump", "levels": 0, "cycle": 1, "live": {"tokens": 3000, "tokens_left": 3000}}
+    sold = []
+    b.sell = lambda st, pos, frac, reason, now, emergency=False, final=False: sold.append((round(frac, 3), reason))
+    b.ladder(s["BD30"], p, 0.11, 30, clk.t)
+    b.ladder(s["BD30"], p, 0.21, 40, clk.t)
+    b.ladder(s["BD30"], p, 0.31, 50, clk.t)
+    assert [x[0] for x in sold] == [0.333, 0.333, 1.0] and "+30%" in sold[-1][1]
+
+
+def test_v3_without_blacklist(tmp_path):
+    (tmp_path / "wallet_memory.json").write_text(json.dumps({"bad": {}, "bad_creators": {"CRE": T0}, "good": {}, "bad_names": {}}))
+    a = parser().parse_args(["--dir", str(tmp_path), "--latency-s", "0", "--fee-lamports", "0", "--name", "v3sim2", "--no-blacklist"])
+    clk, m, ex = Clock(), Market(), Ex()
+    b = V3Bot(tmp_path, a, get=m.get, executor=ex, clock=clk)
+    m.trades = [tr(T0 + 1 + i, "buy", f"W{i}", 0.4, px=1 + i / 20) for i in range(20)]
+    clk.t = T0 + 31
+    b.step()
+    assert b.st["strategies"]["BR"]["open"]  # tworca na czarnej liscie, ale ta kopia nie odrzuca
+    assert (tmp_path / "v3sim2_summary.json").exists() and (tmp_path / "research" / "v3sim2_shadow").exists()
+    a2 = parser().parse_args(["--dir", str(tmp_path / "main"), "--latency-s", "0", "--fee-lamports", "0"])
+    (tmp_path / "main").mkdir()
+    (tmp_path / "main" / "wallet_memory.json").write_text(json.dumps({"bad": {}, "bad_creators": {"CRE": T0}, "good": {}, "bad_names": {}}))
+    b2 = V3Bot(tmp_path / "main", a2, get=m.get, executor=ex, clock=clk)
+    b2.step()
+    assert not b2.st["strategies"]["BR"]["open"]  # glowny Bot V3 odrzuca
+
+
+def test_entry_c_late_momentum(tmp_path):
+    b, clk, m, ex = bot(tmp_path)
+    # przez pierwsze 30 s brak wzrostu (B odpada), potem od 3. minuty wzrost - wejscie C
+    m.trades = [tr(T0 + 1 + i, "buy", f"W{i}", 0.2, px=1.0) for i in range(20)]  # obrot 4 SOL, cena plaska
+    clk.t = T0 + 31
+    b.step()
+    s = b.st["strategies"]
+    assert not s["BR"]["open"] and set(k for k in s if k.startswith("C")) == {"CP60", "CT30"}
+    clk.t = T0 + 130
+    b.step()
+    assert not s["CP60"]["open"] and b.coins["AAApump"]["why"]["C"].startswith("cena nie rośnie")
+    m.trades += [tr(T0 + 140 + i * 5, "buy", f"L{i}", 0.5, px=1.0 + i * 0.05) for i in range(10)]
+    clk.t = T0 + 190
+    b.step()
+    assert s["CP60"]["open"] and s["CT30"]["open"] and "późny ruch" in s["CP60"]["open"][0]["why"]
