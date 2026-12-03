@@ -642,3 +642,40 @@ def test_realpaper3_blacklist_rejects_flagged_creator(tmp_path):
     m.price.update(NEW=1.0, GOOD=1.0)
     r.step()
     assert opened(r) == {"gradbot:v0": ["GOOD"]}
+
+
+def test_dry_sell_quote_capped_by_recent_trades():
+    from tools.live_exec import Executor, WSOL
+    a = SimpleNamespace(jup_url="J", rpc_url="R", slippage_bps=1000, max_priority_lamports=1, confirm_timeout_s=5)
+    trades = {"trades": [{"baseAmount": {"raw": "1000000", "decimals": 6}, "valueNative": "0.001"} for _ in range(5)]}  # 1e-9 SOL/jedn.
+
+    def http(u, b=None):
+        if "/trades/" in u:
+            return trades
+        if "amount=" not in u:
+            return {}
+        amt = int(u.split("amount=")[1].split("&")[0])
+        return {"inputMint": "TOK", "outputMint": WSOL, "inAmount": str(amt), "outAmount": str(amt * 6), "priceImpactPct": "0.01"}
+    ex = Executor(a, http=http)
+    ex.sol_usd = lambda: 100.0
+    q = ex.quote("TOK", WSOL, 10 ** 9)  # rynek: 1 SOL, wycena 6x wyzsza
+    assert q["capped"] and int(q["outAmount"]) == 10 ** 9 and ex.capped == 1
+    r = ex.swap("TOK", WSOL, 10 ** 9)
+    assert r["ok"] and r["dry"] and r["out_amount"] == 10 ** 9
+    assert abs(ex.exec_price("TOK", 10 ** 9, 6, 0) - 0.1) < 1e-9  # 1000 tokenow za 1 SOL ($100) -> $0.1 (nie $0.6)
+    trades["trades"] = trades["trades"][:2]  # za malo transakcji - wycena bez zmian
+    ex.mk_cache.clear()
+    assert int(ex.quote("TOK", WSOL, 10 ** 9)["outAmount"]) == 6 * 10 ** 9
+
+
+def test_void_position_removed_from_results(tmp_path, monkeypatch):
+    import tools.live_bot as LB
+    b, m = bot(tmp_path, FakeEx())
+    st = json.loads(json.dumps(b.st))
+    st["strategies"][b.strats[0].key]["closed"] = [{"mint": "FAKE", "entry_ts": 1, "live": {"pnl_usd": 31.5}},
+                                                   {"mint": "OK", "entry_ts": 2, "live": {"pnl_usd": -1.0}}]
+    b.state_path.write_text(json.dumps(st), encoding="utf-8")
+    monkeypatch.setitem(LB.VOID_POS, (b.a.name, "FAKE", 1), "fikcyjna wycena")
+    b2, _ = bot(tmp_path, FakeEx())
+    st = b2.strats[0].st
+    assert [p["mint"] for p in st["closed"]] == ["OK"] and st["void"][0]["pnl_usd"] == 31.5

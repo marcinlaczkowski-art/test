@@ -18,6 +18,10 @@ from tools.price_stream import b58decode, b58encode
 
 WSOL = "So11111111111111111111111111111111111111112"
 LITE_JUP = "https://lite-api.jup.ag"  # darmowe API Jupitera bez klucza (wspolny limit, wygaszane)
+# kontrola wyceny Jupitera przy sprzedazy: wycena > QUOTE_MAX_X x wartosc wg mediany cen ostatnich transakcji jest obcinana
+# (zdarzaly sie wyceny 6-300x wyzsze niz realny rynek - fikcyjne zyski w symulacji)
+TRADES_URL = "https://frontend-api-v3.pump.fun/trades/solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/{}?limit=20"
+QUOTE_MAX_X = 2.0
 TOKEN_PROGRAMS = ("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb")
 
 
@@ -80,6 +84,7 @@ class Executor:
         self.sol_cache = (0.0, None)
         self.dec_cache = {}
         self.px_cache, self.cooldown = {}, 0.0
+        self.mk_cache, self.capped = {}, 0
         self.transient = False  # ostatnia nieudana wycena: True = limit zapytan / siec (ponowic), False = brak trasy (brak plynnosci)
 
     @classmethod
@@ -201,7 +206,7 @@ class Executor:
                       f"&slippageBps={self.a.slippage_bps}&restrictIntermediateTokens=true")
         sol = self.sol_usd()
         if isinstance(q, dict) and "outAmount" in q and sol:
-            px = int(q["outAmount"]) / 1e9 * sol / (amount / 10 ** dec)
+            px = self.sane_out(mint, amount, int(q["outAmount"])) / 1e9 * sol / (amount / 10 ** dec)
         elif isinstance(q, dict) and "ROUTE" in str(q.get("errorCode") or q.get("error") or "").upper():
             px = 1e-15  # nikt nie kupi - tokeny bez wartosci
         else:
@@ -212,6 +217,34 @@ class Executor:
         if len(self.px_cache) > 500:
             self.px_cache = {k: v for k, v in self.px_cache.items() if time.time() - v[0] < 600}
         return px
+
+    def market_lamports(self, mint, amount):
+        """Wartosc `amount` (najmniejsze jednostki) wg mediany cen 20 ostatnich transakcji (lamporty) albo None. Pamiec 15 s."""
+        hit = self.mk_cache.get(mint)
+        if not hit or time.time() - hit[0] > 15:
+            j = self.http(TRADES_URL.format(mint))
+            px = []
+            for t in ((j or {}).get("trades") or [] if isinstance(j, dict) else []):
+                try:
+                    raw, v = int(t["baseAmount"]["raw"]), float(t.get("valueNative") or 0)
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if raw > 0 and v > 0:
+                    px.append(v * 1e9 / raw)
+            px.sort()
+            hit = (time.time(), px[len(px) // 2] if len(px) >= 3 else None)
+            self.mk_cache[mint] = hit
+            if len(self.mk_cache) > 500:
+                self.mk_cache = {k: v for k, v in self.mk_cache.items() if time.time() - v[0] < 60}
+        return None if hit[1] is None else int(hit[1] * amount)
+
+    def sane_out(self, mint, amount, out):
+        """Wycena sprzedazy obcieta do wartosci wg transakcji, gdy jest ponad QUOTE_MAX_X razy wyzsza (fikcyjna trasa/pula)."""
+        mk = self.market_lamports(mint, amount)
+        if mk is not None and out > QUOTE_MAX_X * mk:
+            self.capped += 1
+            return mk
+        return out
 
     def quote(self, in_mint, out_mint, amount):
         if amount <= 0:
@@ -224,6 +257,10 @@ class Executor:
             self.transient = not any(w in err.upper() for w in ("ROUTE", "NOT_TRADABLE", "NOT TRADABLE"))
             return None
         self.transient = False
+        if out_mint == WSOL and not self.live:  # symulacja sprzedazy: bez fikcyjnych wycen (na zywo liczy sie faktyczna transakcja)
+            out = self.sane_out(in_mint, amount, int(q["outAmount"]))
+            if out != int(q["outAmount"]):
+                q = {**q, "outAmount": str(out), "capped": True}
         return q
 
     def swap(self, in_mint, out_mint, amount, max_impact=None, check=None):
