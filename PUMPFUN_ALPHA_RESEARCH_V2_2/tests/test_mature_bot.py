@@ -148,3 +148,25 @@ def test_wave_bot_skips_breakout_in_downtrend(tmp_path):
     b.trend_ttl = 0
     b.step()
     assert not any(s.st["open"] for s in b.strats) and "trend 1 min spadkowy" in b.watch[0]["why_not"][0]
+
+
+def test_dip_bot_watches_breakout_and_buys_swing_low(tmp_path):
+    from tests.test_swing import UP_WAVES, path
+    m = WaveMarket()
+    m.board = [("BRK", 72)]
+    m.shape = {"BRK": (BREAK, VOLS)}
+    m.m1 = {"BRK": ([b[3] for b in path(UP_WAVES)], [10] * 31)}  # 1 min: szczyt fali
+    m.price = {"BRK": 1.6}
+    b = MatureBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--dip-entry", "--name", "maturedip"]),
+                  get=m.get, alerts=Alerts())
+    b.trend_ttl = 0
+    b.step()
+    assert not any(s.st["open"] for s in b.strats) and "BRK" in b.st["board"]["dips"]
+    assert "obserwuję" in b.watch[0]["why_not"][0] and b.maps[0]["map"]["phase"] == "WZROST" and not b.maps[0]["buy"]
+    m.m1["BRK"] = ([x[3] for x in path(UP_WAVES + [1.36, 1.39])], [10] * 43)  # dolek wahniecia
+    m.price["BRK"] = 1.39
+    b.m1_cache.clear()
+    b.step()
+    assert all([p["mint"] for p in s.st["open"]] == ["BRK"] for s in b.strats) and "BRK" not in b.st["board"]["dips"]
+    summ = json.loads((tmp_path / "maturedip_summary.json").read_text(encoding="utf-8"))
+    assert "DOŁKI" in summ["entry_rule"] and "swing_map" in summ
