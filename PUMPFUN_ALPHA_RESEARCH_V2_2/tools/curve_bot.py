@@ -58,6 +58,11 @@ def max_hold(e):
 # monety, ktorych "krzywa" nie byla prawdziwa (np. token $PUMP 3.12: handel na PumpSwap od rana, a odczyt konta krzywej dawal
 # 62 SOL i cene 29x nizsza od rynkowej -> fikcyjny wynik +2830%); pozycje usuwane z wynikow przy starcie
 VOID_MINTS = {"pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn": "moneta nie była na krzywej (token $PUMP, handel na PumpSwap) — fikcyjna cena wejścia"}
+# pojedyncze pozycje z fikcyjna wycena wyjscia (strategia, mint) - poza wynikami
+VOID_POS = {("K45M", "6mC42H42ibkiQr6XKn6DzSR9fjyVZod2XmiAT4Hmpump"):
+            "fikcyjna wycena Jupitera przy sprzedaży (25 SOL za tokeny warte ok. 0,05 SOL wg transakcji na PumpSwap)"}
+QUOTE_CHECK = 1.0  # wycena dajaca > +100% sprawdzana z cenami ostatnich transakcji
+QUOTE_MAX_X = 2.0  # wycena wyzsza niz 2x wartosc wg transakcji - obcinana do wartosci wg transakcji
 MIN_PROGRESS = 5000  # z list pump.fun bierzemy monety od tylu bps postepu
 MAX_REAL_SOL = 100  # wiecej SOL niz w zwyklej krzywej pump.fun (ok. 85 przy migracji) - inny typ krzywej, pomijamy
 
@@ -110,10 +115,11 @@ class CurveBot:
                 s.setdefault(f, v)
             s["key"] = k
             for f in ("open", "closed"):  # pozycje z fikcyjnymi cenami - poza wynikami (zapis w 'void')
-                bad = [p for p in s[f] if p["mint"] in VOID_MINTS]
+                why = lambda p: VOID_MINTS.get(p["mint"]) or VOID_POS.get((k, p["mint"]))  # noqa: E731
+                bad = [p for p in s[f] if why(p)]
                 if bad:
-                    s[f] = [p for p in s[f] if p["mint"] not in VOID_MINTS]
-                    s["void"] += [{"mint": p["mint"], "entry_ts": p["entry_ts"], "why": VOID_MINTS[p["mint"]],
+                    s[f] = [p for p in s[f] if not why(p)]
+                    s["void"] += [{"mint": p["mint"], "entry_ts": p["entry_ts"], "why": why(p),
                                    "pnl_usd": (p.get("live") or {}).get("pnl_usd")} for p in bad]
 
     def off_curve(self, mint):
@@ -126,6 +132,33 @@ class CurveBot:
 
     def sol_usd(self):
         return self.ex.sol_usd() or 72.0
+
+    def market_lamports(self, mint, tok):
+        """Wartosc tokenow wg mediany cen ostatnich transakcji (lamporty) albo None - kontrola wyceny Jupitera."""
+        j = self.get(f"{PF}/trades/{SOL_CHAIN}/{mint}?limit=20")
+        px = []
+        for t in ((j or {}).get("trades") or [] if isinstance(j, dict) else []):
+            try:
+                n = int(t["baseAmount"]["raw"]) / 10 ** t["baseAmount"]["decimals"]
+                v = float(t.get("valueNative") or 0)
+            except (KeyError, TypeError, ValueError):
+                continue
+            if n > 0 and v > 0:
+                px.append(v / n)
+        if len(px) < 3:
+            return None
+        px.sort()
+        return int(px[len(px) // 2] * tok / 10 ** DEC * LAMPORTS)
+
+    def checked(self, p, out):
+        """Wycena Jupitera obcieta, gdy jest niewiarygodnie wysoka wzgledem cen transakcji (np. 335x przy realnym spadku)."""
+        if out is None or out <= p["live"]["sol_in"] * (1 + QUOTE_CHECK):
+            return out
+        mk = self.market_lamports(p["mint"], p["live"]["tokens_left"])
+        if mk is not None and out > QUOTE_MAX_X * mk:
+            self.cnt["quote_capped"] = self.cnt.get("quote_capped", 0) + 1
+            return mk
+        return out
 
     # --- dane
     def coin(self, m, created, now):
@@ -298,7 +331,7 @@ class CurveBot:
         qt = self.ex.quote(p["mint"], WSOL, tok)
         self.src["quote"] += 1
         p["q_ts"] = now
-        p["q_val"] = None if not qt else max(0, int(qt["outAmount"]) - self.a.fee_lamports)
+        p["q_val"] = None if not qt else self.checked(p, max(0, int(qt["outAmount"]) - self.a.fee_lamports))
         return p["q_val"]
 
     def manage(self, now):
@@ -380,7 +413,7 @@ class CurveBot:
                 q.update(due=now + 3, tries=q["tries"] + 1)
                 self.queue.append(q)
                 return
-            got = max(0, int(qt["outAmount"]) - self.a.fee_lamports) if qt else 0
+            got = self.checked(p, max(0, int(qt["outAmount"]) - self.a.fee_lamports)) if qt else 0
         lv["tokens_left"] -= tok
         lv["sol_out"] += got
         lv["fills"].append({"ts": int(now), "side": "sprzedaż", "sol": got, "tokens": tok, "reason": q["reason"],
