@@ -336,3 +336,16 @@ def test_cm_variants_micro_exit_with_longer_limit(tmp_path):
     b.micro(s, p, {}, [], 0.0, 1800, clk.t, MICRO_LIMITS["CM30"])
     assert b.queue and b.queue[-1]["reason"] == "limit czasu 30 min"
     assert "najpóźniej po 30 min" in b.rule_text("CM30")
+
+
+def test_guards_can_be_disabled_for_data_collection(tmp_path):
+    clk = Clock()
+    on = V3Bot(tmp_path / "a", parser().parse_args(["--dir", str(tmp_path / "a")]), get=Market().get, executor=Ex(), clock=clk)
+    off = V3Bot(tmp_path / "b", parser().parse_args(["--dir", str(tmp_path / "b"), "--pause-s", "0", "--daily-loss-frac", "0"]),
+                get=Market().get, executor=Ex(), clock=clk)
+    for b in (on, off):
+        s = b.st["strategies"]["BM"]
+        s.update(pause_until=clk.t + 600, day=int(__import__("tools.live_bot", fromlist=["day_start"]).day_start(clk.t)), day_pnl=-1000.0)
+    assert on.risk_block(on.st["strategies"]["BM"], clk.t) == "pauza po 3 stratach z rzędu"
+    assert off.risk_block(off.st["strategies"]["BM"], clk.t) is None
+    assert "bez pauzy po stratach" in off.rule_text("BM") and "bez dziennego limitu straty" in off.rule_text("BP60")

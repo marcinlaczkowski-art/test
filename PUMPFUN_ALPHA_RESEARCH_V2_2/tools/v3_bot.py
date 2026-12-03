@@ -438,12 +438,19 @@ class V3Bot:
             return f"brak potwierdzenia (cena {f['mom'] or 0:+.0%}, obrót {f['vol_sol']:.1f} SOL)"
         return None
 
+    def guards(self):
+        """Opis ochrony kapitalu; --pause-s 0 / --daily-loss-frac 0 = wylaczone (zbieranie danych - ciagle porownanie strategii)."""
+        g = [f"dzienny limit straty {self.a.daily_loss_frac:.0%}" if self.a.daily_loss_frac > 0 else "bez dziennego limitu straty",
+             f"maks. {self.a.max_open} otwartych",
+             f"3 straty z rzędu → {self.a.pause_s // 60:.0f} min pauzy" if self.a.pause_s > 0 else "bez pauzy po stratach"]
+        return ", ".join(g)
+
     def risk_block(self, s, now):
-        if now < s["pause_until"]:
+        if self.a.pause_s > 0 and now < s["pause_until"]:
             return "pauza po 3 stratach z rzędu"
         if int(day_start(now)) != s["day"]:
             s["day"], s["day_pnl"] = int(day_start(now)), 0.0
-        if -s["day_pnl"] >= self.a.daily_loss_frac * self.a.capital_sol * self.sol_usd():
+        if self.a.daily_loss_frac > 0 and -s["day_pnl"] >= self.a.daily_loss_frac * self.a.capital_sol * self.sol_usd():
             return "dzienny limit straty"
         if len(s["open"]) + sum(1 for q in self.queue if q["strat"] is s and q["kind"] == "buy") >= self.a.max_open:
             return "limit otwartych pozycji"
@@ -546,7 +553,7 @@ class V3Bot:
         s["closed"] = ([c] + s["closed"])[:500]
         s["day_pnl"] += lv["pnl_usd"]
         s["losses_row"] = s["losses_row"] + 1 if lv["pnl_usd"] < 0 else 0
-        if s["losses_row"] >= 3:
+        if s["losses_row"] >= 3 and self.a.pause_s > 0:
             s["pause_until"], s["losses_row"] = now + self.a.pause_s, 0
         coin = self.coins.get(p["mint"]) or {"creator": None, "symbol": p.get("symbol")}
         self.mem.learn(coin, lv["result"], reason.startswith("zrzut"), now)
@@ -758,10 +765,9 @@ class V3Bot:
             return base + " • wyjście alarmowe przed zrzutem (T1/T2/T3) • ochrona kapitału jak w pozostałych wariantach"
         if k in PART_LIMITS:
             return (f"wejście: {ENTRIES[k[0]]} • wyjście: 1/3 przy +50%, 1/3 przy +100%, reszta przy +150%, najpóźniej po {PART_LIMITS[k] // 60} min "
-                    f"• wyjście alarmowe przed zrzutem (T1/T2/T3) • kapitał {self.a.capital_sol:g} SOL, dzienny limit straty {self.a.daily_loss_frac:.0%}, "
-                    f"maks. {self.a.max_open} otwartych, 3 straty z rzędu → {self.a.pause_s // 60:.0f} min pauzy")
+                    f"• wyjście alarmowe przed zrzutem (T1/T2/T3) • kapitał {self.a.capital_sol:g} SOL, {self.guards()}")
         return (f"wejście: {ENTRIES[k[0]]} • wyjście: {EXITS[k[1]]}{f" (najpóźniej po {MICRO_LIMITS[k] // 60} min)" if k in MICRO_LIMITS else ""} • {'BEZ wyjścia przed zrzutem (kontrola)' if k == 'BR0' else 'wyjście alarmowe przed zrzutem (T1/T2/T3)'} • kapitał {self.a.capital_sol:g} SOL, "
-                f"dzienny limit straty {self.a.daily_loss_frac:.0%}, maks. {self.a.max_open} otwartych, 3 straty z rzędu → {self.a.pause_s // 60:.0f} min pauzy "
+                f"{self.guards()} "
                 f"• stawka ${self.a.stake:g} (pół Kelly dopiero po 200 transakcjach z istotnym zyskiem), wpływ na cenę ≤ {self.a.max_impact:.0%}")
 
     def save(self, now):
