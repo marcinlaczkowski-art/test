@@ -7,7 +7,7 @@ Zapis przebiegow do badan (tylko odczyt, bez transakcji): decyzje botow + ceny w
   {dir}/research/paths/RRRR-MM-DD/quotes.jsonl    - ceny wykonania z Jupitera dla monet z decyzji (do --follow-s po pierwszej
         decyzji): ile tokenow za $stake (kupno) i ile SOL za te tokeny (sprzedaz) - z wplywem na cene i oplatami pul.
         Co --quote-every-s s przez pierwsze 30 min, potem co --quote-every-late-s s; lacznie najwyzej --quote-rps zapytan/s.
-        Bez klucza (lite-api, wspolny limit z botami): co 60 s / 5 min, 0,3/s; z JUP_API_KEY w .env: co 10 s / 30 s, 5/s.
+        Bez klucza (lite-api, wspolny limit z botami): co 60 s / 5 min, 0,3/s; z JUP_API_KEY w .env: co 10 s / 30 s, do 4/s (mniej przy odmowach).
   {dir}/export/RRRR-MM-DD.tar.gz + export/index.json - po --pack-hour UTC paczka poprzedniego dnia: paths/, migrations/,
         migrations_late/ (tasmy transakcji z tools/recorder.py) i ticks/ (ceny ze strumienia tools/price_stream.py);
         trzymane --keep-export-days dni. Strona: /live/export/index.json.
@@ -247,8 +247,9 @@ def parser():
                     help="co ile s wycena monety w pierwszych 30 min")
     ap.add_argument("--quote-every-late-s", type=float, default=float(os.environ.get("PATHREC_EVERY_LATE_S") or (30 if paid else 300)),
                     help="co ile s wycena pozniej")
-    ap.add_argument("--quote-rps", type=float, default=float(os.environ.get("PATHREC_QUOTE_RPS") or (5 if paid else 0.3)),
-                    help="najwyzej tyle zapytan do Jupitera na sekunde (plan Developer: 10/s na cale konto - reszta dla botow)")
+    ap.add_argument("--quote-rps", type=float, default=float(os.environ.get("PATHREC_QUOTE_RPS") or (4 if paid else 0.3)),
+                    help="najwyzej tyle zapytan do Jupitera na sekunde (plan Developer: 10/s na cale konto - ~6/s zostaje dla botow; "
+                         "przy odmowach samo zwalnia)")
     ap.add_argument("--stake", type=float, default=5.0)
     ap.add_argument("--pack-hour", type=int, default=3, help="godzina UTC, po ktorej powstaje paczka poprzedniego dnia (po dalszych tasmach)")
     ap.add_argument("--keep-days", type=int, default=30)

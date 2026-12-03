@@ -155,7 +155,7 @@ def test_jupiter_key_switches_to_paid_api(monkeypatch):
     ex.http_json("https://example.com/rpc", {"a": 1})
     assert seen["key"] is None
     a = parser().parse_args([])
-    assert a.quote_rps == 5 and a.quote_every_s == 10
+    assert a.quote_rps == 4 and a.quote_every_s == 10
 
 
 def test_rate_limit_slows_down_and_v3_retries_sell(tmp_path):
