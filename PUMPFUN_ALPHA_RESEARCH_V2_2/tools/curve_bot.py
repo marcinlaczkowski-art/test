@@ -1,0 +1,478 @@
+"""
+Bot KRZYWA (symulacja realna, bez kluczy i bez transakcji) - wejscie na krzywej pump.fun blisko migracji.
+
+Podstawa: analiza 532 startow pump.fun (3.12): kupno, gdy w krzywej jest juz >= 45-60 SOL, z wyjsciem +50% / -30% / 30 min dalo
+srednio +8..+12% na 22 monetach (mediana ~0%, przedzial ufnosci -6%..+31% - nieistotne). Ten bot zbiera wieksza probe.
+
+Monety: tylko krzywa pump.fun (jeszcze bez migracji), mlodsze niz --max-coin-age-min: wszystkie nowe starty z uslugi forensics
+(forensics_summary.json, co --slow-every s) + listy pump.fun 'graduating' i 'movers' (co --board-every s). Odczyt kont krzywych z wezla
+Solany (getMultipleAccounts po 100): monety z >= --fast-from SOL, z list i trzymane co --interval s, pozostale co --slow-every s.
+SOL w krzywej = real_sol_reserves, cena z rezerw wirtualnych.
+Wejscie: pierwsze PRZEJSCIE progu X SOL widziane przez bota, najwyzej X + --max-overshoot SOL (moneta zobaczona juz powyzej progu
+albo przeskok za duzy - bez wejscia; liczone w 'counts').
+Wykonanie (symulacja): po --latency-s s ponowny odczyt krzywej; kupno/sprzedaz liczone wzorem krzywej (stala iloczynu na rezerwach
+wirtualnych) z oplata --curve-fee-bps za strone + oplata transakcji; po migracji sprzedaz wg wyceny Jupitera (PumpSwap).
+Jesli moneta zmigrowala w czasie opoznienia kupna - kupno anulowane.
+
+Warianty (prog X SOL + wyjscie):
+  P - +50% albo -30% albo 30 min;  T - ruchomy cel od +20% (sprzedaz przy -25% od szczytu), -30%, 30 min;
+  M - trzymanie przez migracje: sprzedaz 120 s po migracji, -30%, 30 min.
+
+  python tools/curve_bot.py --dir paper_trading
+"""
+import argparse
+import base64
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from tools.hold_bot import PF, log, stats  # noqa: E402
+from tools.live_bot import CachedGet  # noqa: E402
+from tools.live_exec import WSOL, Executor  # noqa: E402
+from tools.price_stream import bonding_curve_address  # noqa: E402
+
+LAMPORTS = 10 ** 9
+DEC = 6
+SOL_CHAIN = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+EXITS = {"P": "+50% albo −30% albo 30 min", "T": "ruchomy cel od +20% (−25% od szczytu), −30%, 30 min",
+         "M": "trzymanie przez migrację: sprzedaż 120 s po migracji, −30%, 30 min"}
+STRATS = {"K30": (30, "P"), "K45": (45, "P"), "K60": (60, "P"), "K70": (70, "P"),
+          "K45T": (45, "T"), "K60T": (60, "T"), "K45M": (45, "M"), "K60M": (60, "M")}
+TP, SL, MAX_HOLD, ARM, TRAIL, AFTER_MIG = 0.5, -0.3, 1800, 0.2, 0.25, 120
+MIN_PROGRESS = 5000  # z list pump.fun bierzemy monety od tylu bps postepu
+MAX_REAL_SOL = 100  # wiecej SOL niz w zwyklej krzywej pump.fun (ok. 85 przy migracji) - inny typ krzywej, pomijamy
+
+
+def decode_curve_full(data):
+    """Konto krzywej pump.fun -> dict(vt, vs, real_sol, complete) albo None."""
+    if not data or len(data) < 49:
+        return None
+    vt, vs, _rt, rs = (int.from_bytes(data[o:o + 8], "little") for o in (8, 16, 24, 32))
+    return {"vt": vt, "vs": vs, "real_sol": rs / LAMPORTS, "complete": bool(data[48])}
+
+
+def curve_buy(cv, lam, fee_bps):
+    """Ile tokenow (najmniejsze jednostki) za lam lamportow (oplata od wejscia)."""
+    net = lam * (1 - fee_bps / 1e4)
+    return int(cv["vt"] - cv["vt"] * cv["vs"] / (cv["vs"] + net))
+
+
+def curve_sell(cv, tokens, fee_bps):
+    """Ile lamportow za tokeny (oplata od wyjscia)."""
+    out = cv["vs"] - cv["vt"] * cv["vs"] / (cv["vt"] + tokens)
+    return int(out * (1 - fee_bps / 1e4))
+
+
+class CurveBot:
+    NAME = "curvesim"
+
+    def __init__(self, d, a, get=None, executor=None, clock=time.time, rpc=None):
+        self.dir, self.a, self.clock = d, a, clock
+        self.get = get or CachedGet()
+        self.ex = executor or Executor.from_args(a, {})
+        self.rpc = rpc or self.ex.rpc
+        self.state_path = d / f"{self.NAME}_state.json"
+        self.st = {"started": int(clock()), "strategies": {}}
+        try:
+            self.st.update(json.loads(self.state_path.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            pass
+        self.init_strats()
+        self.coins, self.queue, self.next_board, self.next_starts = {}, [], 0.0, 0.0
+        self.src = {"board": 0, "rpc": 0, "quote": 0}
+        self.cnt = {"crossings": 0, "seen_above": 0, "overshoot": 0, "cancelled_migrated": 0, "starts_tracked": 0}
+        self.curve_addr = {}
+        self.dropped = {}  # mint -> czas usuniecia (martwe/stare - nie dodajemy ponownie z listy startow)
+
+    def init_strats(self):
+        for k in STRATS:
+            s = self.st["strategies"].setdefault(k, {})
+            for f, v in (("open", []), ("closed", [])):
+                s.setdefault(f, v)
+            s["key"] = k
+
+    def sol_usd(self):
+        return self.ex.sol_usd() or 72.0
+
+    # --- dane
+    def coin(self, m, created, now):
+        if m not in self.coins:
+            self.coins[m] = {"mint": m, "symbol": None, "created": created, "first_seen": now, "last_real": None, "crossed": set(),
+                             "seen_above": set(), "curve": None, "complete_ts": None, "board_ts": 0, "next_read": 0.0}
+        return self.coins[m]
+
+    def starts(self, now):
+        """Wszystkie nowe starty pump.fun z uslugi forensics (adres krzywej + ocena startu)."""
+        if now < self.next_starts:
+            return
+        self.next_starts = now + self.a.slow_every
+        try:
+            j = json.loads((self.dir / "forensics_summary.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        for x in j.get("launches") or []:
+            m, ts = x.get("mint"), x.get("ts") or 0
+            if not m or not str(m).endswith("pump") or now - ts > self.a.max_coin_age_min * 60 or m in self.dropped:
+                continue
+            new = m not in self.coins
+            c = self.coin(m, ts, now)
+            if new:
+                self.cnt["starts_tracked"] += 1
+                c.update(score=x.get("score"), dev_pct=x.get("dev_pct"), bundle_pct=x.get("bundle_pct"))
+            if x.get("curve"):
+                self.curve_addr.setdefault(m, x["curve"])
+
+    def board(self, now):
+        if now < self.next_board:
+            return
+        self.next_board = now + self.a.board_every
+        for b in ("graduating?limit=100", "movers"):
+            j = self.get(f"{PF}/coins/boards/{b}")
+            self.src["board"] += 1
+            for c in (j or {}).get("coins") or [] if isinstance(j, dict) else []:
+                if c.get("program") != "pump" or c.get("complete") or not str(c.get("mint", "")).endswith("pump"):
+                    continue
+                if (c.get("progress_bps") or 0) < MIN_PROGRESS:
+                    continue
+                created = (c.get("created_timestamp") or 0) / 1000
+                if not created or now - created > self.a.max_coin_age_min * 60:
+                    continue
+                c0 = self.coin(c["mint"], created, now)
+                c0.update(symbol=(c.get("symbol") or "").strip() or c0["symbol"], holders=c.get("holder_count"), top10=c.get("top10_share_bps"),
+                          dev=c.get("dev_share_bps"), sniper=c.get("sniper_share_bps"), bundler=c.get("bundler_share_bps"), mc=c.get("usd_market_cap"),
+                          board_ts=now)
+
+    def addr(self, mint):
+        if mint not in self.curve_addr:
+            self.curve_addr[mint] = bonding_curve_address(mint)
+        return self.curve_addr[mint]
+
+    def read_curves(self, mints):
+        """mint -> stan krzywej (getMultipleAccounts po 100)."""
+        out = {}
+        mints = list(mints)
+        for i in range(0, len(mints), 100):
+            part = mints[i:i + 100]
+            r, _ = self.rpc("getMultipleAccounts", [[self.addr(m) for m in part], {"encoding": "base64", "commitment": "confirmed"}])
+            self.src["rpc"] += 1
+            for m, acc in zip(part, (r or {}).get("value") or [] if isinstance(r, dict) else []):
+                if acc and acc.get("data"):
+                    out[m] = decode_curve_full(base64.b64decode(acc["data"][0]))
+        return out
+
+    def held(self):
+        return {p["mint"] for s in self.st["strategies"].values() for p in s["open"]}
+
+    # --- wejscia
+    def scan(self, now):
+        held = self.held()
+        live = []
+        for m, c in self.coins.items():
+            if c["complete_ts"] and m not in held:
+                continue
+            fast = m in held or now - c["board_ts"] < 120 or (c["last_real"] or 0) >= self.a.fast_from
+            if fast or now >= c["next_read"]:
+                live.append(m)
+                c["next_read"] = now + self.a.slow_every
+        cur = self.read_curves(live) if live else {}
+        for m, cv in cur.items():
+            if not cv or cv["real_sol"] > MAX_REAL_SOL:
+                continue
+            c = self.coins[m]
+            c["curve"], c["curve_ts"] = cv, now
+            if cv["complete"] and not c["complete_ts"]:
+                c["complete_ts"] = now
+            if cv["complete"]:
+                continue
+            prev = c["last_real"]
+            for x in sorted({x for x, _e in STRATS.values()}):
+                if x in c["crossed"] or x in c["seen_above"] or cv["real_sol"] < x:
+                    continue
+                if prev is None or prev >= x:
+                    c["seen_above"].add(x)
+                    self.cnt["seen_above"] += 1
+                elif cv["real_sol"] > x + self.a.max_overshoot:
+                    c["seen_above"].add(x)
+                    self.cnt["overshoot"] += 1
+                else:
+                    c["crossed"].add(x)
+                    self.cnt["crossings"] += 1
+            for k, (x, _e) in STRATS.items():
+                if x in c["crossed"] and not c.get(f"q_{k}"):
+                    c[f"q_{k}"] = True
+                    self.queue.append({"due": now + self.a.latency_s, "kind": "buy", "key": k, "mint": m, "decided": now,
+                                       "real_sol": cv["real_sol"]})
+            c["last_real"] = cv["real_sol"]
+        # wyrzucamy (gdy nie trzymane): zmigrowane > 15 min temu, za stare, martwe (> 20 min i < 5 SOL w krzywej)
+        for m, c in list(self.coins.items()):
+            if m in held:
+                continue
+            age = now - c["created"]
+            if (c["complete_ts"] and now - c["complete_ts"] > 900) or age > self.a.max_coin_age_min * 60 \
+                    or (age > 1200 and (c["last_real"] or 0) < 5 and now - c["board_ts"] > 120):
+                self.coins.pop(m, None)
+                self.curve_addr.pop(m, None)
+                self.dropped[m] = now
+        if len(self.dropped) > 20000:
+            self.dropped = {m: t for m, t in self.dropped.items() if now - t < self.a.max_coin_age_min * 60}
+
+    def do_buy(self, q, now):
+        c = self.coins.get(q["mint"])
+        if not c:
+            return
+        cv = self.read_curves([q["mint"]]).get(q["mint"])
+        s = self.st["strategies"][q["key"]]
+        if not cv or cv["complete"]:
+            self.cnt["cancelled_migrated"] += 1
+            return
+        su = self.sol_usd()
+        lam = int(self.a.stake / su * LAMPORTS)
+        tokens = curve_buy(cv, lam, self.a.curve_fee_bps)
+        if tokens <= 0:
+            return
+        spent = lam + self.a.fee_lamports
+        fill = spent / LAMPORTS * su / (tokens / 10 ** DEC)
+        x, _e = STRATS[q["key"]]
+        age = (now - c["created"]) / 60
+        p = {"mint": c["mint"], "chain": SOL_CHAIN, "symbol": c["symbol"], "entry_ts": int(now), "entry": fill, "stake": spent / LAMPORTS * su,
+             "last": fill, "last_ts": int(now), "max": fill, "min": fill, "unreal": 0.0, "peak_val": 0.0,
+             "why": f"krzywa {q['real_sol']:.1f} → {cv['real_sol']:.1f} SOL (próg {x}), moneta {age:.0f} min"
+                    + (f", posiadaczy {c['holders']}" if c.get("holders") else "") + (f", ocena startu {c['score']}" if c.get("score") is not None else ""),
+             "feat": {"real_sol": round(cv["real_sol"], 2), "real_sol_decided": round(q["real_sol"], 2), "age_min": round(age, 1),
+                      "score": c.get("score"), "dev_pct": c.get("dev_pct"), "bundle_pct": c.get("bundle_pct"), "holders": c.get("holders"),
+                      "top10_bps": c.get("top10"), "dev_bps": c.get("dev"), "sniper_bps": c.get("sniper"), "bundler_bps": c.get("bundler"),
+                      "mc": c.get("mc")},
+             "live": {"mode": "NA SUCHO", "group": "pump", "sol_usd_entry": su, "sol_in": spent, "tokens": tokens, "tokens_left": tokens,
+                      "dec": DEC, "sol_out": 0, "refund": 0, "fill_entry": fill, "pnl_usd": None,
+                      "fills": [{"ts": int(now), "side": "kupno", "sol": spent, "tokens": tokens, "real_sol": round(cv["real_sol"], 2)}]}}
+        s["open"].append(p)
+
+    # --- wyjscia
+    def value(self, p, now):
+        """Ile lamportow dostalibysmy teraz za reszte tokenow (krzywa albo Jupiter po migracji); None = brak danych."""
+        c = self.coins.get(p["mint"]) or {}
+        cv = c.get("curve")
+        tok = p["live"]["tokens_left"]
+        if cv and not cv["complete"]:
+            return max(0, curve_sell(cv, tok, self.a.curve_fee_bps) - self.a.fee_lamports)
+        if now - p.get("q_ts", 0) < self.a.quote_every_s and "q_val" in p:
+            return p["q_val"]
+        qt = self.ex.quote(p["mint"], WSOL, tok)
+        self.src["quote"] += 1
+        p["q_ts"] = now
+        p["q_val"] = None if not qt else max(0, int(qt["outAmount"]) - self.a.fee_lamports)
+        return p["q_val"]
+
+    def manage(self, now):
+        su = self.sol_usd()
+        for k, s in self.st["strategies"].items():
+            _x, e = STRATS[k]
+            for p in list(s["open"]):
+                if p.get("closing"):
+                    continue
+                v = self.value(p, now)
+                c = self.coins.get(p["mint"]) or {}
+                mig = c.get("complete_ts")
+                held_s = now - p["entry_ts"]
+                if v is None:
+                    if (mig and now - mig > 600) or held_s > MAX_HOLD + 600:  # po migracji brak trasy przez 10 min - nikt nie kupi
+                        self.sell(s, p, "brak płynności po migracji", now)
+                    continue
+                r = v / p["live"]["sol_in"] - 1
+                p["unreal"], p["last_ts"] = r, int(now)
+                tok = p["live"]["tokens_left"] / 10 ** DEC
+                if tok:
+                    p["last"] = v / LAMPORTS * su / tok
+                    p["max"], p["min"] = max(p["max"], p["last"]), min(p["min"], p["last"])
+                p["peak_val"] = max(p["peak_val"], r)
+                if r <= SL:
+                    self.sell(s, p, "strata −30%", now)
+                elif held_s >= MAX_HOLD:
+                    self.sell(s, p, "limit czasu 30 min", now)
+                elif e == "P" and r >= TP:
+                    self.sell(s, p, "cel +50%", now)
+                elif e == "T" and p["peak_val"] >= ARM and (1 + r) <= (1 + p["peak_val"]) * (1 - TRAIL):
+                    self.sell(s, p, f"ruchomy cel (szczyt {p['peak_val']:+.0%})", now)
+                elif e == "M" and mig and now - mig >= AFTER_MIG:
+                    self.sell(s, p, "120 s po migracji", now)
+
+    def sell(self, s, p, reason, now):
+        p["closing"] = reason
+        self.queue.append({"due": now + self.a.latency_s, "kind": "sell", "key": s["key"], "pos": p, "reason": reason, "tries": 0})
+
+    def do_sell(self, q, now):
+        s, p = self.st["strategies"][q["key"]], q["pos"]
+        if p not in s["open"]:
+            return
+        c = self.coins.get(p["mint"]) or {}
+        cur = self.read_curves([p["mint"]]).get(p["mint"])
+        if cur:
+            c["curve"] = cur
+            if cur["complete"] and not c.get("complete_ts"):
+                c["complete_ts"] = now
+        lv = p["live"]
+        tok = lv["tokens_left"]
+        on_curve = bool(cur and not cur["complete"])
+        if on_curve:
+            got = max(0, curve_sell(cur, tok, self.a.curve_fee_bps) - self.a.fee_lamports)
+        else:
+            qt = self.ex.quote(p["mint"], WSOL, tok)
+            self.src["quote"] += 1
+            if not qt and q["tries"] < 20:  # tuz po migracji pula PumpSwap moze jeszcze nie miec trasy - ponawiamy
+                q.update(due=now + 3, tries=q["tries"] + 1)
+                self.queue.append(q)
+                return
+            got = max(0, int(qt["outAmount"]) - self.a.fee_lamports) if qt else 0
+        lv["tokens_left"] = 0
+        lv["sol_out"] += got
+        lv["fills"].append({"ts": int(now), "side": "sprzedaż", "sol": got, "tokens": tok, "reason": q["reason"],
+                            "venue": "krzywa" if on_curve else "PumpSwap"})
+        self.close(s, p, q["reason"], now)
+
+    def close(self, s, p, reason, now):
+        lv = p["live"]
+        su = self.sol_usd()
+        lv["pnl_sol"] = lv["sol_out"] - lv["sol_in"]
+        lv["pnl_usd"] = round(lv["pnl_sol"] / LAMPORTS * su, 4)
+        lv["result"] = round(lv["pnl_sol"] / lv["sol_in"], 4)
+        s["open"].remove(p)
+        f = lv["fills"][-1]
+        exit_px = f["sol"] / LAMPORTS * su / (f["tokens"] / 10 ** DEC) if f["tokens"] else 0
+        c = self.coins.get(p["mint"]) or {}
+        s["closed"] = ([{**p, "exit_ts": int(now), "exit": exit_px, "result": lv["result"], "reason": reason,
+                         "migrated": bool(c.get("complete_ts"))}] + s["closed"])[:1000]
+
+    def run_queue(self, now):
+        for q in sorted([q for q in self.queue if q["due"] <= now], key=lambda q: q["due"]):
+            self.queue.remove(q)
+            (self.do_buy if q["kind"] == "buy" else self.do_sell)(q, now)
+
+    # --- zapis
+    def rule_text(self, k):
+        x, e = STRATS[k]
+        return (f"wejście: krzywa pump.fun przekracza {x} SOL (moneta < {self.a.max_coin_age_min:g} min) • wyjście: {EXITS[e]} • stawka ${self.a.stake:g}, "
+                f"opóźnienie {self.a.latency_s:g} s, opłata krzywej {self.a.curve_fee_bps / 100:g}%/stronę + opłata transakcji")
+
+    def summary(self, now):
+        su = self.sol_usd()
+        strategies, closed_all = [], []
+        for k, s in self.st["strategies"].items():
+            done = [c["live"]["pnl_usd"] for c in s["closed"]]
+            mig = [c for c in s["closed"] if c.get("migrated")]
+            opn = [p["unreal"] * p["live"]["sol_in"] / LAMPORTS * su for p in s["open"]]
+            wins = sum(x for x in done if x > 0)
+            loss = -sum(x for x in done if x < 0)
+            by = {"pump": {"pnl_usd": round(sum(done), 2), "closed": len(done), "wins": sum(1 for x in done if x > 0)},
+                  "migrowały": {"pnl_usd": round(sum(c["live"]["pnl_usd"] for c in mig), 2), "closed": len(mig),
+                                "wins": sum(1 for c in mig if c["live"]["pnl_usd"] > 0)}}
+            strategies.append({"key": k, "name": f"krzywa ≥ {STRATS[k][0]} SOL — {EXITS[STRATS[k][1]]}", "active": True,
+                               "rules": {"text": self.rule_text(k), "take_profit": TP, "stake_usd": self.a.stake, "cost_per_side": 0, "max_hold_h": 0.5},
+                               "stats": stats(s["closed"], s["open"], self.a.stake), "open": s["open"], "closed": s["closed"][:200],
+                               "live_stats": {"pnl_usd": round(sum(done), 2), "closed": len(done), "wins": sum(1 for x in done if x > 0),
+                                              "open_pnl_usd": round(sum(opn), 2), "open": len(opn), "equity_usd": round(sum(done) + sum(opn), 2),
+                                              "profit_factor": round(wins / loss, 2) if loss else None, "by_group": by}})
+            closed_all += done
+        watch = []
+        for m, c in sorted(self.coins.items(), key=lambda kv: -((kv[1].get("curve") or {}).get("real_sol") or 0))[:25]:
+            cv = c.get("curve") or {}
+            why = ("zmigrowała" if c.get("complete_ts") else
+                   f"{cv.get('real_sol', 0):.1f} SOL w krzywej" + (f"; zobaczona powyżej {sorted(c['seen_above'])} — bez wejścia" if c["seen_above"] else ""))
+            watch.append({"rank": len(watch) + 1, "mint": m, "chain": SOL_CHAIN, "symbol": c["symbol"], "age_h": (now - c["created"]) / 3600,
+                          "mc": c.get("mc"), "holders": c.get("holders"), "buy": bool(c["crossed"]) and not c.get("complete_ts"),
+                          "why_not": [why], "complete": bool(c.get("complete_ts"))})
+        return {"updated_at_ms": int(now * 1000), "mode": "NA SUCHO", "started": self.st["started"], "bot": self.NAME,
+                "title": "Bot KRZYWA — wejście blisko migracji",
+                "entry_rule": "krzywa pump.fun przekracza próg SOL (30/45/60/70) • wyjście +50%/−30%/30 min, ruchomy cel albo przez migrację",
+                "watch": watch, "res": "krzywa", "tracked": len(self.coins), "interval_s": self.a.interval, "price_sources": dict(self.src),
+                "counts": dict(self.cnt),
+                "sim": {"latency_s": self.a.latency_s, "fee_sol": self.a.fee_lamports / LAMPORTS, "curve_fee_bps": self.a.curve_fee_bps,
+                        "static": True, "quote_prices": 1},
+                "strategies": strategies,
+                "live": {"mode": "NA SUCHO", "why_dry": "symulacja krzywej", "wallet": None, "sol_balance": None, "sol_usd": su, "stake_usd": self.a.stake,
+                         "running": True, "stop": False, "daily_loss_usd": None, "max_buys_day": None, "max_open": None,
+                         "open": sum(len(s["open"]) for s in self.st["strategies"].values()), "buys_today": None, "pnl_today_usd": None,
+                         "pnl_total_usd": round(sum(closed_all), 2), "closed": len(closed_all), "wins": sum(1 for x in closed_all if x > 0),
+                         "blocked": 0, "retry": [], "failed": [], "pending": [],
+                         "equity_usd": round(sum(x["live_stats"]["equity_usd"] for x in strategies), 2)}}
+
+    def save(self, now):
+        self.state_path.with_suffix(".tmp").write_text(json.dumps(self.st), encoding="utf-8")
+        os.replace(self.state_path.with_suffix(".tmp"), self.state_path)
+        p = self.dir / f"{self.NAME}_summary.json"
+        p.with_suffix(".tmp").write_text(json.dumps(self.summary(now)), encoding="utf-8")
+        os.replace(p.with_suffix(".tmp"), p)
+
+    def maybe_reset(self, now):
+        f = self.dir / f"{self.NAME}_RESET"
+        if not f.exists():
+            return
+        f.unlink()
+        arch = self.dir / "archive" / f"{self.NAME}-{time.strftime('%Y%m%d-%H%M%S')}"
+        arch.mkdir(parents=True, exist_ok=True)
+        for q in (self.state_path, self.dir / f"{self.NAME}_summary.json"):
+            if q.exists():
+                os.replace(q, arch / q.name)
+        self.st = {"started": int(now), "strategies": {}}
+        self.init_strats()
+        self.queue = []
+        log(f"[{self.NAME}] wyniki wyczyszczone - poprzednie w {arch}")
+
+    def step(self):
+        now = self.clock()
+        self.maybe_reset(now)
+        self.starts(now)
+        self.board(now)
+        self.scan(now)
+        self.run_queue(now)
+        self.manage(now)
+        self.run_queue(now)
+        self.save(now)
+
+    def run(self):
+        while True:
+            try:
+                self.step()
+            except Exception as e:  # noqa: BLE001
+                log(f"blad cyklu bota krzywej: {type(e).__name__}: {e}")
+            time.sleep(self.a.interval)
+
+
+def parser():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--dir", default="paper_trading")
+    ap.add_argument("--interval", type=float, default=2.0)
+    ap.add_argument("--board-every", type=float, default=4.0)
+    ap.add_argument("--max-coin-age-min", type=float, default=120.0, help="tylko monety mlodsze niz tyle minut od startu")
+    ap.add_argument("--slow-every", type=float, default=10.0, help="co ile s odczyt krzywych monet ponizej --fast-from SOL")
+    ap.add_argument("--fast-from", type=float, default=15.0, help="od tylu SOL w krzywej odczyt co --interval s")
+    ap.add_argument("--max-overshoot", type=float, default=10.0, help="wejscie tylko, gdy przejscie progu widziane najwyzej tyle SOL powyzej")
+    ap.add_argument("--stake", type=float, default=5.0)
+    ap.add_argument("--latency-s", type=float, default=2.0)
+    ap.add_argument("--fee-lamports", type=int, default=110000, help="oplata transakcji + napiwek (lamporty)")
+    ap.add_argument("--curve-fee-bps", type=float, default=125.0, help="oplata krzywej pump.fun za strone")
+    ap.add_argument("--quote-every-s", type=float, default=4.0)
+    ap.add_argument("--rpc-url", default=os.environ.get("SOLANA_RPC") or "https://api.mainnet-beta.solana.com")
+    ap.add_argument("--rpc-timeout-s", type=float, default=6.0)
+    ap.add_argument("--jup-url", default="https://lite-api.jup.ag/swap/v1")
+    ap.add_argument("--jup-price-url", default="https://lite-api.jup.ag/price/v3")
+    ap.add_argument("--slippage-bps", type=int, default=1000)
+    ap.add_argument("--live", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--keypair", default="", help=argparse.SUPPRESS)
+    return ap
+
+
+def main():
+    a = parser().parse_args()
+    a.live = False
+    d = Path(a.dir)
+    d.mkdir(parents=True, exist_ok=True)
+    log("start bota krzywej (symulacja realna, bez transakcji)")
+    CurveBot(d, a).run()
+
+
+if __name__ == "__main__":
+    main()
