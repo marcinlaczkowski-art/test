@@ -335,8 +335,9 @@ class HoldBot:
         self.last_call = 0.0
 
     def http_get(self, url):
-        for a in range(3):
-            w = 0.4 - (time.time() - self.last_call)
+        for a in range(2):
+            gap = 1.0 if time.time() < getattr(self, "slow_until", 0) else 0.4  # po odmowie 429 przez 60 s wieksze odstepy
+            w = gap - (time.time() - self.last_call)
             if w > 0:
                 time.sleep(w)
             self.last_call = time.time()
@@ -347,10 +348,11 @@ class HoldBot:
                 net_stats.record(url, time.time() - t0)
                 return out
             except urllib.error.HTTPError as e:
-                net_stats.record(url + ("#429" if e.code == 429 else ""), time.time() - t0, ok=False)
+                net_stats.record(url, time.time() - t0, ok=False, code=e.code)
                 if e.code != 429:
                     return None
-                time.sleep(10 * (a + 1))
+                self.slow_until = time.time() + 60
+                net_stats.wait(1.5)  # krotko - dlugie czekanie (10-30 s) zatrzymywalo caly cykl bota
             except Exception:  # noqa: BLE001
                 net_stats.record(url, time.time() - t0, ok=False)
                 time.sleep(2)
