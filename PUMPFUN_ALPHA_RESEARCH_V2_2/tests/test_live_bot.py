@@ -780,3 +780,11 @@ def test_min_grad_min_skips_early_coins(tmp_path):
     m.price["LATE"] = 1.0
     b.step()
     assert [p["mint"] for p in b.strats[0].st["open"]] == ["LATE"]
+
+
+def test_force_max_hold_min(tmp_path):
+    from tools.live_bot import LiveRunner
+    a = parser().parse_args(["--dir", str(tmp_path), "--runner-name", "real2min", "--static-profiles", "all", "--force-max-hold-min", "2"])
+    r = LiveRunner(tmp_path, a, get=Market("/coins/boards/graduated").get, executor=FakeEx())
+    for pid in ("gradbot:v0", "gradpart:p1", "gradpartf20:p1"):  # 15 min, 1 h, 20 min -> wszystkie 2 min
+        assert abs(r.bot(pid).a.max_hold_h - 2 / 60) < 1e-9

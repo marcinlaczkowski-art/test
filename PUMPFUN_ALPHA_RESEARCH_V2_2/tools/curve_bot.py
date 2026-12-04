@@ -64,6 +64,7 @@ VOID_POS = {("K45M", "6mC42H42ibkiQr6XKn6DzSR9fjyVZod2XmiAT4Hmpump"):
 QUOTE_CHECK = 1.0  # wycena dajaca > +100% sprawdzana z cenami ostatnich transakcji
 QUOTE_MAX_X = 2.0  # wycena wyzsza niz 2x wartosc wg transakcji - obcinana do wartosci wg transakcji
 MIN_PROGRESS = 5000  # z list pump.fun bierzemy monety od tylu bps postepu
+INIT_REAL_TOKENS = 793_100_000 * 10 ** 6  # tokeny do sprzedania na krzywej pump.fun (postep 100% = migracja)
 MAX_REAL_SOL = 100  # wiecej SOL niz w zwyklej krzywej pump.fun (ok. 85 przy migracji) - inny typ krzywej, pomijamy
 
 
@@ -71,8 +72,15 @@ def decode_curve_full(data):
     """Konto krzywej pump.fun -> dict(vt, vs, real_sol, complete) albo None."""
     if not data or len(data) < 49:
         return None
-    vt, vs, _rt, rs = (int.from_bytes(data[o:o + 8], "little") for o in (8, 16, 24, 32))
-    return {"vt": vt, "vs": vs, "real_sol": rs / LAMPORTS, "complete": bool(data[48])}
+    vt, vs, rt, rs = (int.from_bytes(data[o:o + 8], "little") for o in (8, 16, 24, 32))
+    return {"vt": vt, "vs": vs, "real_sol": rs / LAMPORTS, "complete": bool(data[48]),
+            "progress": max(0.0, min(1.0, 1 - rt / INIT_REAL_TOKENS))}
+
+
+def progress_strats(pct):
+    """Warianty bota KRZYWA 98%: wejscie przy postepie krzywej >= pct% (te same wyjscia co K..)."""
+    x = int(pct) if float(pct).is_integer() else pct
+    return {f"Q{x}{e if e != 'P' else ''}": (pct, e) for e in ("P", "T", "M", "B", "H")}
 
 
 def curve_buy(cv, lam, fee_bps):
@@ -92,6 +100,10 @@ class CurveBot:
 
     def __init__(self, d, a, get=None, executor=None, clock=time.time, rpc=None):
         self.dir, self.a, self.clock = d, a, clock
+        self.NAME = getattr(a, "name", None) or self.NAME
+        self.pct = getattr(a, "progress_entry", 0) or 0  # >0: prog w % postepu krzywej zamiast SOL (bot curve98)
+        self.strats = progress_strats(self.pct) if self.pct else STRATS
+        self.unit = "%" if self.pct else " SOL"
         self.get = get or CachedGet()
         self.ex = executor or Executor.from_args(a, {})
         self.rpc = rpc or self.ex.rpc
@@ -109,7 +121,7 @@ class CurveBot:
         self.dropped = {}  # mint -> czas usuniecia (martwe/stare - nie dodajemy ponownie z listy startow)
 
     def init_strats(self):
-        for k in STRATS:
+        for k in self.strats:
             s = self.st["strategies"].setdefault(k, {})
             for f, v in (("open", []), ("closed", []), ("void", [])):
                 s.setdefault(f, v)
@@ -226,6 +238,10 @@ class CurveBot:
                     out[m] = decode_curve_full(base64.b64decode(acc["data"][0]))
         return out
 
+    def level(self, cv):
+        """Poziom krzywej porownywany z progiem: % postepu (curve98) albo SOL w krzywej."""
+        return cv["progress"] * 100 if self.pct else cv["real_sol"]
+
     def held(self):
         return {p["mint"] for s in self.st["strategies"].values() for p in s["open"]}
 
@@ -250,25 +266,26 @@ class CurveBot:
                 c["complete_ts"] = now
             if cv["complete"]:
                 continue
-            prev = c["last_real"]
-            for x in sorted({x for x, _e in STRATS.values()}):
-                if x in c["crossed"] or x in c["seen_above"] or cv["real_sol"] < x:
+            prev, lvl = c.get("last_lvl"), self.level(cv)
+            over = (getattr(self.a, "max_overshoot_pct", 1.5) if self.pct else self.a.max_overshoot)
+            for x in sorted({x for x, _e in self.strats.values()}):
+                if x in c["crossed"] or x in c["seen_above"] or lvl < x:
                     continue
                 if prev is None or prev >= x:
                     c["seen_above"].add(x)
                     self.cnt["seen_above"] += 1
-                elif cv["real_sol"] > x + self.a.max_overshoot:
+                elif lvl > x + over:
                     c["seen_above"].add(x)
                     self.cnt["overshoot"] += 1
                 else:
                     c["crossed"].add(x)
                     self.cnt["crossings"] += 1
-            for k, (x, _e) in STRATS.items():
+            for k, (x, _e) in self.strats.items():
                 if x in c["crossed"] and not c.get(f"q_{k}"):
                     c[f"q_{k}"] = True
                     self.queue.append({"due": now + self.a.latency_s, "kind": "buy", "key": k, "mint": m, "decided": now,
-                                       "real_sol": cv["real_sol"]})
-            c["last_real"] = cv["real_sol"]
+                                       "real_sol": cv["real_sol"], "lvl": lvl})
+            c["last_real"], c["last_lvl"] = cv["real_sol"], lvl
         # wyrzucamy (gdy nie trzymane): zmigrowane > 15 min temu, za stare, martwe (> 20 min i < 5 SOL w krzywej)
         for m, c in list(self.coins.items()):
             if m in held:
@@ -303,13 +320,15 @@ class CurveBot:
             return
         spent = lam + self.a.fee_lamports
         fill = spent / LAMPORTS * su / (tokens / 10 ** DEC)
-        x, _e = STRATS[q["key"]]
+        x, _e = self.strats[q["key"]]
         age = (now - c["created"]) / 60
+        lvl0, lvl1 = q.get("lvl", q["real_sol"]), self.level(cv)
         p = {"mint": c["mint"], "chain": SOL_CHAIN, "symbol": c["symbol"], "entry_ts": int(now), "entry": fill, "stake": spent / LAMPORTS * su,
              "last": fill, "last_ts": int(now), "max": fill, "min": fill, "unreal": 0.0, "peak_val": 0.0,
-             "why": f"krzywa {q['real_sol']:.1f} → {cv['real_sol']:.1f} SOL (próg {x}), moneta {age:.0f} min"
+             "why": (f"krzywa {lvl0:.1f} → {lvl1:.1f}% postępu ({cv['real_sol']:.1f} SOL, próg {x}%)" if self.pct else
+                     f"krzywa {q['real_sol']:.1f} → {cv['real_sol']:.1f} SOL (próg {x})") + f", moneta {age:.0f} min"
                     + (f", posiadaczy {c['holders']}" if c.get("holders") else "") + (f", ocena startu {c['score']}" if c.get("score") is not None else ""),
-             "feat": {"real_sol": round(cv["real_sol"], 2), "real_sol_decided": round(q["real_sol"], 2), "age_min": round(age, 1),
+             "feat": {"real_sol": round(cv["real_sol"], 2), "progress": round(cv["progress"] * 100, 2), "real_sol_decided": round(q["real_sol"], 2), "age_min": round(age, 1),
                       "score": c.get("score"), "dev_pct": c.get("dev_pct"), "bundle_pct": c.get("bundle_pct"), "holders": c.get("holders"),
                       "top10_bps": c.get("top10"), "dev_bps": c.get("dev"), "sniper_bps": c.get("sniper"), "bundler_bps": c.get("bundler"),
                       "mc": c.get("mc")},
@@ -337,7 +356,7 @@ class CurveBot:
     def manage(self, now):
         su = self.sol_usd()
         for k, s in self.st["strategies"].items():
-            _x, e = STRATS[k]
+            _x, e = self.strats[k]
             for p in list(s["open"]):
                 if p.get("closing"):
                     continue
@@ -445,8 +464,9 @@ class CurveBot:
 
     # --- zapis
     def rule_text(self, k):
-        x, e = STRATS[k]
-        return (f"wejście: krzywa pump.fun przekracza {x} SOL (moneta < {self.a.max_coin_age_min:g} min) • wyjście: {EXITS[e]} • stawka ${self.a.stake:g}, "
+        x, e = self.strats[k]
+        lvl = f"{x:g}% postępu (ok. {85 * x / 100:.0f}+ SOL; po migracji pula PumpSwap, LP spalane zawsze)" if self.pct else f"{x} SOL"
+        return (f"wejście: krzywa pump.fun przekracza {lvl} (moneta < {self.a.max_coin_age_min:g} min) • wyjście: {EXITS[e]} • stawka ${self.a.stake:g}, "
                 f"opóźnienie {self.a.latency_s:g} s, opłata krzywej {self.a.curve_fee_bps / 100:g}%/stronę + opłata transakcji")
 
     def summary(self, now):
@@ -461,9 +481,10 @@ class CurveBot:
             by = {"pump": {"pnl_usd": round(sum(done), 2), "closed": len(done), "wins": sum(1 for x in done if x > 0)},
                   "migrowały": {"pnl_usd": round(sum(c["live"]["pnl_usd"] for c in mig), 2), "closed": len(mig),
                                 "wins": sum(1 for c in mig if c["live"]["pnl_usd"] > 0)}}
-            strategies.append({"key": k, "name": f"krzywa ≥ {STRATS[k][0]} SOL — {EXITS[STRATS[k][1]]}", "active": True,
+            x, e = self.strats[k]
+            strategies.append({"key": k, "name": f"krzywa ≥ {x:g}{self.unit} — {EXITS[e]}", "active": True,
                                "rules": {"text": self.rule_text(k), "take_profit": TP, "stake_usd": self.a.stake, "cost_per_side": 0,
-                                         "max_hold_h": BLIND_S / 3600 if STRATS[k][1] == "B" else max_hold(STRATS[k][1]) / 3600},
+                                         "max_hold_h": BLIND_S / 3600 if e == "B" else max_hold(e) / 3600},
                                "stats": stats(s["closed"], s["open"], self.a.stake), "open": s["open"], "closed": s["closed"][:200],
                                "live_stats": {"pnl_usd": round(sum(done), 2), "closed": len(done), "wins": sum(1 for x in done if x > 0),
                                               "open_pnl_usd": round(sum(opn), 2), "open": len(opn), "equity_usd": round(sum(done) + sum(opn), 2),
@@ -473,13 +494,14 @@ class CurveBot:
         for m, c in sorted(self.coins.items(), key=lambda kv: -((kv[1].get("curve") or {}).get("real_sol") or 0))[:25]:
             cv = c.get("curve") or {}
             why = ("zmigrowała" if c.get("complete_ts") else
-                   f"{cv.get('real_sol', 0):.1f} SOL w krzywej" + (f"; zobaczona powyżej {sorted(c['seen_above'])} — bez wejścia" if c["seen_above"] else ""))
+                   f"{cv.get('real_sol', 0):.1f} SOL w krzywej ({cv.get('progress', 0) * 100:.1f}%)" + (f"; zobaczona powyżej {sorted(c['seen_above'])} — bez wejścia" if c["seen_above"] else ""))
             watch.append({"rank": len(watch) + 1, "mint": m, "chain": SOL_CHAIN, "symbol": c["symbol"], "age_h": (now - c["created"]) / 3600,
                           "mc": c.get("mc"), "holders": c.get("holders"), "buy": bool(c["crossed"]) and not c.get("complete_ts"),
                           "why_not": [why], "complete": bool(c.get("complete_ts"))})
         return {"updated_at_ms": int(now * 1000), "mode": "NA SUCHO", "started": self.st["started"], "bot": self.NAME,
-                "title": "Bot KRZYWA — wejście blisko migracji",
-                "entry_rule": "krzywa pump.fun przekracza próg SOL (30/45/60/70) • wyjście +50%/−30%/30 min, ruchomy cel albo przez migrację",
+                "title": f"Bot KRZYWA {self.pct:g}% — wejście tuż przed migracją" if self.pct else "Bot KRZYWA — wejście blisko migracji",
+                "entry_rule": (f"krzywa pump.fun przekracza {self.pct:g}% postępu" if self.pct else "krzywa pump.fun przekracza próg SOL (30/45/60/70)")
+                + " • wyjście +50%/−30%/30 min, ruchomy cel albo przez migrację",
                 "watch": watch, "res": "krzywa", "tracked": len(self.coins), "interval_s": self.a.interval, "price_sources": dict(self.src),
                 "counts": dict(self.cnt),
                 "sim": {"latency_s": self.a.latency_s, "fee_sol": self.a.fee_lamports / LAMPORTS, "curve_fee_bps": self.a.curve_fee_bps,
@@ -537,6 +559,10 @@ class CurveBot:
 def parser():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dir", default="paper_trading")
+    ap.add_argument("--name", default="curvesim", help="nazwa bota (pliki {name}_state/summary.json)")
+    ap.add_argument("--progress-entry", type=float, default=0.0,
+                    help="wariant: wejscie przy tylu %% postepu krzywej (np. 98) zamiast progow SOL 30/45/60/70")
+    ap.add_argument("--max-overshoot-pct", type=float, default=1.5, help="przy --progress-entry: wejscie tylko, gdy przejscie widziane najwyzej tyle pkt %% powyzej")
     ap.add_argument("--interval", type=float, default=2.0)
     ap.add_argument("--board-every", type=float, default=4.0)
     ap.add_argument("--max-coin-age-min", type=float, default=120.0, help="tylko monety mlodsze niz tyle minut od startu")

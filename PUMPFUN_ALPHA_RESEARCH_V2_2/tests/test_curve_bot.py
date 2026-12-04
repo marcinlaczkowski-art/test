@@ -235,3 +235,57 @@ def test_absurd_jupiter_quote_capped_by_trade_prices(tmp_path):
     run(b, clock, 140)
     c = b.st["strategies"]["K45M"]["closed"][0]
     assert -0.5 < c["live"]["result"] < -0.3 and b.cnt["quote_capped"] >= 1
+
+
+def acc_pct(p):
+    """Konto krzywej przy postepie p (0..1): sprzedane p * 793,1 mln tokenow ze standardowej krzywej."""
+    init, vt0 = 793_100_000 * 10 ** 6, 1_073_000_000 * 10 ** 6
+    vt = int(vt0 - init * p)
+    vs = int(30 * L * vt0 / vt)
+    data = bytes(8) + vt.to_bytes(8, "little") + vs.to_bytes(8, "little") + int(init * (1 - p)).to_bytes(8, "little") \
+        + (vs - 30 * L).to_bytes(8, "little") + bytes(8) + bytes([0]) + bytes(157)
+    return {"data": [base64.b64encode(data).decode(), "base64"]}
+
+
+def make98(tmp_path):
+    clock, ex, state = Clock(), Ex(), {"p": {}}
+
+    def rpc(method, params):
+        return {"value": [acc_pct(state["p"][a]) if a in state["p"] else None for a in params[0]]}, None
+    (tmp_path / "forensics_summary.json").write_text(json.dumps({"launches": [{"mint": MINT, "ts": T0 - 60, "curve": "CURVE1"}]}))
+    a = parser().parse_args(["--dir", str(tmp_path), "--name", "curve98", "--progress-entry", "98"])
+    return CurveBot(tmp_path, a, get=lambda u: {"coins": []}, executor=ex, clock=clock, rpc=rpc), clock, state
+
+
+def test_progress_decoded():
+    cv = decode_curve_full(base64.b64decode(acc_pct(0.98)["data"][0]))
+    assert abs(cv["progress"] - 0.98) < 1e-6 and 78 < cv["real_sol"] < 80  # 98% postepu = ok. 79 SOL w krzywej
+
+
+def test_curve98_buys_on_progress_crossing(tmp_path):
+    b, clock, st = make98(tmp_path)
+    assert set(b.st["strategies"]) == {"Q98", "Q98T", "Q98M", "Q98B", "Q98H"}
+    st["p"]["CURVE1"] = 0.96
+    run(b, clock, 12)
+    assert not b.held()
+    st["p"]["CURVE1"] = 0.985
+    run(b, clock, 6)
+    q = b.st["strategies"]["Q98"]["open"]
+    assert len(q) == 1 and q[0]["feat"]["progress"] == 98.5 and "postępu" in q[0]["why"]
+    s = json.loads((tmp_path / "curve98_summary.json").read_text(encoding="utf-8"))
+    assert s["bot"] == "curve98" and s["strategies"][0]["name"].startswith("krzywa ≥ 98%")
+    assert not (tmp_path / "curvesim_summary.json").exists()
+
+
+def test_curve98_seen_above_or_overshoot_no_buy(tmp_path):
+    b, clock, st = make98(tmp_path)
+    st["p"]["CURVE1"] = 0.99  # pierwszy odczyt juz powyzej 98% - bez wejscia
+    run(b, clock, 12)
+    assert b.cnt["seen_above"] == 1 and not b.held()
+    (tmp_path / "x").mkdir()
+    b2, clock2, st2 = make98(tmp_path / "x")
+    st2["p"]["CURVE1"] = 0.95
+    run(b2, clock2, 12)
+    st2["p"]["CURVE1"] = 0.997  # przeskok 95 -> 99,7% (> 98 + 1,5) - bez wejscia
+    run(b2, clock2, 6)
+    assert b2.cnt["overshoot"] == 1 and not b2.held()
