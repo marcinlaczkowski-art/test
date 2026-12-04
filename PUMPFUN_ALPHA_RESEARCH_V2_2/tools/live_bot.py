@@ -722,7 +722,7 @@ class LiveRunner:
             self.bot(pid)
         for b in self.bots.values():
             b.a.stake = self.cfg["stake"]
-            b.a.pump_only = self.cfg.get("pump_only", True)
+            b.a.pump_only = self.cfg.get("pump_only", True) or getattr(self.a, "force_pump_only", False)
 
     def memory(self):
         """Czarna lista (tylko odczyt): wallet_memory.json Bota V3 + lista startowa + lista z serwera; odswiezana co 10 min."""
