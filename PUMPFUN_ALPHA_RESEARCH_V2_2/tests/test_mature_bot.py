@@ -359,3 +359,20 @@ def test_osc_bot_buys_bottom_and_takes_target_or_range_break(tmp_path):
     assert r[("o1", "OSC2")].startswith("zakres pękł") and not any(s.st["open"] for s in b.strats)
     summ = json.loads((tmp_path / "matureosc_summary.json").read_text(encoding="utf-8"))
     assert "FALOWANIE" in summ["entry_rule"]
+
+
+def test_reset_file_archives_and_clears(tmp_path):
+    m = Market()
+    m.board = [("OLDUP", 72)]
+    m.shape = {"OLDUP": (BREAK, VOLS)}
+    m.price = {"OLDUP": 1.15}
+    b = MatureBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--name", "maturedip"]), get=m.get, alerts=Alerts())
+    b.trend_ttl = 0
+    b.step()
+    assert all(s.st["open"] for s in b.strats)
+    (tmp_path / "maturedip_RESET").write_text("1")
+    m.board = []
+    b.step()
+    assert not any(s.st["open"] or s.st["closed"] for s in b.strats) and not (tmp_path / "maturedip_RESET").exists()
+    assert list((tmp_path / "archive").glob("maturedip-*/maturedip_state.json"))
+    assert json.loads((tmp_path / "maturedip_summary.json").read_text(encoding="utf-8"))["strategies"][0]["open"] == []

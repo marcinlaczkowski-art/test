@@ -40,6 +40,7 @@ koszt 2%/strone): wynik po 4 h - mediana -2,7%, 47% zyskownych (losowe wejscia: 
 """
 import json
 import os
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -173,7 +174,27 @@ class MatureBot(PopBot):
                                 "≥ 3× średni) przy trendzie spadkowym moneta jest śledzona do 6 h, kupno w kolejnej fali: spadek ≥ 15% od szczytu, "
                                 "trend 1 min znów rośnie, zamknięcie ≥ 3% nad szczytem 15 min, obrót 5 min ≥ 2× średni i ≥ $100")
 
+    def maybe_reset(self):
+        """Plik {name}_RESET (przycisk na stronie / diag reset): wyniki do archiwum/, start od zera (tylko papier)."""
+        f = self.dir / f"{self.NAME}_RESET"
+        if not f.exists():
+            return
+        f.unlink()
+        arch = self.dir / "archive" / f"{self.NAME}-{time.strftime('%Y%m%d-%H%M%S')}"
+        arch.mkdir(parents=True, exist_ok=True)
+        for q in (self.state_path, self.dir / f"{self.NAME}_summary.json"):
+            if q.exists():
+                shutil.copy2(q, arch / q.name)
+        for st in self.st["strategies"].values():
+            st.update(open=[], closed=[], first_entry={}, pending={}, skipped=0)
+        for k in ("last_sig", "waves", "dips", "osc_plan"):
+            self.st["board"][k] = {}
+        self.osc_plan = self.st["board"]["osc_plan"]
+        self.st["started"] = int(time.time())
+        log(f"[{self.NAME}] wyniki wyczyszczone - poprzednie w {arch}")
+
     def step(self):
+        self.maybe_reset()
         self.decisions()
         super().step()
         self.osc_exits()
