@@ -1,5 +1,6 @@
 """Bot V3: cechy monety, wyjscie przed zrzutem, pamiec portfeli, stawka, pelny cykl na sztucznym rynku (kontrolowany czas)."""
 import json
+import time
 import sys
 from pathlib import Path
 
@@ -436,3 +437,21 @@ def test_perf_counters_in_summary(tmp_path):
     b.step()
     s = json.loads((tmp_path / "v3sim_summary.json").read_text(encoding="utf-8"))
     assert s["perf"]["steps"] == 1 and set(s["perf"]["missed"]) == {"A", "B"} and "pozycje" in s["perf"]["phase_max"]
+
+
+def test_rpc_budget_limits_slow_node(tmp_path):
+    clk = Clock()
+    ex = Ex()
+    calls = []
+
+    def slow_rpc(method, params):
+        calls.append(method)
+        time.sleep(0.05)
+        return [], None
+    ex.rpc = slow_rpc
+    b = V3Bot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--rpc-budget-s", "0.1"]), get=Market().get, executor=ex, clock=clk)
+    b.step()
+    b.rpc_budget = b.a.rpc_budget_s
+    for i in range(10):
+        b.fresh_wallet(f"W{i}", clk.t)
+    assert 2 <= len(calls) <= 3 and b.perf["rpc_skipped"] >= 7

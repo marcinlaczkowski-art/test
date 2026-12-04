@@ -377,7 +377,13 @@ class V3Bot:
         hit = self.fresh_cache.get(addr)
         if hit and now - hit[0] < 600:
             return hit[1]
+        if getattr(self, "rpc_budget", 1.0) <= 0:  # limit czasu wezla w tym cyklu wyczerpany - nie wiemy (sprawdzimy w kolejnym)
+            if hasattr(self, "perf"):
+                self.perf["rpc_skipped"] = self.perf.get("rpc_skipped", 0) + 1
+            return False
+        t = time.time()
         r, _ = self.ex.rpc("getSignaturesForAddress", [addr, {"limit": 20}]) if hasattr(self.ex, "rpc") else (None, None)
+        self.rpc_budget = getattr(self, "rpc_budget", 1.0) - (time.time() - t)
         fresh = None
         if isinstance(r, list) and r:
             fresh = len(r) < 20 and min(x.get("blockTime") or now for x in r) >= now - 300
@@ -890,6 +896,7 @@ class V3Bot:
             self.dumpers = top_dumpers([DETAILS, self.dir / "dump_wallets.json"])
             if n:
                 log(f"[{self.NAME}] czarna lista: +{n} wpisow z nagranych danych")
+        self.rpc_budget = self.a.rpc_budget_s  # wolny publiczny wezel (do 10 s na zapytanie) nie moze zatrzymac cyklu na minuty
         pf = getattr(self, "perf", None) or {"steps": 0, "slow": 0, "max_s": 0.0, "phase_max": {}, "missed": {"A": 0, "B": 0}, "since": int(now)}
         self.perf = pf
         t_all = time.time()
@@ -921,6 +928,7 @@ def parser():
     ap.add_argument("--max-holder-share", type=float, default=0.0,
                     help="Bot V3-50: bez wejscia, gdy jeden portfel (nie pula) ma >= tyle podazy (0.5 = 50%%; 0 = bez sprawdzania)")
     ap.add_argument("--interval", type=float, default=1.0)
+    ap.add_argument("--rpc-budget-s", type=float, default=2.0, help="ile s na cykl wolno czekac na wezel Solany (sprawdzanie swiezych portfeli, T3)")
     ap.add_argument("--board-every", type=float, default=3.0)
     ap.add_argument("--max-age-s", type=float, default=660.0, help="sledzimy monety do tylu s po migracji (trzymane - dluzej)")
     ap.add_argument("--stake", type=float, default=5.0)

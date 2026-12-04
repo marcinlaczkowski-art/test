@@ -723,4 +723,4 @@ def test_dump_trades_shared_per_coin(tmp_path):
     b.strats[0].st["open"][0]["dump_ts"] = 0  # druga strategia / kolejne sprawdzenie w oknie - bez nowego zapytania
     b.dump_exits()
     assert len(calls) == 1 and b.a.dump_check_s == 60
-    assert LB.parser().parse_args(["--dir", "."]).dump_check_s == 15.0
+    assert LB.parser().parse_args(["--dir", "."]).dump_check_s == 6.0

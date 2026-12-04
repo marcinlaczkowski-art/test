@@ -943,7 +943,7 @@ def parser():
                     help="monety spoza pump.fun: sprzedaz calosci, gdy SOL w puli spadnie o tyle od maksimum w trakcie pozycji (0 = bez)")
     ap.add_argument("--dump-exit-t2", action="store_true",
                     help="wyjscie przed zrzutem T2: >= 3 z 10 najwiekszych kupujacych sprzed wejscia sprzedaje w 15 s (wszystkie strategie)")
-    ap.add_argument("--dump-check-s", type=float, default=15.0, help="co ile s sprawdzamy zrzut T2 dla otwartej pozycji")
+    ap.add_argument("--dump-check-s", type=float, default=6.0, help="co ile s sprawdzamy zrzut T2 dla otwartej pozycji")
     ap.add_argument("--max-stake", type=float, default=float(os.environ.get("LIVE_MAX_STAKE") or 20),
                     help="najwyzsza stawka mozliwa do ustawienia na stronie (USD)")
     ap.add_argument("--retry-every-s", type=float, default=15.0, help="co ile s ponawiamy nieudana sprzedaz")
