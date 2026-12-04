@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from tools import live_profiles as LP  # noqa: E402
 
 MAX_BODY = 4096
-RESETTABLE = ("realpaper", "realpaper2", "realpaper3", "realhub", "realpump", "reallate", "real2min", "v3sim", "v3sim2", "v3sim50", "curvesim", "curve98", "maturebot", "maturewave", "maturedip", "maturedip2")
+RESETTABLE = ("realpaper", "realpaper2", "realpaper3", "realhub", "realpump", "reallate", "real2min", "v3sim", "v3sim2", "v3sim50", "curvesim", "curve98", "maturebot", "maturewave", "maturedip", "maturedip2", "matureosc")
 DECIDABLE = ("maturebot", "maturewave", "maturedip", "maturedip2")  # pozycje po tygodniu: trzymaj (+7 dni) / zamknij
 FAIL_LIMIT, FAIL_WINDOW_S = 5, 600
 

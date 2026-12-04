@@ -319,3 +319,43 @@ def test_dead_pool_is_total_loss(tmp_path):
     m.board, m.liq["OLDUP"] = [], 20
     b.step()
     assert b.strats[0].st["closed"][0]["result"] < -0.99
+
+
+def osc_path(n=180, end_up=0.03):
+    """Moneta falujaca: fala +-15% co 20 min, koniec w dolku z odbiciem."""
+    import math
+    xs = [1.0 + 0.15 * math.sin(2 * math.pi * i / 20 - math.pi / 2) for i in range(n)]  # i % 20 == 0 -> dolek 0.85
+    return xs + [0.85 * (1 + end_up)]
+
+
+def test_osc_signal_rules():
+    from tools.swing import osc_signal
+    sig, why = osc_signal(m1(osc_path(), [10] * 181))
+    assert sig and sig["swings"] >= 6 and sig["pos"] <= 0.25 and sig["tp1"] > sig["price"] and sig["stop"] < sig["lo"], why
+    top = osc_path()[:-11]  # konczy sie przy szczycie fali
+    assert osc_signal(m1(top, [10] * len(top)))[0] is None
+    flat = [1.0 + 0.01 * (i % 3) for i in range(181)]
+    assert "wahnięć" in osc_signal(m1(flat, [10] * 181))[1]
+
+
+def test_osc_bot_buys_bottom_and_takes_target_or_range_break(tmp_path):
+    m = WaveMarket()
+    m.board = [("OSC", 72), ("OSC2", 72)]
+    p = osc_path()
+    m.m1 = {"OSC": (p, [10] * len(p)), "OSC2": (p, [10] * len(p))}
+    m.price = {"OSC": 0.8755, "OSC2": 0.8755}
+    b = MatureBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--api-price-every", "0", "--osc", "--name", "matureosc",
+                                                 "--strategies", "o1,o2", "--take-profit", "100", "--max-hold-h", "2"]), get=m.get, alerts=Alerts())
+    b.trend_ttl = 0
+    b.step()
+    o1 = next(s for s in b.strats if s.key == "o1")
+    assert sorted(x["mint"] for x in o1.st["open"]) == ["OSC", "OSC2"] and all(x["osc"]["tp"] > x["entry"] for x in o1.st["open"])
+    m.board = []
+    m.price["OSC"] = 1.10  # o1 cel ok. +0,6 x 35%; o2 cel 75% zakresu ok. 1.075
+    m.price["OSC2"] = 0.75  # 7% pod dolkiem 0.85 -> zakres pekl
+    b.step()
+    r = {(s.key, c["mint"]): c["reason"] for s in b.strats for c in s.st["closed"]}
+    assert r[("o1", "OSC")] == "cel falowania" and r[("o2", "OSC")] == "cel falowania"
+    assert r[("o1", "OSC2")].startswith("zakres pękł") and not any(s.st["open"] for s in b.strats)
+    summ = json.loads((tmp_path / "matureosc_summary.json").read_text(encoding="utf-8"))
+    assert "FALOWANIE" in summ["entry_rule"]

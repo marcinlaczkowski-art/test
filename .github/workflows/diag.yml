@@ -63,7 +63,7 @@ jobs:
             chainfeed)
               docker exec pumpfun-v3sim2-1 python -c "import urllib.request;print(urllib.request.urlopen('http://chainfeed:8096/_stats',timeout=10).read().decode())" ;;
             reset)
-              case "$SERVICE" in realpaper|realpump|reallate|real2min|realhub|v3sim|v3sim2|v3sim50|curvesim|curve98|maturedip|maturedip2) ;; *) echo "reset not allowed for $SERVICE"; exit 1;; esac
+              case "$SERVICE" in realpaper|realpump|reallate|real2min|realhub|v3sim|v3sim2|v3sim50|curvesim|curve98|maturedip|maturedip2|matureosc) ;; *) echo "reset not allowed for $SERVICE"; exit 1;; esac
               date +%s > "/opt/pumpfun-data/paper/${SERVICE}_RESET" && echo "reset requested for $SERVICE (results archived by the bot)" ;;
             helius_probe)
               docker exec -i pumpfun-v3sim2-1 python - < ops/diag/helius_probe.py ;;
