@@ -103,6 +103,7 @@ services:
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/live_bot.py", "--dir", "/data/paper", "--live", "--keypair", "/keys/livepart.json"]
     restart: unless-stopped
     environment:
+      - CHAIN_FEED=http://chainfeed:8096
       - PF_BASE=http://pfproxy:8095
       - LIVE_TRADING=${LIVE_TRADING:-NO}
       - SOLANA_RPC=${SOLANA_RPC:-}
@@ -145,6 +146,7 @@ services:
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/v3_bot.py", "--dir", "/data/paper", "--pause-s", "0", "--daily-loss-frac", "0"]
     restart: unless-stopped
     environment:
+      - CHAIN_FEED=http://chainfeed:8096
       - PF_BASE=http://pfproxy:8095
       - SOLANA_RPC=${SOLANA_RPC:-}
       - JUP_API_KEY=${JUP_API_KEY:-}
@@ -164,6 +166,7 @@ services:
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/v3_bot.py", "--dir", "/data/paper", "--name", "v3sim2", "--no-blacklist", "--pause-s", "0", "--daily-loss-frac", "0"]
     restart: unless-stopped
     environment:
+      - CHAIN_FEED=http://chainfeed:8096
       - PF_BASE=http://pfproxy:8095
       - SOLANA_RPC=${SOLANA_RPC:-}
       - JUP_API_KEY=${JUP_API_KEY:-}
@@ -183,6 +186,7 @@ services:
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/v3_bot.py", "--dir", "/data/paper", "--name", "v3sim50", "--max-holder-share", "0.5", "--pause-s", "0", "--daily-loss-frac", "0"]
     restart: unless-stopped
     environment:
+      - CHAIN_FEED=http://chainfeed:8096
       - PF_BASE=http://pfproxy:8095
       - SOLANA_RPC=${SOLANA_RPC:-}
       - JUP_API_KEY=${JUP_API_KEY:-}

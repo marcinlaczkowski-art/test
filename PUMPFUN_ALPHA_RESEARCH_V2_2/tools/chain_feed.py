@@ -83,7 +83,8 @@ class Feed:
         self.ops = collections.deque()  # ("sub", mint) / ("unsub", sub_id) - wykonywane w watku WebSocket
         self.sol_usd = 0.0
         self.reseed_s = 900.0  # ponowne pobranie historii (kontrola zgodnosci) - rzadko, zeby nie obciazac pump.fun
-        self.recent = collections.deque(maxlen=200)  # ostatnie porownania z API (1 = zgodna) - o zaufaniu decyduje biezaca zgodnosc
+        self.recent = collections.deque(maxlen=200)
+        self.migrations = collections.deque(maxlen=500)  # migracje z PumpPortal: {"mint", "ts", "sig"} - dla Bota V3 (okno 2-8 s)  # ostatnie porownania z API (1 = zgodna) - o zaufaniu decyduje biezaca zgodnosc
         self.st = {"requests": 0, "served": 0, "seeded": 0, "events": 0, "trades": 0, "unknown_pool": 0, "migrations": 0,
                    "reconnects": 0, "match_ok": 0, "match_n": 0, "mismatch_by": {}, "mismatch": [], "since": int(clock())}
 
@@ -306,6 +307,8 @@ class Feed:
                     if mint and j.get("txType") == "migrate" or (mint and j.get("pool")):
                         self.st["migrations"] += 1
                         self.ensure(mint, until=self.clock() + self.mig_s)
+                        with self.lock:
+                            self.migrations.append({"mint": mint, "ts": round(self.clock(), 2), "sig": j.get("signature")})
             except Exception as e:  # noqa: BLE001
                 print(f"chain_feed: PumpPortal: {type(e).__name__}: {str(e)[:120]}", flush=True)
                 time.sleep(5)
@@ -328,6 +331,13 @@ def handler(feed):
             code, obj = 404, {"error": "brak"}
             if u.path == "/_stats":
                 code, obj = 200, feed.stats()
+            elif u.path == "/migrations":
+                try:
+                    since = float(dict(urllib.parse.parse_qsl(u.query)).get("since", 0))
+                except ValueError:
+                    since = 0.0
+                with feed.lock:
+                    code, obj = 200, {"migrations": [m for m in feed.migrations if m["ts"] > since]}
             elif len(parts) == 3 and parts[0] == "trades" and parts[1] == CHAIN:
                 q = dict(urllib.parse.parse_qsl(u.query))
                 try:
