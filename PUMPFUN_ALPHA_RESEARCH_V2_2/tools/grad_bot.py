@@ -135,15 +135,37 @@ class GradBot(PopBot):
             self.fast_until = now + self.a.fast_board_s
             self.next_board = 0
 
+    def read_hub(self, now):
+        """Wspolna lista (tools/signal_hub.py): nowy odczyt listy po migracji z pulami i swiecami albo None (bez zmian / nieaktualny)."""
+        try:
+            j = json.loads(Path(self.a.hub_file).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if j.get("seq") == getattr(self, "hub_seq", None):
+            return None
+        self.hub_seq = j.get("seq")
+        if now - (j.get("ts") or 0) > 60:
+            log("wspolna lista nieaktualna (> 60 s) - pomijam")
+            return None
+        return j
+
     def new_signals(self):
         now = time.time()
-        if getattr(self.a, "fast_migrations", False):
-            self.migration_wakeup(now)
-        if now < self.next_board:
-            return []
-        fast = now < getattr(self, "fast_until", 0)
-        self.next_board = now + (self.a.fast_board_every if fast else self.a.board_every)
-        rows = board_coins(self.get(f"{GRADUATED}?limit={self.a.top}"), self.a.top)
+        hub = None
+        if getattr(self.a, "hub_file", None):  # wspolna lista: wszystkie kopie decyduja na tym samym odczycie, w tej samej chwili
+            hub = self.read_hub(now)
+            if hub is None:
+                return []
+            rows = [(r["rank"], r["coin"]) for r in hub["rows"]]
+            hub_rows = {r["coin"]["mint"]: r for r in hub["rows"]}
+        else:
+            if getattr(self.a, "fast_migrations", False):
+                self.migration_wakeup(now)
+            if now < self.next_board:
+                return []
+            fast = now < getattr(self, "fast_until", 0)
+            self.next_board = now + (self.a.fast_board_every if fast else self.a.board_every)
+            rows = board_coins(self.get(f"{GRADUATED}?limit={self.a.top}"), self.a.top)
         if not rows:
             log("lista monet po migracji niedostepna - pomijam cykl")
             return []
@@ -160,7 +182,7 @@ class GradBot(PopBot):
             grad_min = (now - grad_ts) / 60 if grad_ts else None
             if not str(c.get("chain_id", "")).startswith(SOL_PREFIX) or grad_min is None or grad_min >= self.a.max_grad_min:
                 continue  # tylko Solana, swiezo po migracji
-            pool, venue = PoolCache.shared(self.get)(c, grad_ts, now)
+            pool, venue = (hub_rows[c["mint"]].get("pool"), hub_rows[c["mint"]].get("venue")) if hub else PoolCache.shared(self.get)(c, grad_ts, now)
             if not pool:
                 continue  # jeszcze bez puli (brak transakcji po migracji) - kolejny odczyt
             m, ch = c["mint"], c["chain_id"]
@@ -182,7 +204,7 @@ class GradBot(PopBot):
             fs = seen.setdefault(m, {"ts": int(now), "age_h": round(age_h, 2), "at_start": first_read})
             self.creators = getattr(self, "creators", {})
             self.creators[m] = c.get("creator")
-            bars = None if why else self.bars(ch, m)
+            bars = None if why else (hub_rows[m].get("bars") if hub else self.bars(ch, m))
             mom = momentum(bars, self.a.momentum_bars)
             if not why:
                 if mom is None:
@@ -237,6 +259,7 @@ def parser():
     ap = pop_parser()
     ap.set_defaults(name="gradbot", res="1m", interval=1.0, api_price_every=5.0, use_stream=True, board_every=15.0,
                     max_hold_h=0.25, min_mc=0.0, min_vol_1h=0.0, min_liq=0.0, min_holders=50)  # MC, obrot i plynnosc z pump.fun tuz po migracji sa niepelne (np. MC $0k) - nie filtrujemy po nich
+    ap.add_argument("--hub-file", default=None, help="wspolna lista sygnalow (tools/signal_hub.py) zamiast wlasnego odczytu listy")
     ap.add_argument("--max-grad-min", type=float, default=10.0, help="kupujemy tylko monety do tylu minut po migracji")
     ap.add_argument("--momentum-bars", type=int, default=3, help="cena ma rosnac w tylu ostatnich swiecach 1 min")
     ap.add_argument("--min-launch-grad-min", type=float, default=0.0,

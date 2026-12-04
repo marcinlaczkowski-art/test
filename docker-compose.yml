@@ -8,6 +8,7 @@
 # - v3sim: Bot V3 simulation (fast post-migration entries, wallet filters, dump-watch exits, capital protection).
 # - v3sim2: Bot V3 without the blacklist filter (comparison).
 # - v3sim50: Bot V3 + skip coins where one wallet holds >= 50% of supply (comparison).
+# - signalhub + realhub: shared signal list and a realpaper copy that decides on it (all strategies at the same moment).
 # - maturebot: paper bot for coins >= 24 h old - breakout after a quiet 2 h (Popular + Movers boards, all chains).
 # - maturewave: maturebot + 1-min trend filter; tracks coins after a surge and buys the next wave.
 # - maturedip: maturebot, but a breakout goes on a watchlist and is bought at a swing low (movement map).
@@ -87,6 +88,41 @@ services:
       context: .
       dockerfile: Dockerfile.paper
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/live_bot.py", "--dir", "/data/paper", "--runner-name", "realpaper", "--static-profiles", "all", "--dump-exit-t2"]
+    restart: unless-stopped
+    environment:
+      - SOLANA_RPC=${SOLANA_RPC:-}
+      - JUP_API_KEY=${JUP_API_KEY:-}
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 192m
+    cpus: 0.3
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Shared signal list: one process reads the graduated board every 3 s (pools + 1-min candles of fresh Solana migrations)
+  # and writes hub_graduated.json; bots with --hub-file decide on the same read at the same moment.
+  signalhub:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/signal_hub.py", "--dir", "/data/paper"]
+    restart: unless-stopped
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 128m
+    cpus: 0.2
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Copy of realpaper fed by the shared signal list (same strategies, filters, execution and T2 exit) - comparison.
+  realhub:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/live_bot.py", "--dir", "/data/paper", "--runner-name", "realhub", "--static-profiles", "all", "--dump-exit-t2",
+              "--hub-file", "/data/paper/hub_graduated.json"]
     restart: unless-stopped
     environment:
       - SOLANA_RPC=${SOLANA_RPC:-}
