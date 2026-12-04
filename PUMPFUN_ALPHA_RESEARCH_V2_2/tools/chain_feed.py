@@ -53,15 +53,20 @@ def decode_event(raw):
     return None
 
 
-def to_trade(e, sig, idx, sol_usd):
-    """Zdarzenie -> transakcja w formacie API pump.fun (pola uzywane przez boty)."""
+def to_trade(e, sig, idx, sol_usd, quote=None):
+    """Zdarzenie -> transakcja w formacie API pump.fun (pola uzywane przez boty). quote: waluta puli PumpSwap, gdy nie SOL
+    ({"id", "decimals", "sol_per_unit"} z historii API) - kwota z logu jest wtedy w tej walucie i przeliczana na SOL."""
+    q_raw, q_id, q_dec = e["lamports"], WSOL, 9
+    if quote and quote.get("id") not in (None, WSOL) and e["venue"] == "pump_amm":
+        q_id, q_dec = quote["id"], quote["decimals"]
+        e = {**e, "lamports": int(q_raw / 10 ** q_dec * quote["sol_per_unit"] * 1e9)}
     sol = e["lamports"] / 1e9
     tok = e["tok_raw"] / 1e6
     usd = sol * sol_usd if sol_usd else 0.0
     return {"txId": sig, "legIndex": 0, "eventIndex": idx, "blockTimeMs": int(e["ts"]) * 1000, "side": e["side"], "kind": "swap",
             "venue": e["venue"], "pool": {"address": e["pool"]} if e["pool"] else None, "trader": {"address": e["user"]},
-            "baseAmount": {"raw": str(e["tok_raw"]), "decimals": 6}, "quoteAmount": {"raw": str(e["lamports"]), "decimals": 9},
-            "quote": {"id": WSOL, "decimals": 9}, "valueNative": f"{sol:.9f}", "valueUsd": f"{usd:.6f}",
+            "baseAmount": {"raw": str(e["tok_raw"]), "decimals": 6}, "quoteAmount": {"raw": str(q_raw), "decimals": q_dec},
+            "quote": {"id": q_id, "decimals": q_dec}, "valueNative": f"{sol:.9f}", "valueUsd": f"{usd:.6f}",
             "priceUsd": f"{usd / tok:.12g}" if tok > 0 and usd else None, "src": "chain",
             **({"_u64": e["u64"], "_len": e["len"]} if "u64" in e else {})}
 
@@ -77,6 +82,7 @@ class Feed:
         self.subs = {}  # id subskrypcji wezla -> mint
         self.ops = collections.deque()  # ("sub", mint) / ("unsub", sub_id) - wykonywane w watku WebSocket
         self.sol_usd = 0.0
+        self.recent = collections.deque(maxlen=200)  # ostatnie porownania z API (1 = zgodna) - o zaufaniu decyduje biezaca zgodnosc
         self.st = {"requests": 0, "served": 0, "seeded": 0, "events": 0, "trades": 0, "unknown_pool": 0, "migrations": 0,
                    "reconnects": 0, "match_ok": 0, "match_n": 0, "mismatch_by": {}, "mismatch": [], "since": int(clock())}
 
@@ -149,6 +155,15 @@ class Feed:
                     w["trades"].setdefault(key, t)
                 if t.get("venue") == "pump_amm" and (t.get("pool") or {}).get("address") and not w["pool"]:
                     w["pool"] = t["pool"]["address"]
+                qt = t.get("quote") or {}
+                if t.get("venue") == "pump_amm" and qt.get("id") and qt["id"] != WSOL:  # pula w innej walucie niz SOL
+                    try:
+                        units = int((t.get("quoteAmount") or {})["raw"]) / 10 ** int(qt.get("decimals") or 0)
+                        if units > 0 and float(t.get("valueNative") or 0) > 0:
+                            w.setdefault("q_rates", []).append(float(t["valueNative"]) / units)
+                            w["quote"] = {"id": qt["id"], "decimals": int(qt.get("decimals") or 0)}
+                    except (KeyError, TypeError, ValueError):
+                        pass
                 try:
                     if float(t.get("valueNative") or 0) > 0.01 and float(t.get("valueUsd") or 0) > 0:
                         usd_sol.append(float(t["valueUsd"]) / float(t["valueNative"]))
@@ -157,15 +172,25 @@ class Feed:
             if usd_sol:
                 usd_sol.sort()
                 self.sol_usd = usd_sol[len(usd_sol) // 2]
+            if w.get("quote") and w.get("q_rates"):
+                r = sorted(w["q_rates"][-50:])
+                w["quote"]["sol_per_unit"] = r[len(r) // 2]
+                self.st["quote_pools"] = self.st.get("quote_pools", 0) + 1
+                for k, x in list(w["trades"].items()):  # transakcje z wezla zapisane jako SOL, zanim waluta puli byla znana
+                    if x.get("src") == "chain" and x["venue"] == "pump_amm" and x["quote"]["id"] == WSOL:
+                        e = {"venue": "pump_amm", "side": x["side"], "user": x["trader"]["address"], "tok_raw": int(x["baseAmount"]["raw"]),
+                             "lamports": int(x["quoteAmount"]["raw"]), "ts": x["blockTimeMs"] // 1000, "pool": (x.get("pool") or {}).get("address")}
+                        w["trades"][k] = to_trade(e, x["txId"], x["eventIndex"], self.sol_usd, w["quote"])
             self.st["match_ok"] += ok
             self.st["match_n"] += n
+            self.recent.extend([1] * ok + [0] * (n - ok))
             w["seeded"] = self.clock()
             self.st["seeded"] += 1
         return True
 
     def trusted(self):
-        n = self.st["match_n"]
-        return n < 30 or self.st["match_ok"] / n >= 0.9
+        n = len(self.recent)
+        return n < 30 or sum(self.recent) / n >= 0.9
 
     def request(self, mint, limit=100):
         """Transakcje monety (najnowsze pierwsze) w formacie pump.fun albo None (brak danych - posrednik pyta pump.fun)."""
@@ -209,7 +234,11 @@ class Feed:
                 self.st["events"] += 1
                 key = (sig, idx)
                 if key not in w["trades"]:
-                    w["trades"][key] = to_trade(e, sig, idx, self.sol_usd)
+                    q = w.get("quote")
+                    if e["venue"] == "pump_amm" and q and "sol_per_unit" not in q:
+                        idx += 1
+                        continue  # waluta puli znana, przelicznik jeszcze nie - bez blednej kwoty
+                    w["trades"][key] = to_trade(e, sig, idx, self.sol_usd, q)
                     self.st["trades"] += 1
                 idx += 1
             if len(w["trades"]) > 3000:
@@ -283,7 +312,8 @@ class Feed:
         with self.lock:
             n = self.st["match_n"]
             return {**self.st, "watched": len(self.watch), "subscribed": len(self.subs), "sol_usd": round(self.sol_usd, 2),
-                    "match": round(self.st["match_ok"] / n, 3) if n else None, "trusted": self.trusted()}
+                    "match": round(self.st["match_ok"] / n, 3) if n else None,
+                    "match_recent": round(sum(self.recent) / len(self.recent), 3) if self.recent else None, "trusted": self.trusted()}
 
 
 def handler(feed):
