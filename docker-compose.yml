@@ -31,7 +31,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/pf_proxy.py", "--port", "8095", "--rate", "2", "--burst", "6", "--feed", "http://chainfeed:8096"]
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/pf_proxy.py", "--port", "8095", "--rate", "4", "--burst", "10", "--feed", "http://chainfeed:8096"]
     restart: unless-stopped
     mem_limit: 128m
     cpus: 0.3
@@ -45,7 +45,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/chain_feed.py", "--port", "8096", "--pf", "http://pfproxy:8095"]
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/chain_feed.py", "--port", "8096", "--pf", "http://pfproxy:8095", "--max-watch", "250"]
     restart: unless-stopped
     environment:
       - SOLANA_RPC=${SOLANA_RPC:-}
