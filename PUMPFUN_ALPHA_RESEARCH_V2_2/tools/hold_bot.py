@@ -35,6 +35,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from tools.operator_tracker import Alerts, log  # noqa: E402
+from tools import net_stats  # noqa: E402
 from tools.trend import candles_to_bars, dip_rebound, is_rising, trend_features  # noqa: E402
 
 PF = "https://frontend-api-v3.pump.fun"
@@ -339,14 +340,19 @@ class HoldBot:
             if w > 0:
                 time.sleep(w)
             self.last_call = time.time()
+            t0 = time.time()
             try:
                 req = urllib.request.Request(url, headers={"accept": "application/json", "User-Agent": "research-client"})
-                return json.load(urllib.request.urlopen(req, timeout=20))
+                out = json.load(urllib.request.urlopen(req, timeout=20))
+                net_stats.record(url, time.time() - t0)
+                return out
             except urllib.error.HTTPError as e:
+                net_stats.record(url + ("#429" if e.code == 429 else ""), time.time() - t0, ok=False)
                 if e.code != 429:
                     return None
                 time.sleep(10 * (a + 1))
             except Exception:  # noqa: BLE001
+                net_stats.record(url, time.time() - t0, ok=False)
                 time.sleep(2)
         return None
 
@@ -424,7 +430,7 @@ class HoldBot:
     def save(self):
         self.state_path.with_suffix(".tmp").write_text(json.dumps(self.st), encoding="utf-8")
         os.replace(self.state_path.with_suffix(".tmp"), self.state_path)
-        summ = {"updated_at_ms": int(time.time() * 1000), "mode": "PAPIER", "started": self.st["started"],
+        summ = {"updated_at_ms": int(time.time() * 1000), "mode": "PAPIER", "started": self.st["started"], "net": net_stats.snapshot(),
                 "bot": self.NAME, "title": self.TITLE, "entry_rule": self.ENTRY_RULE, **self.extra_summary(),
                 "price_sources": dict(self.src), "interval_s": self.a.interval,
                 "strategies": [s.summary() for s in self.strats]}

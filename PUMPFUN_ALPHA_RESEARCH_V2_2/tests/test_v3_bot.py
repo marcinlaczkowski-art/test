@@ -455,3 +455,10 @@ def test_rpc_budget_limits_slow_node(tmp_path):
     for i in range(10):
         b.fresh_wallet(f"W{i}", clk.t)
     assert 2 <= len(calls) <= 3 and b.perf["rpc_skipped"] >= 7
+
+
+def test_net_stats_records_hosts():
+    from tools import net_stats
+    net_stats.record("https://mainnet.helius-rpc.com/?api-key=x", 6.0, ok=False)
+    h = net_stats.snapshot()["hosts"]["mainnet.helius-rpc.com"]
+    assert h["n"] >= 1 and h["errors"] >= 1 and h["slow"] >= 1 and "api-key" not in str(net_stats.snapshot())

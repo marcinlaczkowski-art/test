@@ -31,6 +31,7 @@ from tools.grad_bot import GRAD_STRATEGIES, GradBot, parser as grad_parser  # no
 from tools.hold_bot import PF, PUMP_MINTS, Strategy, log, tp_price  # noqa: E402
 from tools.live_exec import WSOL, Executor  # noqa: E402
 from tools import live_profiles as LP  # noqa: E402
+from tools import net_stats  # noqa: E402
 
 LAMPORTS = 10 ** 9
 SOL_CHAIN = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
@@ -610,14 +611,19 @@ class CachedGet:
             if w > 0:
                 time.sleep(w)
             self.last = time.time()
+            t0 = time.time()
             try:
                 req = urllib.request.Request(url, headers={"accept": "application/json", "User-Agent": "research-client"})
-                return json.load(urllib.request.urlopen(req, timeout=20))
+                out = json.load(urllib.request.urlopen(req, timeout=20))
+                net_stats.record(url, time.time() - t0)
+                return out
             except urllib.error.HTTPError as e:
+                net_stats.record(url + ("#429" if e.code == 429 else ""), time.time() - t0, ok=False)
                 if e.code != 429:
                     return None
                 time.sleep(10 * (a + 1))
             except Exception:  # noqa: BLE001
+                net_stats.record(url, time.time() - t0, ok=False)
                 time.sleep(2)
         return None
 
@@ -862,7 +868,7 @@ class LiveRunner:
         retry = [r for b in self.bots.values() for r in b.lv["retry"]]
         c = self.cfg
         any_bot = next(iter(self.bots.values()), None)
-        summ = {"updated_at_ms": int(now * 1000), "mode": self.mode, "started": self.st["started"], "bot": self.name,
+        summ = {"updated_at_ms": int(now * 1000), "mode": self.mode, "started": self.st["started"], "bot": self.name, "net": net_stats.snapshot(),
                 "title": "Bot LIVE — świeże PumpSwap" if self.name == "livepart" else "Symulacja realna — świeże PumpSwap",
                 "sim": {"latency_s": self.a.sim_latency_s, "fee_sol": self.a.sim_fee_lamports / LAMPORTS, "quote_prices": self.a.quote_prices,
                         "static": bool(self.a.static_profiles)},

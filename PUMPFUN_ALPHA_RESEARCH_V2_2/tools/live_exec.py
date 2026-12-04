@@ -14,6 +14,7 @@ import time
 import urllib.error
 import urllib.request
 
+from tools import net_stats  # noqa: E402
 from tools.price_stream import b58decode, b58encode
 
 WSOL = "So11111111111111111111111111111111111111112"
@@ -120,14 +121,19 @@ class Executor:
             url = "https://api.jup.ag" + url[len(LITE_JUP):]
             headers["x-api-key"] = key
         req = urllib.request.Request(url, data=data, headers=headers)
+        t0 = time.time()
         try:
-            return json.load(urllib.request.urlopen(req, timeout=timeout))
+            out = json.load(urllib.request.urlopen(req, timeout=timeout))
+            net_stats.record(url, time.time() - t0)
+            return out
         except urllib.error.HTTPError as e:
+            net_stats.record(url, time.time() - t0, ok=False)
             try:
                 return {"error": json.load(e)}
             except Exception:  # noqa: BLE001
                 return {"error": f"HTTP {e.code}"}
         except Exception as e:  # noqa: BLE001
+            net_stats.record(url, time.time() - t0, ok=False)
             return {"error": f"{type(e).__name__}"}
 
     def rpc(self, method, params):

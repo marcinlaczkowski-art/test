@@ -33,6 +33,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from tools import net_stats  # noqa: E402
 from tools.grad_bot import PoolCache, norm_name  # noqa: E402
 from tools.hold_bot import PF, is_pump, log, stats  # noqa: E402
 from tools.live_bot import CachedGet, day_start, group  # noqa: E402
@@ -823,7 +824,7 @@ class V3Bot:
                           "why_not": why or (["czekam na 2/30 s po migracji"] if not c["why"] else []), "pool": c["pool"], "complete": True})
         return {"updated_at_ms": int(now * 1000), "mode": "NA SUCHO", "started": self.st["started"], "bot": self.NAME, "title": "Bot V3" + (" — bez czarnej listy" if getattr(self.a, "no_blacklist", False) else "")
                 + (f"-{self.a.max_holder_share * 100:.0f} — bez monet z jednym portfelem ≥ {self.a.max_holder_share:.0%} podaży" if getattr(self.a, "max_holder_share", 0) > 0 else ""),
-                "dump_wallets": getattr(self, "dumpers", []), "perf": getattr(self, "perf", None),
+                "dump_wallets": getattr(self, "dumpers", []), "perf": getattr(self, "perf", None) and {**self.perf, "net": net_stats.snapshot()},
                 "prereg": {"primary": list(PRIMARY), "text": "porównanie pierwotne: BR (z wyjściem przed zrzutem) vs BR0 (bez), łącznie pump.fun + inne; "
                            "pierwsza pełna doba = wybór wariantów, druga doba = holdout (bez zmian parametrów)"},
                 "entry_rule": "wszystkie migracje Solany • wejścia A (2–8 s) i B (+30 s) • filtry portfeli • wyjście przed zrzutem"
