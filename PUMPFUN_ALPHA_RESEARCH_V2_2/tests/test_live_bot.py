@@ -526,6 +526,7 @@ def test_liquidity_rules_for_non_pump_coins(tmp_path):
     b.step()
     c = b.strats[0].st["closed"][0]
     assert c["reason"].startswith("odpływ płynności") and c["live"]["tokens_left"] == 0
+    assert c["exit"] <= c["entry"] * 0.41  # cena papierowa w proporcji SOL w puli (30 -> 12), nie ostatnia transakcja
 
 
 def test_jito_tip_in_swap_and_parallel_send():

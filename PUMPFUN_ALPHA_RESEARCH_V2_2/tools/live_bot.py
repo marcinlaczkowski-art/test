@@ -240,7 +240,10 @@ class LiveBot(GradBot):
                 lv["liq_now"] = liq
                 if liq <= lv["liq_max"] * (1 - self.a.liq_drop_exit):
                     price, _ = self.price(p["chain"], p["mint"])
-                    s.close(p, price or p["last"], f"odpływ płynności: SOL w puli {lv['liq_max']:.1f} → {liq:.1f}")
+                    # cena papierowa: ostatnia transakcja sprzed wyciagniecia plynnosci zawyza wynik (np. Falcon +10% przy realnym -100%)
+                    # - wartosc pozycji spada co najmniej w proporcji SOL w puli
+                    px = min(price or p["last"], p["last"]) * (liq / lv["liq_max"] if lv["liq_max"] else 0.0)
+                    s.close(p, px, f"odpływ płynności: SOL w puli {lv['liq_max']:.1f} → {liq:.1f}")
 
     def dump_exits(self):
         """Wyjscie przed zrzutem T2 (jak w Bocie V3): >= 3 z 10 najwiekszych kupujacych sprzed naszego wejscia sprzedaje w oknie 15 s
