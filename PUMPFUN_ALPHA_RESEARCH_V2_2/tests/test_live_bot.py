@@ -762,3 +762,21 @@ def test_no_exit_decision_before_buy_fills(tmp_path):
     b.step()
     lv = p["live"]
     assert "pending_buy" not in lv and not lv.get("cancelled") and lv["sol_in"] > 0 and not s.st["closed"]  # kupione po cenie z chwili wykonania
+
+
+
+def test_force_grad_window(tmp_path):
+    from tools.live_bot import LiveRunner
+    a = parser().parse_args(["--dir", str(tmp_path), "--runner-name", "reallate", "--static-profiles", "all", "--force-grad-window", "10,30"])
+    r = LiveRunner(tmp_path, a, get=Market("/coins/boards/graduated").get, executor=FakeEx())
+    for pid in ("gradbot:v0", "gradpart2:p1"):  # takze profil z wlasnym limitem 2 min
+        b = r.bot(pid)
+        assert (b.a.min_grad_min, b.a.max_grad_min) == (10.0, 30.0)
+
+
+def test_min_grad_min_skips_early_coins(tmp_path):
+    b, m = bot(tmp_path, FakeEx(), "--min-grad-min", "10", "--max-grad-min", "30")
+    m.board = [("NEW", SOL, 3.0, "POOL1", 300), ("LATE", SOL, 15.0, "POOL2", 300)]
+    m.price["LATE"] = 1.0
+    b.step()
+    assert [p["mint"] for p in b.strats[0].st["open"]] == ["LATE"]
