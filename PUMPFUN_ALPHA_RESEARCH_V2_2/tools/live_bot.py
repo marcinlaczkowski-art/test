@@ -97,6 +97,20 @@ class LiveStrategy(Strategy):
             p["live"]["liq_max"] = p["live"]["liq_entry"] = sp["liq_sol"]  # punkt odniesienia dla odplywu plynnosci
         return p
 
+    def update_positions(self):
+        """Pozycje z kupnem jeszcze w drodze (opoznienie wykonania) nie sa oceniane: decyzja o sprzedazy przed kupnem dawala fikcyjne
+        zyski papierowe (np. +10-29% w 2-4 s na monetach z cena skaczaca o +-10%) i anulowanie kupna - bot ocenia je po wykonaniu."""
+        pend = [p for p in self.st["open"] if (p.get("live") or {}).get("pending_buy")]
+        if not pend:
+            return super().update_positions()
+        keep = self.st["open"]
+        self.st["open"] = [p for p in keep if p not in pend]
+        try:
+            super().update_positions()
+        finally:
+            rest = self.st["open"]
+            self.st["open"] = [p for p in keep if p in pend or p in rest] + [p for p in rest if p not in keep]
+
     def update_partials(self, p, price, timeout):
         before = p.get("parts_left", 1.0)
         super().update_partials(p, price, timeout)
