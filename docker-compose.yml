@@ -225,7 +225,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/mature_bot.py", "--dir", "/data/paper", "--dip-entry", "--name", "maturedip", "--board-every", "60"]
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/mature_bot.py", "--dir", "/data/paper", "--dip-entry", "--name", "maturedip", "--board-every", "60", "--peak-exit", "0.15,0.05"]
     restart: unless-stopped
     environment:
       - PF_BASE=http://pfproxy:8095
