@@ -27,6 +27,7 @@ import json
 import math
 import os
 import statistics
+import urllib.request
 import sys
 import time
 from pathlib import Path
@@ -350,14 +351,36 @@ class V3Bot:
     def sol_usd(self):
         return self.ex.sol_usd() or 72.0
 
+    def live_migrations(self, now):
+        """Migracje na zywo z uslugi wezla (tools/chain_feed.py, strumien PumpPortal) - moneta na liscie w ~1 s po migracji,
+        zanim pojawi sie na liscie pump.fun (ok. 20 s) - okno wejscia A (2-8 s) nie jest przegapiane. Tworca i nazwa - z listy pozniej."""
+        if not self.a.feed_url:
+            return
+        try:
+            with urllib.request.urlopen(f"{self.a.feed_url}/migrations?since={getattr(self, 'mig_since', now - 60)}", timeout=2) as r:
+                rows = json.load(r).get("migrations") or []
+        except Exception:  # noqa: BLE001
+            return
+        for m in rows:
+            self.mig_since = max(getattr(self, "mig_since", 0), m["ts"])
+            if m["mint"] in self.coins or now - m["ts"] > self.a.max_age_s:
+                continue
+            self.coins[m["mint"]] = {"mint": m["mint"], "t0": m["ts"], "creator": None, "symbol": None, "pool": None, "grp": group(m["mint"]),
+                                     "trades": {}, "done": set(), "why": {}, "seen_buyers": set(), "live": True}
+            self.src["live_migrations"] = self.src.get("live_migrations", 0) + 1
+
     def board(self, now):
+        self.live_migrations(now)
         if now < self.next_board:
             return
         self.next_board = now + self.a.board_every
         j = self.get(f"{PF}/coins/boards/graduated?limit=60")
         for c in (j or {}).get("coins") or [] if isinstance(j, dict) else []:
             t0 = (c.get("graduated_timestamp") or 0) / 1000
-            if not str(c.get("chain_id", "")).startswith("solana") or not t0 or now - t0 > self.a.max_age_s or c.get("mint") in self.coins:
+            known = self.coins.get(c.get("mint"))
+            if known and known.get("live") and known.get("creator") is None:  # moneta z migracji na zywo: tworca i nazwa z listy
+                known.update(creator=c.get("creator"), symbol=(c.get("symbol") or "").strip() or None)
+            if not str(c.get("chain_id", "")).startswith("solana") or not t0 or now - t0 > self.a.max_age_s or known:
                 continue
             pool, venue = PoolCache.shared(self.get)(c, t0, now)
             if venue == "pump_amm" or c.get("program") == "pump":
@@ -651,6 +674,11 @@ class V3Bot:
         for key, s in self.st["strategies"].items():
             for p in list(s["open"]):
                 if p.get("closing"):
+                    # sprzedaz zlecona przed restartem (kolejka jest tylko w pamieci) - zlecamy ja ponownie, inaczej pozycja wisi
+                    if not getattr(self.ex, "live", False) and not any(q.get("pos") is p for q in self.queue):
+                        reason = p.pop("closing")
+                        self.sell(s, p, 1.0, reason, now, emergency=reason.startswith("zrzut"), final=True)
+                        self.requeued = getattr(self, "requeued", 0) + 1
                     continue
                 c = self.coins.get(p["mint"])
                 lv = p["live"]
@@ -902,7 +930,9 @@ class V3Bot:
         self.perf = pf
         t_all = time.time()
         for name, fn in (("lista", lambda: self.board(now)), ("wejścia", lambda: self.candidates(now)), ("kolejka", lambda: self.run_queue(now)),
-                         ("pozycje", lambda: self.manage(now)), ("dołki", lambda: self.dips(now)), ("kolejka2", lambda: self.run_queue(now))):
+                         ("pozycje", lambda: self.manage(now)), ("dołki", lambda: self.dips(now)),
+                         ("wejścia2", lambda: self.candidates(self.clock())),  # drugi raz w cyklu: krotkie okno A (2-8 s) przy dluzszym cyklu
+                         ("kolejka2", lambda: self.run_queue(self.clock()))):
             t = time.time()
             fn()
             pf["phase_max"][name] = round(max(pf["phase_max"].get(name, 0.0), time.time() - t), 2)
@@ -929,6 +959,8 @@ def parser():
     ap.add_argument("--max-holder-share", type=float, default=0.0,
                     help="Bot V3-50: bez wejscia, gdy jeden portfel (nie pula) ma >= tyle podazy (0.5 = 50%%; 0 = bez sprawdzania)")
     ap.add_argument("--interval", type=float, default=1.0)
+    ap.add_argument("--feed-url", default=os.environ.get("CHAIN_FEED") or None,
+                    help="tools/chain_feed.py - migracje na zywo (np. http://chainfeed:8096)")
     ap.add_argument("--rpc-budget-s", type=float, default=2.0, help="ile s na cykl wolno czekac na wezel Solany (sprawdzanie swiezych portfeli, T3)")
     ap.add_argument("--board-every", type=float, default=3.0)
     ap.add_argument("--max-age-s", type=float, default=660.0, help="sledzimy monety do tylu s po migracji (trzymane - dluzej)")

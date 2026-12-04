@@ -462,3 +462,30 @@ def test_net_stats_records_hosts():
     net_stats.record("https://mainnet.helius-rpc.com/?api-key=x", 6.0, ok=False)
     h = net_stats.snapshot()["hosts"]["mainnet.helius-rpc.com"]
     assert h["n"] >= 1 and h["errors"] >= 1 and h["slow"] >= 1 and "api-key" not in str(net_stats.snapshot())
+
+
+def test_closing_position_requeued_after_restart(tmp_path):
+    clk = Clock()
+    b = V3Bot(tmp_path, parser().parse_args(["--dir", str(tmp_path)]), get=Market().get, executor=Ex(), clock=clk)
+    s = b.st["strategies"]["CM"]
+    p = {"mint": "AAApump", "entry": 1.0, "last": 1.0, "max": 1.0, "min": 1.0, "since": clk.t, "entry_ts": clk.t, "closing": "limit czasu 5 min",
+         "live": {"tokens": 100, "tokens_left": 100, "sol_out": 0, "dec": 6, "fills": []}}
+    s["open"].append(p)
+    b.manage(clk.t)  # kolejka pusta (jak po restarcie) - sprzedaz zlecona ponownie
+    assert len(b.queue) == 1 and b.queue[0]["reason"] == "limit czasu 5 min" and p["closing"] == "limit czasu 5 min"
+    b.manage(clk.t)
+    assert len(b.queue) == 1
+
+
+def test_live_migrations_from_feed(tmp_path, monkeypatch):
+    import io
+    import tools.v3_bot as V
+    clk = Clock()
+    rows = {"migrations": [{"mint": "LIVEpump", "ts": clk.t - 1.0, "sig": "S"}]}
+    monkeypatch.setattr(V.urllib.request, "urlopen", lambda url, timeout=2: io.BytesIO(json.dumps(rows).encode()))
+    b = V3Bot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--feed-url", "http://feed"]), get=Market().get, executor=Ex(), clock=clk)
+    b.live_migrations(clk.t)
+    c = b.coins["LIVEpump"]
+    assert c["t0"] == clk.t - 1.0 and c["live"] and c["creator"] is None and b.src["live_migrations"] == 1
+    b.live_migrations(clk.t)
+    assert b.src["live_migrations"] == 1  # bez duplikatu
