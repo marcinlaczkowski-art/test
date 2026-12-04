@@ -57,8 +57,10 @@ MATURE_STRATEGIES = {
     "w1": {"name": "ruchomy cel −15% od szczytu, bez stop-lossa, tydzień + decyzja", "trail": 0.15, "reentry": False},
     "w2": {"name": "ruchomy cel −20% od szczytu, bez stop-lossa, tydzień + decyzja", "trail": 0.20, "reentry": False},
 }
+DEX = "https://api.dexscreener.com/latest/dex/tokens/"  # plynnosc pul (wszystkie sieci, bez klucza, limit 300/min)
 DECISIONS = "{}_DECISIONS.jsonl"  # zlecenia ze strony (tools/live_config_server.py): {"strategy", "mint", "entry_ts", "action": hold|close}
-LOOK, RECENT = 24, 3  # 2 h swiec 5 min; ostatnie 15 min = wybicie
+LOOK, RECENT = 24, 3
+DEAD_LIQ = 100.0  # pula ponizej tylu USD - pozycji nie da sie sprzedac (wynik -100%)  # 2 h swiec 5 min; ostatnie 15 min = wybicie
 
 
 def breakout(bars, quiet_range=0.15, brk=0.08, vol_x=3.0, min_vol=200.0):
@@ -136,6 +138,10 @@ class MatureBot(PopBot):
         self.m1_cache = {}
         self.st["board"].setdefault("dips", {})  # mint -> {chain, symbol, ts, reason}: obserwowane po wybiciu (wariant dolki)
         self.maps = []
+        self.liq_cache = {}  # mint -> (czas, plynnosc USD albo None)
+        if a.min_liq_usd or a.exit_liq_usd:
+            self.ENTRY_RULE += (f"; PŁYNNOŚĆ (DexScreener / pump.fun): kupno tylko przy puli ≥ ${a.min_liq_usd / 1000:g}k; otwarta pozycja zamykana, "
+                                f"gdy pula spadnie poniżej ${a.exit_liq_usd / 1000:g}k (poniżej ${DEAD_LIQ:g} — wynik −100%, nie da się sprzedać)")
         if a.peak_exit:
             d_, f_ = (float(x) for x in a.peak_exit.split(","))
             self.ENTRY_RULE += f"; dodatkowe wyjście: spadek −{d_:.0%} od szczytu, gdy wynik po kosztach ≥ +{f_:.0%}"
@@ -160,9 +166,65 @@ class MatureBot(PopBot):
     def step(self):
         self.decisions()
         super().step()
+        self.liq_exits()
         self.peak_exits()
         self.mark_decide()
         self.save()
+
+    def liquidity(self, mint, ref_price=None, max_age=None):
+        """Plynnosc USD najwiekszej puli monety wg DexScreener (moneta jako baseToken, cena w granicach x2 od ref_price); None = brak danych."""
+        now = time.time()
+        hit = self.liq_cache.get(mint)
+        if hit and now - hit[0] < (self.a.liq_check_s if max_age is None else max_age):
+            return hit[1]
+        j = self.get(DEX + mint)
+        if not isinstance(j, dict):
+            return hit[1] if hit else None  # blad zapytania - poprzednia wartosc
+        liq = 0.0
+        for x in j.get("pairs") or []:
+            try:
+                px, lq = float(x.get("priceUsd") or 0), float((x.get("liquidity") or {}).get("usd") or 0)
+            except (TypeError, ValueError):
+                continue
+            if ((x.get("baseToken") or {}).get("address") or "").lower() != mint.lower():
+                continue  # para, w ktorej moneta jest druga strona (cena i plynnosc innej monety)
+            if ref_price and px and not (0.5 <= px / ref_price <= 2.0):
+                continue  # inna moneta / pula z inna cena
+            liq = max(liq, lq)
+        self.liq_cache[mint] = (now, liq)
+        if len(self.liq_cache) > 2000:
+            self.liq_cache = {k: v for k, v in self.liq_cache.items() if now - v[0] < 3600}
+        return liq
+
+    def liq_ok(self, c_liq, mint):
+        """Kupno: plynnosc z listy pump.fun (gdy jest), inaczej DexScreener. (ok, opis)."""
+        if not self.a.min_liq_usd:
+            return True, None
+        liq = c_liq if c_liq is not None else self.liquidity(mint, max_age=300)
+        if liq is None:
+            return True, None  # brak danych - nie blokujemy
+        if liq < self.a.min_liq_usd:
+            return False, f"płynność ${liq / 1000:.1f}k < ${self.a.min_liq_usd / 1000:g}k"
+        return True, liq
+
+    def liq_exits(self):
+        """Otwarte pozycje: co --liq-check-s s plynnosc puli; ponizej --exit-liq-usd - zamkniecie (ponizej DEAD_LIQ wynik -100%)."""
+        if not self.a.exit_liq_usd:
+            return
+        for s in self.strats:
+            for p in list(s.st["open"]):
+                liq = self.liquidity(p["mint"], p.get("last"))
+                if liq is None:
+                    continue
+                p["liq"] = round(liq)
+                if liq >= self.a.exit_liq_usd:
+                    continue
+                if not hasattr(s, "just_closed"):
+                    s.just_closed = set()
+                price = p.get("last") or p["entry"]
+                if liq < DEAD_LIQ:
+                    price = p["entry"] * 1e-9
+                s.close(p, price, f"brak płynności: pula ${liq:,.0f}".replace(",", " "))
 
     def peak_exits(self):
         """--peak-exit: sprzedaz po spadku o DROP od szczytu, jesli wynik (po kosztach) jest nadal >= FLOOR (np. 0.15,0.05)."""
@@ -264,6 +326,10 @@ class MatureBot(PopBot):
             why = []
             if now - last.get(m, 0) < 2 * 3600:
                 why.append("sygnał w ostatnich 2 h")
+            if not why:
+                ok_l, lw = self.liq_ok(c.get("canonical_pool_liquidity_usd"), m)
+                if not ok_l:
+                    why.append(lw)
             sig = None
             if self.a.dip_all:  # bez wybicia: od razu mapa ruchu i dolek wahniecia przy rosnacym trendzie 1 min
                 dwhy = None
@@ -352,6 +418,10 @@ class MatureBot(PopBot):
             maps.append({"mint": m, "chain": w["chain"], "symbol": w["symbol"], "since": w["ts"], "signal": w["reason"],
                          "map": mp, "buy": ok, "why": why})
             if ok:
+                ok_l, lw = self.liq_ok(None, m)
+                if not ok_l:
+                    maps[-1].update(buy=False, why=lw)
+                    continue
                 del dips[m]
                 out.append({"mint": m, "chain": w["chain"], "symbol": w["symbol"], "reason": f"{why} (po: {w['reason']})"})
         self.maps = maps
@@ -375,6 +445,9 @@ def parser():
     ap.add_argument("--wave", action="store_true", help="trend 1 min: bez wejsc przy spadku, sledzenie i kupno w kolejnej fali")
     ap.add_argument("--wave-watch-h", type=float, default=6.0, help="jak dlugo sledzimy monete po wzmozonym ruchu")
     ap.add_argument("--dip-entry", action="store_true", help="wybicie -> obserwowane, kupno na dolku wahniecia wg mapy ruchu")
+    ap.add_argument("--min-liq-usd", type=float, default=0.0, help="kupno tylko przy plynnosci puli >= tyle USD (0 = bez)")
+    ap.add_argument("--exit-liq-usd", type=float, default=0.0, help="zamkniecie pozycji, gdy plynnosc puli spadnie ponizej tyle USD (0 = bez)")
+    ap.add_argument("--liq-check-s", type=float, default=300.0, help="co ile s sprawdzamy plynnosc otwartych pozycji")
     ap.add_argument("--dip-all", action="store_true", help="bez wybicia: kazda dojrzala moneta z list oceniana mapa ruchu, kupno na dolku przy trendzie 1 min w gore")
     ap.add_argument("--dip-watch-h", type=float, default=3.0, help="jak dlugo obserwujemy monete po wybiciu")
     ap.add_argument("--swing-th", type=float, default=0.07, help="minimalne wahniecie (zygzak) w mapie ruchu")
