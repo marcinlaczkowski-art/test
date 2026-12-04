@@ -38,7 +38,7 @@ from tools.operator_tracker import Alerts, log  # noqa: E402
 from tools import net_stats  # noqa: E402
 from tools.trend import candles_to_bars, dip_rebound, is_rising, trend_features  # noqa: E402
 
-PF = "https://frontend-api-v3.pump.fun"
+PF = os.environ.get("PF_BASE") or "https://frontend-api-v3.pump.fun"  # PF_BASE: wspolny posrednik (tools/pf_proxy.py)
 # Monety pump.fun bez koncowki 'pump' w adresie (od 3.12.2026, np. Gqnq57...ae7R): rozpoznawane po program/launchpad z list pump.fun
 # albo po gieldzie pump_amm; zbior wypelniany przez boty w trakcie pracy (i z zapisanych pozycji).
 PUMP_MINTS = set()

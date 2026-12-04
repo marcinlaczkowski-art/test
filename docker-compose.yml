@@ -1,4 +1,5 @@
 # PUMPFUN on the VPS: radar (observation), realistic simulations and the live bot (real trades only when enabled in .env).
+# - pfproxy: shared pump.fun API proxy (cache + one rate limit for all bots; PF_BASE).
 # - forensics: every new pump.fun launch (bundle, dispersal, funding) - also the launch feed for the radar.
 # - radar: coins rising / holding right now (Solana + Elysium) - the site root.
 # - livepart: gradpart p1 decisions executed for real ($5) through Jupiter - dry run (quotes only) unless enabled.
@@ -23,6 +24,20 @@
 # their last-trade prices hid emptied pools; only the live bot and the realistic simulations remain.
 # - web: static dashboards behind the existing Traefik (project n8n, network n8n_default).
 services:
+  # Shared proxy to the pump.fun API for all bots (PF_BASE): short cache, one request for identical calls, one server-wide rate,
+  # short pause after 429 with the last known answer. Bots stopped waiting 10-30 s per rejection.
+  pfproxy:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/pf_proxy.py", "--port", "8095", "--rate", "2", "--burst", "6"]
+    restart: unless-stopped
+    mem_limit: 128m
+    cpus: 0.3
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
   # Forensics: bundled launches (create-slot bundle, token dispersal, funding) + dead-token revivals (observation only)
   forensics:
     build:
@@ -31,6 +46,7 @@ services:
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/forensics_monitor.py", "--dir", "/data/paper", "--no-revivals"]
     restart: unless-stopped
     environment:
+      - PF_BASE=http://pfproxy:8095
       - SOLANA_RPC_URL=${SOLANA_RPC_URL:-https://api.mainnet-beta.solana.com}
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
@@ -49,6 +65,8 @@ services:
       dockerfile: Dockerfile.paper
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/radar.py", "--dir", "/data/paper"]
     restart: unless-stopped
+    environment:
+      - PF_BASE=http://pfproxy:8095
     volumes:
       - /opt/pumpfun-data:/data
     mem_limit: 256m
@@ -68,6 +86,7 @@ services:
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/live_bot.py", "--dir", "/data/paper", "--live", "--keypair", "/keys/livepart.json"]
     restart: unless-stopped
     environment:
+      - PF_BASE=http://pfproxy:8095
       - LIVE_TRADING=${LIVE_TRADING:-NO}
       - SOLANA_RPC=${SOLANA_RPC:-}
       - JUP_API_KEY=${JUP_API_KEY:-}
@@ -90,6 +109,7 @@ services:
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/live_bot.py", "--dir", "/data/paper", "--runner-name", "realpaper", "--static-profiles", "all", "--dump-exit-t2"]
     restart: unless-stopped
     environment:
+      - PF_BASE=http://pfproxy:8095
       - SOLANA_RPC=${SOLANA_RPC:-}
       - JUP_API_KEY=${JUP_API_KEY:-}
     volumes:
@@ -108,6 +128,7 @@ services:
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/v3_bot.py", "--dir", "/data/paper", "--pause-s", "0", "--daily-loss-frac", "0"]
     restart: unless-stopped
     environment:
+      - PF_BASE=http://pfproxy:8095
       - SOLANA_RPC=${SOLANA_RPC:-}
       - JUP_API_KEY=${JUP_API_KEY:-}
     volumes:
@@ -126,6 +147,7 @@ services:
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/v3_bot.py", "--dir", "/data/paper", "--name", "v3sim2", "--no-blacklist", "--pause-s", "0", "--daily-loss-frac", "0"]
     restart: unless-stopped
     environment:
+      - PF_BASE=http://pfproxy:8095
       - SOLANA_RPC=${SOLANA_RPC:-}
       - JUP_API_KEY=${JUP_API_KEY:-}
     volumes:
@@ -144,6 +166,7 @@ services:
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/v3_bot.py", "--dir", "/data/paper", "--name", "v3sim50", "--max-holder-share", "0.5", "--pause-s", "0", "--daily-loss-frac", "0"]
     restart: unless-stopped
     environment:
+      - PF_BASE=http://pfproxy:8095
       - SOLANA_RPC=${SOLANA_RPC:-}
       - JUP_API_KEY=${JUP_API_KEY:-}
     volumes:
@@ -162,6 +185,8 @@ services:
       dockerfile: Dockerfile.paper
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/mature_bot.py", "--dir", "/data/paper", "--dip-entry", "--name", "maturedip", "--board-every", "60"]
     restart: unless-stopped
+    environment:
+      - PF_BASE=http://pfproxy:8095
     volumes:
       - /opt/pumpfun-data:/data
     mem_limit: 128m
@@ -179,6 +204,7 @@ services:
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/curve_bot.py", "--dir", "/data/paper"]
     restart: unless-stopped
     environment:
+      - PF_BASE=http://pfproxy:8095
       - SOLANA_RPC=${SOLANA_RPC:-}
       - JUP_API_KEY=${JUP_API_KEY:-}
     volumes:
@@ -198,6 +224,7 @@ services:
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/path_recorder.py", "--dir", "/data/paper"]
     restart: unless-stopped
     environment:
+      - PF_BASE=http://pfproxy:8095
       - PATHREC_QUOTE_RPS=${PATHREC_QUOTE_RPS:-}
       - PATHREC_EVERY_S=${PATHREC_EVERY_S:-}
       - PATHREC_EVERY_LATE_S=${PATHREC_EVERY_LATE_S:-}
@@ -219,6 +246,8 @@ services:
       dockerfile: Dockerfile.paper
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/recorder.py", "--dir", "/data/paper"]
     restart: unless-stopped
+    environment:
+      - PF_BASE=http://pfproxy:8095
     volumes:
       - /opt/pumpfun-data:/data
     mem_limit: 128m

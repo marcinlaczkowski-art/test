@@ -38,7 +38,7 @@ from tools.holding import TAKEOFF_MC, assess, holding_signal, slots_from_candles
 from tools.operator_tracker import Alerts, log  # noqa: E402
 
 DS = "https://api.dexscreener.com"
-PF = "https://frontend-api-v3.pump.fun"
+PF = os.environ.get("PF_BASE") or "https://frontend-api-v3.pump.fun"  # PF_BASE: wspolny posrednik (tools/pf_proxy.py)
 SOL_CHAIN = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
 ELY_CHAIN = "eip155:99901"
 ELY_API = "https://elysium.kinetiq.xyz/api"

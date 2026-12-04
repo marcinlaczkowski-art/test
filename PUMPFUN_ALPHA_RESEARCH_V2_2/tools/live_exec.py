@@ -21,7 +21,7 @@ WSOL = "So11111111111111111111111111111111111111112"
 LITE_JUP = "https://lite-api.jup.ag"  # darmowe API Jupitera bez klucza (wspolny limit, wygaszane)
 # kontrola wyceny Jupitera przy sprzedazy: wycena > QUOTE_MAX_X x wartosc wg mediany cen ostatnich transakcji jest obcinana
 # (zdarzaly sie wyceny 6-300x wyzsze niz realny rynek - fikcyjne zyski w symulacji)
-TRADES_URL = "https://frontend-api-v3.pump.fun/trades/solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/{}?limit=20"
+TRADES_URL = (os.environ.get("PF_BASE") or "https://frontend-api-v3.pump.fun") + "/trades/solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/{}?limit=20"
 QUOTE_MAX_X = 2.0
 TOKEN_PROGRAMS = ("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb")
 
