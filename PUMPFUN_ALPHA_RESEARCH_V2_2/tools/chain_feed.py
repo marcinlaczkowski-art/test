@@ -76,7 +76,7 @@ class Feed:
         self.ops = collections.deque()  # ("sub", mint) / ("unsub", sub_id) - wykonywane w watku WebSocket
         self.sol_usd = 0.0
         self.st = {"requests": 0, "served": 0, "seeded": 0, "events": 0, "trades": 0, "unknown_pool": 0, "migrations": 0,
-                   "reconnects": 0, "match_ok": 0, "match_n": 0, "since": int(clock())}
+                   "reconnects": 0, "match_ok": 0, "match_n": 0, "mismatch_by": {}, "mismatch": [], "since": int(clock())}
 
     @staticmethod
     def http_json(url, timeout=15):
@@ -131,8 +131,17 @@ class Feed:
                 if mine:
                     n += 1
                     sol_api = float(t.get("valueNative") or 0)
-                    ok += (mine["side"] == t.get("side") and mine["trader"]["address"] == (t.get("trader") or {}).get("address")
-                           and abs(float(mine["valueNative"]) - sol_api) <= max(0.05 * sol_api, 1e-4))
+                    bad = [f for f, good in (("side", mine["side"] == t.get("side")),
+                                             ("trader", mine["trader"]["address"] == (t.get("trader") or {}).get("address")),
+                                             ("sol", abs(float(mine["valueNative"]) - sol_api) <= max(0.05 * sol_api, 1e-4))) if not good]
+                    ok += not bad
+                    for f in bad:
+                        self.st["mismatch_by"][f] = self.st["mismatch_by"].get(f, 0) + 1
+                    if bad:
+                        self.st["mismatch"] = ([{"venue": t.get("venue"), "fields": bad, "sig": (t.get("txId") or "")[:16],
+                                                 "api": [t.get("side"), ((t.get("trader") or {}).get("address") or "")[:8], round(sol_api, 4)],
+                                                 "chain": [mine["side"], mine["trader"]["address"][:8], round(float(mine["valueNative"]), 4)]}]
+                                               + self.st["mismatch"])[:8]
                 else:
                     w["trades"].setdefault(key, t)
                 if t.get("venue") == "pump_amm" and (t.get("pool") or {}).get("address") and not w["pool"]:
