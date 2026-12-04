@@ -48,7 +48,8 @@ def decode_event(raw):
         ts, base = struct.unpack_from("<qQ", raw, 8)
         q = struct.unpack_from("<Q", raw, 112)[0]  # buy: user_quote_amount_in, sell: user_quote_amount_out (SOL uzytkownika)
         return {"venue": "pump_amm", "mint": None, "side": "buy" if head == EV_BUY else "sell", "user": b58encode(raw[152:184]),
-                "tok_raw": base, "lamports": q, "ts": ts, "pool": b58encode(raw[120:152])}
+                "tok_raw": base, "lamports": q, "ts": ts, "pool": b58encode(raw[120:152]),
+                "u64": list(struct.unpack_from("<13Q", raw, 16)), "len": len(raw)}  # diagnostyka: pola 16..112
     return None
 
 
@@ -61,7 +62,8 @@ def to_trade(e, sig, idx, sol_usd):
             "venue": e["venue"], "pool": {"address": e["pool"]} if e["pool"] else None, "trader": {"address": e["user"]},
             "baseAmount": {"raw": str(e["tok_raw"]), "decimals": 6}, "quoteAmount": {"raw": str(e["lamports"]), "decimals": 9},
             "quote": {"id": WSOL, "decimals": 9}, "valueNative": f"{sol:.9f}", "valueUsd": f"{usd:.6f}",
-            "priceUsd": f"{usd / tok:.12g}" if tok > 0 and usd else None, "src": "chain"}
+            "priceUsd": f"{usd / tok:.12g}" if tok > 0 and usd else None, "src": "chain",
+            **({"_u64": e["u64"], "_len": e["len"]} if "u64" in e else {})}
 
 
 class Feed:
@@ -140,7 +142,8 @@ class Feed:
                     if bad:
                         self.st["mismatch"] = ([{"venue": t.get("venue"), "fields": bad, "sig": (t.get("txId") or "")[:16],
                                                  "api": [t.get("side"), ((t.get("trader") or {}).get("address") or "")[:8], round(sol_api, 4)],
-                                                 "chain": [mine["side"], mine["trader"]["address"][:8], round(float(mine["valueNative"]), 4)]}]
+                                                 "chain": [mine["side"], mine["trader"]["address"][:8], round(float(mine["valueNative"]), 4)],
+                                                 "api_tok": (t.get("baseAmount") or {}).get("raw"), "u64": mine.get("_u64"), "len": mine.get("_len")}]
                                                + self.st["mismatch"])[:8]
                 else:
                     w["trades"].setdefault(key, t)
