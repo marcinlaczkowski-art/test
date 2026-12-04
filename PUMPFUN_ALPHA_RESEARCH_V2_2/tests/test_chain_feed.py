@@ -64,9 +64,9 @@ def test_feed_serves_chain_trades_and_checks_api():
     # kontrola: API widzi S1 inaczej (inny portfel) - zgodnosc liczona przy ponownym pobraniu historii
     seed_rows.append({"txId": "S1", "eventIndex": 9, "side": "buy", "trader": {"address": "INNY"}, "valueNative": "2.0", "blockTimeMs": 0})
     seed_rows.append({"txId": "S2", "eventIndex": 3, "side": "buy", "trader": {"address": USER}, "valueNative": "1.5", "blockTimeMs": 0})
-    clock[0] += 400
+    clock[0] += 1000
     f.request(MINT)
-    assert f.st["match_n"] == 2 and f.st["match_ok"] == 1 and f.trusted()  # < 30 porownan - jeszcze bez oceny
+    assert f.st["match_n"] == 2 and f.st["match_ok"] == 1 and list(f.recent) == [1, 1] and f.trusted()  # portfel nie liczy sie do zaufania
     f.recent.extend([0] * 20 + [1] * 80)
     assert not f.trusted()
 
