@@ -1,5 +1,6 @@
 # PUMPFUN on the VPS: radar (observation), realistic simulations and the live bot (real trades only when enabled in .env).
-# - pfproxy: shared pump.fun API proxy (cache + one rate limit for all bots; PF_BASE).
+# - pfproxy: shared pump.fun API proxy (cache + one rate limit for all bots; PF_BASE); trades from chainfeed when available.
+# - chainfeed: live trades of watched coins from the Solana node (Helius logsSubscribe) + PumpPortal migrations.
 # - forensics: every new pump.fun launch (bundle, dispersal, funding) - also the launch feed for the radar.
 # - radar: coins rising / holding right now (Solana + Elysium) - the site root.
 # - livepart: gradpart p1 decisions executed for real ($5) through Jupiter - dry run (quotes only) unless enabled.
@@ -30,10 +31,26 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/pf_proxy.py", "--port", "8095", "--rate", "2", "--burst", "6"]
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/pf_proxy.py", "--port", "8095", "--rate", "2", "--burst", "6", "--feed", "http://chainfeed:8096"]
     restart: unless-stopped
     mem_limit: 128m
     cpus: 0.3
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Live trades of watched coins from the Solana node (Helius WebSocket logsSubscribe per mint, pump.fun + PumpSwap events)
+  # plus PumpPortal's free migration stream; pfproxy serves /trades/ from here while it matches the pump.fun API (>= 90%).
+  chainfeed:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/chain_feed.py", "--port", "8096", "--pf", "http://pfproxy:8095"]
+    restart: unless-stopped
+    environment:
+      - SOLANA_RPC=${SOLANA_RPC:-}
+    mem_limit: 192m
+    cpus: 0.4
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }

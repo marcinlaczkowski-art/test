@@ -29,12 +29,12 @@ DEFAULT_TTL = 5.0
 def cache_key(path):
     """Klucz pamieci: sciezka + parametry bez 'to' (swiece maja w adresie biezacy czas)."""
     u = urlsplit(path)
-    q = [(k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if k != "to"]
+    q = [(k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if k not in ("to", "_nofeed")]
     return u.path + ("?" + urlencode(sorted(q)) if q else "")
 
 
 class Proxy:
-    def __init__(self, rate=4.0, burst=8, cooldown_s=20.0, stale_s=60.0, fetch=None, clock=time.time, sleep=time.sleep):
+    def __init__(self, rate=4.0, burst=8, cooldown_s=20.0, stale_s=60.0, fetch=None, clock=time.time, sleep=time.sleep, feed=None):
         self.rate, self.burst, self.cooldown_s, self.stale_s = rate, burst, cooldown_s, stale_s
         self.fetch = fetch or self.http_fetch
         self.clock, self.sleep = clock, sleep
@@ -42,8 +42,9 @@ class Proxy:
         self.lock = threading.Lock()
         self.tokens, self.t_tokens = float(burst), clock()
         self.cool_until = 0.0
+        self.feed = feed  # tools/chain_feed.py: transakcje z wezla Solany zamiast pump.fun (gdy zgodne z API)
         self.st = {"requests": 0, "hits": 0, "upstream": 0, "r429": 0, "errors": 0, "stale": 0, "unavailable": 0, "wait_s": 0.0,
-                   "since": int(clock())}
+                   "feed": 0, "feed_miss": 0, "since": int(clock())}
 
     @staticmethod
     def http_fetch(path):
@@ -78,8 +79,25 @@ class Proxy:
             self.sleep(need)
             waited += need
 
+    def feed_get(self, path):
+        """Transakcje z uslugi wezla (chain_feed) albo None."""
+        try:
+            with urllib.request.urlopen(self.feed + path, timeout=5) as r:
+                return r.read() if r.status == 200 else None
+        except Exception:  # noqa: BLE001
+            return None
+
     def get(self, path):
         """(kod, tresc) dla sciezki pump.fun (np. /trades/...?limit=100)."""
+        if self.feed and path.startswith("/trades/") and "_nofeed" not in path:
+            body = self.feed_get(path)
+            with self.lock:
+                self.st["feed" if body else "feed_miss"] += 1
+            if body:
+                return 200, body
+        if "_nofeed" in path:  # zapytanie samej uslugi wezla - do pump.fun, bez parametru
+            u = urlsplit(path)
+            path = u.path + ("?" + urlencode([(k, v) for k, v in parse_qsl(u.query) if k != "_nofeed"]) if u.query else "")
         key = cache_key(path)
         ttl = next((t for k, t in TTL if k in key), DEFAULT_TTL)
         with self.lock:
@@ -169,8 +187,9 @@ def main():
     ap.add_argument("--burst", type=int, default=8)
     ap.add_argument("--cooldown-s", type=float, default=20.0, help="przerwa po odmowie 429")
     ap.add_argument("--stale-s", type=float, default=60.0, help="jak dlugo mozna oddac ostatnia znana odpowiedz")
+    ap.add_argument("--feed", default=None, help="adres tools/chain_feed.py - transakcje z wezla Solany (np. http://chainfeed:8096)")
     a = ap.parse_args()
-    px = Proxy(a.rate, a.burst, a.cooldown_s, a.stale_s)
+    px = Proxy(a.rate, a.burst, a.cooldown_s, a.stale_s, feed=a.feed)
     print(f"pfproxy: port {a.port}, {a.rate:g} zapytan/s do pump.fun", flush=True)
     ThreadingHTTPServer(("0.0.0.0", a.port), handler(px)).serve_forever()
 
