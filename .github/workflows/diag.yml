@@ -6,11 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: "status | logs | pfproxy | helius_probe"
+        description: "status | logs | pfproxy | chainfeed | helius_probe"
         required: true
         default: status
         type: choice
-        options: [status, logs, pfproxy, helius_probe]
+        options: [status, logs, pfproxy, chainfeed, helius_probe]
       service:
         description: "service for logs (e.g. v3sim2, realpaper)"
         required: false
@@ -60,6 +60,8 @@ jobs:
               docker compose logs --tail 80 --no-color "$SERVICE" ;;
             pfproxy)
               docker exec pumpfun-v3sim2-1 python -c "import urllib.request;print(urllib.request.urlopen('http://pfproxy:8095/_stats',timeout=10).read().decode())" ;;
+            chainfeed)
+              docker exec pumpfun-v3sim2-1 python -c "import urllib.request;print(urllib.request.urlopen('http://chainfeed:8096/_stats',timeout=10).read().decode())" ;;
             helius_probe)
               docker exec -i pumpfun-v3sim2-1 python - < ops/diag/helius_probe.py ;;
           esac
