@@ -253,3 +253,23 @@ def test_peak_exit_not_when_below_floor(tmp_path):
     m.price["OLDUP"] = p["entry"] * 1.12 * 0.84  # -16% od szczytu, ale wynik ujemny - bez sprzedazy
     b.step()
     assert s.st["open"]
+
+
+def test_dip_all_buys_swing_low_without_breakout(tmp_path):
+    from tests.test_swing import UP_WAVES, path
+    m = WaveMarket()
+    m.board = [("NOQUIET", 72), ("TOP", 72), ("YOUNG", 5)]
+    m.shape = {}  # brak ciszy i wybicia na 5 min
+    dip = [x[3] for x in path(UP_WAVES + [1.36, 1.39])]
+    m.m1 = {"NOQUIET": (dip, [10] * len(dip)), "TOP": ([x[3] for x in path(UP_WAVES)], [10] * 31), "YOUNG": (dip, [10] * len(dip))}
+    m.price = {"NOQUIET": 1.39, "TOP": 1.6, "YOUNG": 1.39}
+    b = MatureBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--dip-all", "--name", "maturedip2"]),
+                  get=m.get, alerts=Alerts())
+    b.trend_ttl = 0
+    b.step()
+    held = {s.key: [p["mint"] for p in s.st["open"]] for s in b.strats}
+    assert held == {"w1": ["NOQUIET"], "w2": ["NOQUIET"]}, held
+    w = {x["mint"]: x for x in b.watch}
+    assert "YOUNG" not in w and "szczyt" in w["TOP"]["why_not"][0]
+    summ = json.loads((tmp_path / "maturedip2_summary.json").read_text(encoding="utf-8"))
+    assert "BEZ warunku ciszy" in summ["entry_rule"] and any(x["mint"] == "TOP" for x in summ["swing_map"])

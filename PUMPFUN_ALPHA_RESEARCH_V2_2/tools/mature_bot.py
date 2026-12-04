@@ -30,6 +30,13 @@ sr. +1,9%/transakcje (mediana -5%), stop-loss 35% (wejscie od razu na wybiciu: +
   python tools/mature_bot.py --dir paper_trading
   python tools/mature_bot.py --dir paper_trading --wave --name maturewave
   python tools/mature_bot.py --dir paper_trading --dip-entry --name maturedip
+
+Wariant "dolki na wszystkich" (usluga maturedip2, --dip-all): bez warunku wybicia po ciszy - kazda dojrzala moneta z list jest od razu
+oceniana mapa ruchu; kupno, gdy dolek wahniecia (jak wyzej) i trend 1 min rosnie (EMA 5 > EMA 20). Powod: maturedip nie widzial monet
+bez ciszy (np. QI 4.12: ciagle wahania 0,00083-0,00144, nigdy 2 h w zakresie 15%). Test na 60 monetach z list (5.12, swiece 1 min, ok. 20 h,
+koszt 2%/strone): wynik po 4 h - mediana -2,7%, 47% zyskownych (losowe wejscia: -11,4%, 26%), ale bez 3 najlepszych -2,1% i tylko
+32 wejscia - przewaga niepotwierdzona; wyjscia takie jak w maturedip, zeby porownac same wejscia.
+  python tools/mature_bot.py --dir paper_trading --dip-all --name maturedip2 --peak-exit 0.15,0.05
 """
 import json
 import os
@@ -137,6 +144,13 @@ class MatureBot(PopBot):
             self.ENTRY_RULE += (f"; DOŁKI: wybicie nie jest kupowane — moneta trafia na obserwowane do {a.dip_watch_h:g} h; kupno dopiero na dołku "
                                 f"wahnięcia wg mapy ruchu (świece 1 min, wahnięcia ≥ {a.swing_th:.0%}): spadek od ostatniego szczytu ≥ "
                                 f"{a.dip_r:.0%} typowego spadku, wyższe dołki, odbicie ≥ {a.dip_bounce:.0%}, cena nie przy szczycie fali")
+        if a.dip_all:
+            self.TITLE = "Bot DOJRZAŁE — dołki na wszystkich monetach"
+            self.ENTRY_RULE = (f"moneta z list Popularne / Największe ruchy starsza niż {a.min_age_h:g} h, MC ≥ ${a.min_mc / 1000:g}k — BEZ warunku ciszy i wybicia; "
+                               f"kupno na dołku wahnięcia wg mapy ruchu (świece 1 min, wahnięcia ≥ {a.swing_th:.0%}): spadek od ostatniego szczytu ≥ "
+                               f"{a.dip_r:.0%} typowego spadku, wyższe dołki, odbicie ≥ {a.dip_bounce:.0%}, cena nie przy szczycie fali, trend 1 min rosnący "
+                               f"(EMA 5 > EMA 20); ta sama moneta najwyżej raz na 2 h; bez stop-lossa; po {a.decide_after_h / 24:g} dniach decyzja na stronie; "
+                               f"koszt {a.cost:.0%}/stronę" + (self.ENTRY_RULE.split("; dodatkowe wyjście")[1:] and "; dodatkowe wyjście" + self.ENTRY_RULE.split("; dodatkowe wyjście")[1] or ""))
         if a.wave:
             self.TITLE = "Bot DOJRZAŁE — fale (trend 1 min)"
             self.ENTRY_RULE += ("; TREND: wybicie tylko przy rosnącym trendzie 1 min (EMA 5 > EMA 20); po wzmożonym ruchu (zakres ≥ 40%, obrót 15 min "
@@ -240,6 +254,8 @@ class MatureBot(PopBot):
             del last[k]
         out, watch = [], []
         waves = self.st["board"]["waves"]
+        if self.a.dip_all:
+            self.maps = []
         for (ch, m), (name, rank, c) in coins.items():
             age_h = (now - (c.get("created_timestamp") or now * 1000) / 1000) / 3600
             mc = c.get("usd_market_cap") or 0
@@ -248,8 +264,23 @@ class MatureBot(PopBot):
             why = []
             if now - last.get(m, 0) < 2 * 3600:
                 why.append("sygnał w ostatnich 2 h")
-            sig = None if why else breakout(self.bars(ch, m), self.a.quiet_range, self.a.breakout, self.a.vol_x, self.a.min_vol_usd)
-            if not why and not sig:
+            sig = None
+            if self.a.dip_all:  # bez wybicia: od razu mapa ruchu i dolek wahniecia przy rosnacym trendzie 1 min
+                dwhy = None
+                if not why:
+                    m1 = self.m1(ch, m)
+                    mp = swing_map(m1, self.a.swing_th)
+                    ok, dwhy = dip_entry(mp, self.a.dip_r, self.a.dip_bounce)
+                    if ok and not trend_up(m1):
+                        ok, dwhy = False, "dołek, ale trend 1 min spadkowy — czekam"
+                    if mp:
+                        self.maps.append({"mint": m, "chain": ch, "symbol": (c.get("symbol") or "").strip() or None, "since": int(now),
+                                          "signal": f"{name} #{rank}", "map": mp, "buy": ok, "why": dwhy})
+                    if not ok:
+                        why.append(dwhy)
+            else:
+                sig = None if why else breakout(self.bars(ch, m), self.a.quiet_range, self.a.breakout, self.a.vol_x, self.a.min_vol_usd)
+            if not why and not sig and not self.a.dip_all:
                 why.append("brak wybicia po ciszy")
             if self.a.wave and not why:
                 m1 = self.m1(ch, m)
@@ -270,6 +301,10 @@ class MatureBot(PopBot):
                 self.st["board"]["dips"][m] = {"chain": ch, "symbol": sym, "ts": int(now),
                                                "reason": f"wybicie +{sig['up']:.0%} po ciszy {sig['quiet']:.0%}"}
                 watch[-1].update(buy=False, why_not=["wybicie — obserwuję, kupno na dołku wahnięcia"])
+                continue
+            if not why and self.a.dip_all:
+                last[m] = int(now)
+                out.append({"mint": m, "chain": ch, "symbol": sym, "reason": f"{name} #{rank}, {age_h / 24:.1f} dnia, MC ${mc / 1000:.0f}k: {dwhy}"})
                 continue
             if not why:
                 last[m] = int(now)
@@ -340,6 +375,7 @@ def parser():
     ap.add_argument("--wave", action="store_true", help="trend 1 min: bez wejsc przy spadku, sledzenie i kupno w kolejnej fali")
     ap.add_argument("--wave-watch-h", type=float, default=6.0, help="jak dlugo sledzimy monete po wzmozonym ruchu")
     ap.add_argument("--dip-entry", action="store_true", help="wybicie -> obserwowane, kupno na dolku wahniecia wg mapy ruchu")
+    ap.add_argument("--dip-all", action="store_true", help="bez wybicia: kazda dojrzala moneta z list oceniana mapa ruchu, kupno na dolku przy trendzie 1 min w gore")
     ap.add_argument("--dip-watch-h", type=float, default=3.0, help="jak dlugo obserwujemy monete po wybiciu")
     ap.add_argument("--swing-th", type=float, default=0.07, help="minimalne wahniecie (zygzak) w mapie ruchu")
     ap.add_argument("--dip-r", type=float, default=0.5, help="spadek od szczytu jako czesc typowego spadku")
