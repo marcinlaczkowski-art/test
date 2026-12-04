@@ -734,6 +734,9 @@ def test_force_pump_only_runner(tmp_path):
     r = LiveRunner(tmp_path, a, get=Market("/coins/boards/graduated").get, executor=FakeEx())
     b = r.bot("gradbot:v0")
     assert b.a.pump_only
+    r.reload()
+    r.step()  # odczyt ustawien w cyklu nie moze zdjac wymuszenia
+    assert r.bot("gradbot:v0").a.pump_only
     a2 = parser().parse_args(["--dir", str(tmp_path / "x"), "--runner-name", "realx", "--static-profiles", "all"])
     (tmp_path / "x").mkdir()
     assert not LiveRunner(tmp_path / "x", a2, get=Market("/x").get, executor=FakeEx()).bot("gradbot:v0").a.pump_only
