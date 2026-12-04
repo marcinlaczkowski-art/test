@@ -31,6 +31,8 @@ sr. +1,9%/transakcje (mediana -5%), stop-loss 35% (wejscie od razu na wybiciu: +
   python tools/mature_bot.py --dir paper_trading --wave --name maturewave
   python tools/mature_bot.py --dir paper_trading --dip-entry --name maturedip
 """
+import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -44,9 +46,11 @@ from tools.trend import candles_to_bars  # noqa: E402
 
 BOARDS = (("Popularne", f"{PF}/coins/boards/trending"), ("Najwięksi gracze", f"{PF}/coins/boards/movers"))
 MATURE_STRATEGIES = {
-    "w1": {"name": "ruchomy cel −15% od szczytu, stop −12%", "trail": 0.15, "reentry": False, "stop": 0.12},
-    "w2": {"name": "ruchomy cel −20% od szczytu, stop −15%", "trail": 0.20, "reentry": False, "stop": 0.15},
+    # od 4.12: bez stop-lossa i bez limitu 3 h - trzymanie do tygodnia, potem decyzja uzytkownika na stronie (trzymaj +7 dni / zamknij)
+    "w1": {"name": "ruchomy cel −15% od szczytu, bez stop-lossa, tydzień + decyzja", "trail": 0.15, "reentry": False},
+    "w2": {"name": "ruchomy cel −20% od szczytu, bez stop-lossa, tydzień + decyzja", "trail": 0.20, "reentry": False},
 }
+DECISIONS = "{}_DECISIONS.jsonl"  # zlecenia ze strony (tools/live_config_server.py): {"strategy", "mint", "entry_ts", "action": hold|close}
 LOOK, RECENT = 24, 3  # 2 h swiec 5 min; ostatnie 15 min = wybicie
 
 
@@ -119,7 +123,7 @@ class MatureBot(PopBot):
         self.ENTRY_RULE = (f"moneta z list Popularne / Największe ruchy starsza niż {a.min_age_h:g} h, MC ≥ ${a.min_mc / 1000:g}k; "
                            f"cisza: w 2 h przed ostatnimi 15 min cena w zakresie ≤ {a.quiet_range:.0%}; wybicie: zamknięcie ≥ {a.breakout:.0%} "
                            f"powyżej szczytu ciszy, obrót 15 min ≥ {a.vol_x:g}× średni i ≥ ${a.min_vol_usd:g}; ta sama moneta najwyżej raz na 2 h; "
-                           f"sprzedaż najpóźniej po {a.max_hold_h:g} h; koszt {a.cost:.0%}/stronę")
+                           f"bez stop-lossa; po {a.decide_after_h / 24:g} dniach decyzja na stronie: trzymaj (+{a.decide_after_h / 24:g} dni) albo zamknij; koszt {a.cost:.0%}/stronę")
         self.st["board"].setdefault("last_sig", {})
         self.st["board"].setdefault("waves", {})  # mint -> {chain, symbol, ts, peak}: sledzone po wzmozonym ruchu
         self.m1_cache = {}
@@ -135,6 +139,49 @@ class MatureBot(PopBot):
             self.ENTRY_RULE += ("; TREND: wybicie tylko przy rosnącym trendzie 1 min (EMA 5 > EMA 20); po wzmożonym ruchu (zakres ≥ 40%, obrót 15 min "
                                 "≥ 3× średni) przy trendzie spadkowym moneta jest śledzona do 6 h, kupno w kolejnej fali: spadek ≥ 15% od szczytu, "
                                 "trend 1 min znów rośnie, zamknięcie ≥ 3% nad szczytem 15 min, obrót 5 min ≥ 2× średni i ≥ $100")
+
+    def step(self):
+        self.decisions()
+        super().step()
+        self.mark_decide()
+        self.save()
+
+    def mark_decide(self):
+        now = time.time()
+        for s in self.strats:
+            for p in s.st["open"]:
+                hu = p.setdefault("hold_until", int(p["entry_ts"] + self.a.decide_after_h * 3600))
+                p["decide"] = now >= hu
+
+    def decisions(self):
+        """Zlecenia ze strony + oznaczenie pozycji po tygodniu (p['decide'] = czeka na decyzje; bez decyzji pozycja trwa)."""
+        now = time.time()
+        fp = Path(self.a.dir) / DECISIONS.format(self.NAME)
+        rows = []
+        if fp.exists():
+            tmp = fp.with_suffix(".work")
+            try:
+                os.replace(fp, tmp)
+                rows = [json.loads(x) for x in tmp.read_text(encoding="utf-8").splitlines() if x.strip()]
+                tmp.unlink()
+            except (OSError, ValueError):
+                rows = []
+        by = {s.key: s for s in self.strats}
+        for r in rows:
+            s = by.get(r.get("strategy"))
+            p = next((p for p in (s.st["open"] if s else []) if p["mint"] == r.get("mint") and p["entry_ts"] == r.get("entry_ts")), None)
+            if not p:
+                continue
+            if r.get("action") == "close":
+                price, _ = self.price(p["chain"], p["mint"])
+                if not hasattr(s, "just_closed"):
+                    s.just_closed = set()
+                s.close(p, price or p["last"], "zamknięta decyzją na stronie")
+            elif r.get("action") == "hold":
+                p["hold_until"] = int(max(p.get("hold_until") or 0, now) + self.a.decide_after_h * 3600)
+                p["decide"] = False
+                log(f"[{s.key}] {p.get('symbol') or p['mint'][:8]}: trzymam dalej do {time.strftime('%d.%m %H:%M', time.gmtime(p['hold_until']))} UTC")
+        self.mark_decide()
 
     def m1(self, chain, mint):
         """Swiece 1 min (ostatnie ok. 3 h) - pamiec 30 s."""
@@ -261,13 +308,14 @@ class MatureBot(PopBot):
 
 def parser():
     ap = pop_parser()
-    ap.set_defaults(strategies="w1,w2", max_hold_h=3.0, name="maturebot", cost=0.02, take_profit=0.10, board_every=120.0, top=100,
+    ap.set_defaults(strategies="w1,w2", max_hold_h=0.0, max_open=300, api_price_every=60.0, name="maturebot", cost=0.02, take_profit=0.10, board_every=120.0, top=100,
                     min_mc=20000.0)
     ap.add_argument("--min-age-h", type=float, default=24.0, help="tylko monety starsze niz tyle godzin")
     ap.add_argument("--quiet-range", type=float, default=0.15, help="maks. zakres ceny w ciszy (2 h)")
     ap.add_argument("--breakout", type=float, default=0.08, help="zamkniecie co najmniej tyle powyzej szczytu ciszy")
     ap.add_argument("--vol-x", type=float, default=3.0, help="obrot ostatnich 15 min wzgledem sredniego w ciszy")
     ap.add_argument("--min-vol-usd", type=float, default=200.0, help="min. obrot ostatnich 15 min (USD)")
+    ap.add_argument("--decide-after-h", type=float, default=168.0, help="po tylu godzinach pozycja czeka na decyzje (trzymaj / zamknij)")
     ap.add_argument("--wave", action="store_true", help="trend 1 min: bez wejsc przy spadku, sledzenie i kupno w kolejnej fali")
     ap.add_argument("--wave-watch-h", type=float, default=6.0, help="jak dlugo sledzimy monete po wzmozonym ruchu")
     ap.add_argument("--dip-entry", action="store_true", help="wybicie -> obserwowane, kupno na dolku wahniecia wg mapy ruchu")
