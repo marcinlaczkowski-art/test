@@ -1,0 +1,66 @@
+name: Diagnostics
+
+# Read-only checks on the VPS, started by hand (or by Claude via `gh workflow run diag.yml -f task=...`).
+# The repository is PUBLIC, so this log is public: every output goes through a filter that masks keys/tokens.
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "status | logs | pfproxy | helius_probe"
+        required: true
+        default: status
+        type: choice
+        options: [status, logs, pfproxy, helius_probe]
+      service:
+        description: "service for logs (e.g. v3sim2, realpaper)"
+        required: false
+        default: v3sim2
+
+concurrency:
+  group: diag-pumpfun
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Prepare SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_SSH_KEY" ]; then echo "::error::Missing VPS_HOST / VPS_SSH_KEY secret"; exit 1; fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Run task
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          TASK: ${{ inputs.task }}
+          SERVICE: ${{ inputs.service }}
+        run: |
+          case "$SERVICE" in *[!a-z0-9_-]*|"") echo "bad service name"; exit 1;; esac
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "$VPS_USER@$VPS_HOST" "TASK=$TASK SERVICE=$SERVICE bash -se" <<'REMOTE' 2>&1 \
+            | sed -E 's/(api[-_]?key=)[^&" ]+/\1***/Ig; s/(x-api-key[": ]+)[A-Za-z0-9_-]+/\1***/Ig; s/(Bearer )[A-Za-z0-9._-]+/\1***/g'
+          set -uo pipefail
+          cd /opt/pumpfun
+          echo "commit: $(git log -1 --format='%h %s')"
+          case "$TASK" in
+            status)
+              docker compose ps --format 'table {{.Service}}\t{{.State}}\t{{.Status}}'
+              docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' | grep pumpfun ;;
+            logs)
+              docker compose logs --tail 80 --no-color "$SERVICE" ;;
+            pfproxy)
+              docker exec pumpfun-v3sim2-1 python -c "import urllib.request;print(urllib.request.urlopen('http://pfproxy:8095/_stats',timeout=10).read().decode())" ;;
+            helius_probe)
+              docker exec -i pumpfun-v3sim2-1 python - < ops/diag/helius_probe.py ;;
+          esac
+          REMOTE
