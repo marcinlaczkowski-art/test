@@ -208,3 +208,8 @@ def test_config_server_decide(tmp_path):
     assert app.decide(ok, "realpaper")[0] == 404
     rows = (tmp_path / "maturebot_DECISIONS.jsonl").read_text(encoding="utf-8").splitlines()
     assert len(rows) == 1 and json.loads(rows[0])["action"] == "hold"
+
+
+def test_limits_for_week_long_holds():
+    a = parser().parse_args(["--dir", "."])
+    assert a.max_open == 300 and a.api_price_every == 60.0 and a.decide_after_h == 168.0 and a.max_hold_h == 0.0

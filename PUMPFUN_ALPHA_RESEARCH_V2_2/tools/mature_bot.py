@@ -308,7 +308,7 @@ class MatureBot(PopBot):
 
 def parser():
     ap = pop_parser()
-    ap.set_defaults(strategies="w1,w2", max_hold_h=0.0, name="maturebot", cost=0.02, take_profit=0.10, board_every=120.0, top=100,
+    ap.set_defaults(strategies="w1,w2", max_hold_h=0.0, max_open=300, api_price_every=60.0, name="maturebot", cost=0.02, take_profit=0.10, board_every=120.0, top=100,
                     min_mc=20000.0)
     ap.add_argument("--min-age-h", type=float, default=24.0, help="tylko monety starsze niz tyle godzin")
     ap.add_argument("--quiet-range", type=float, default=0.15, help="maks. zakres ceny w ciszy (2 h)")
