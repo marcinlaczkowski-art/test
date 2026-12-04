@@ -179,7 +179,7 @@ if (BOT === 'curvesim') { document.getElementById('cmpnote').textContent = 'Bot 
   + 'Kupno i sprzedaż liczone wzorem krzywej z opłatą 1,25%/stronę, opóźnieniem 2 s i opłatą transakcji; po migracji sprzedaż wg wyceny Jupitera. '
   + 'Podstawa: na 532 startach z 3.12 wejście przy ≥ 45–60 SOL dało średnio +8–12%, ale tylko na 22 monetach (mediana ok. 0%, wynik nieistotny) — ten bot zbiera większą próbę.'; document.getElementById('watchh').textContent = 'Monety na krzywej z największą ilością SOL — stan przy ostatnim odczycie'; }
 if (BOT === 'maturebot') { document.getElementById('title').textContent = 'Bot DOJRZAŁE — wybicie po ciszy'; document.title = 'PUMPFUN Bot DOJRZAŁE'; }
-if (BOT === 'maturebot') document.getElementById('cmpnote').textContent = 'Symulacja (papier, ceny z API pump.fun, koszt 2%/stronę): monety starsze niż 24 h z list Popularne i Największe ruchy (wszystkie sieci). Kupno, gdy po 2 h ciszy (cena w zakresie ≤ 15%) zamknięcie świecy 5 min jest ≥ 8% nad szczytem ciszy, a obrót 15 min ≥ 3× średni i ≥ $200 — jak IMG 3.12 o 14–15:30. w1: ruchomy cel od +10% (−15% od szczytu), stop −12%; w2: ruchomy cel −20%, stop −15%; obie najpóźniej po 3 h. Test na 147 monetach: średnio +6% na transakcję po kosztach, mediana ok. 0, losowe wejścia −3% — słaby sygnał, do sprawdzenia na nowych danych.';
+if (BOT === 'maturebot') document.getElementById('cmpnote').textContent = 'Symulacja (papier, ceny z API pump.fun, koszt 2%/stronę): monety starsze niż 24 h z list Popularne i Największe ruchy (wszystkie sieci). Kupno, gdy po 2 h ciszy (cena w zakresie ≤ 15%) zamknięcie świecy 5 min jest ≥ 8% nad szczytem ciszy, a obrót 15 min ≥ 3× średni i ≥ $200 — jak IMG 3.12 o 14–15:30. w1: ruchomy cel od +10% (−15% od szczytu); w2: ruchomy cel −20%. Od 4.12 bez stop-lossa i bez limitu 3 h: pozycja trwa do tygodnia, potem w kolumnie „trzymanie” przyciski Trzymaj +7 dni / Zamknij (hasło ustawień). Test na 147 monetach: średnio +6% na transakcję po kosztach, mediana ok. 0, losowe wejścia −3% — słaby sygnał, do sprawdzenia na nowych danych.';
 if (BOT === 'maturewave') { document.getElementById('title').textContent = 'Bot DOJRZAŁE — fale (trend 1 min)'; document.title = 'PUMPFUN Bot DOJRZAŁE fale'; document.getElementById('cmpnote').textContent = 'Kopia bota DOJRZAŁE (te same listy, wyjścia w1/w2 i koszty) z rozpoznawaniem trendu na świecach 1 min (15 s w cienkich pulach są w ok. 80% puste): wybicie kupowane tylko przy rosnącym trendzie 1 min (EMA 5 > EMA 20). Gdy na monecie był wzmożony ruch (zakres ceny ≥ 40%, obrót 15 min ≥ 3× średni), a trend jest spadkowy — bot nie wchodzi, tylko śledzi monetę do 6 h i kupuje w kolejnej fali: spadek ≥ 15% od szczytu, trend 1 min znów rośnie, zamknięcie ≥ 3% nad szczytem 15 min, obrót 5 min ≥ 2× średni. Test na 154 monetach: kolejna fala średnio +2…5% na transakcję, ale bez 3 najlepszych ok. 0 — do sprawdzenia na nowych danych.'; }
 if (BOT === 'maturedip') { document.getElementById('title').textContent = 'Bot DOJRZAŁE — dołki (mapa ruchu)'; document.title = 'PUMPFUN Bot DOJRZAŁE dołki'; document.getElementById('mapp').style.display = ''; document.getElementById('cmpnote').textContent = 'Kopia bota DOJRZAŁE (te same listy, sygnał wybicia, wyjścia w1/w2 i koszty), która nie kupuje na wybiciu — dopisuje monetę do obserwowanych na 3 h i kupuje dopiero na dołku wahnięcia wg mapy ruchu (szczyty i dołki z poprzednich wahnięć ≥ 7% na świecach 1 min): spadek od ostatniego szczytu ≥ połowa typowego spadku, wyższe dołki, odbicie ≥ 1%, cena nie przy szczycie fali. Test historyczny tej logiki (154 monety, 40 wejść): średnio +1,9% na transakcję (mediana −5%), stop-loss 35% (wejście od razu: +8,2%, stop 20%) — porównanie z botem DOJRZAŁE na nowych danych.'; }
 if (BOT === 'v3sim' || BOT === 'v3sim2' || BOT === 'v3sim50') { document.getElementById('cmpnote').textContent = 'Bot V3 (symulacja realna, bez transakcji): wszystkie migracje Solany. '
@@ -257,6 +257,20 @@ document.getElementById('r_btn').addEventListener('click', async () => {
     if (r.ok) setTimeout(refresh, 5000);
   } catch { msg.innerHTML = '<span class="neg">Brak połączenia z usługą ustawień.</span>'; }
 });
+document.getElementById('open').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-dec]');
+  if (!b) return;
+  const close = b.dataset.dec === 'close';
+  const pw = prompt((close ? 'Zamknąć (sprzedać) pozycję?' : 'Trzymać pozycję o 7 dni dłużej?') + ' Hasło ustawień:');
+  if (!pw) return;
+  try {
+    const r = await fetch(`api/${BOT}/decide`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: pw, strategy: b.dataset.k, mint: b.dataset.m, entry_ts: Number(b.dataset.t), action: b.dataset.dec }) });
+    const j = await r.json().catch(() => ({}));
+    alert(r.ok ? (close ? 'Zlecono sprzedaż — bot wykona ją w ciągu ok. minuty.' : 'Zlecono — pozycja trzymana 7 dni dłużej.') : (j.error || ('błąd ' + r.status)));
+    if (r.ok) setTimeout(refresh, 60000);
+  } catch { alert('Brak połączenia z usługą ustawień.'); }
+});
 document.getElementById('c_start').addEventListener('click', () => ctlSend({ running: true }));
 document.getElementById('c_stop').addEventListener('click', () => ctlSend({ running: false }));
 function render() {
@@ -316,9 +330,12 @@ function render() {
   const goal = p => R.trail && p.tp_hit ? `sprzedaż poniżej ${px(p.stop)}` : p.parts_left != null && p.parts_left < 1 ? `${px(p.target)} <span class="mut">(sprzedane ${Math.round((1 - p.parts_left) * 100)}%)</span>` : px(p.target);
   const liveIn = p => p.live ? `${px(p.live.fill_entry)} ${p.live.slip_entry == null ? '' : `<span class="mut">(${(p.live.slip_entry * 100).toFixed(1)}%)</span>`}` : '–';
   const liveOut = p => p.live ? (p.live.pnl_usd == null ? '<span class="mut">w toku</span>' : `${usd(p.live.pnl_usd)} <span class="mut">(${(p.live.result * 100).toFixed(1)}%)</span>`) : '–';
-  table('open', ['moneta', 'wejście', 'w pozycji', 'cena wejścia', ...(LV ? ['kupione realnie'] : []), 'cena teraz', R.trail ? 'cel / ruchomy cel' : 'cel (+10% po kosztach)', 'wynik teraz', 'najniżej', 'najwyżej'],
+  const MAT = ['maturebot', 'maturewave', 'maturedip'].includes(BOT);
+  const dec = p => p.decide ? `<span class="warn">po tygodniu — decyzja</span><br><button class="btn" data-dec="hold" data-k="${esc(SEL)}" data-m="${esc(p.mint)}" data-t="${p.entry_ts}">Trzymaj +7 dni</button> <button class="btn" data-dec="close" data-k="${esc(SEL)}" data-m="${esc(p.mint)}" data-t="${p.entry_ts}">Zamknij</button>`
+    : p.hold_until ? `<span class="mut">do ${new Date(p.hold_until * 1000).toLocaleString('pl-PL', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})}</span>` : '–';
+  table('open', ['moneta', 'wejście', 'w pozycji', 'cena wejścia', ...(LV ? ['kupione realnie'] : []), 'cena teraz', R.trail ? 'cel / ruchomy cel' : 'cel (+10% po kosztach)', 'wynik teraz', 'najniżej', 'najwyżej', ...(MAT ? ['trzymanie'] : [])],
     s.open.map(p => [tok(p), tm(p.entry_ts), dur(now - p.entry_ts), px(p.entry), ...(LV ? [liveIn(p)] : []), px(p.last), goal(p), pct(p.unreal),
-      pct(p.min / p.entry - 1), pct(p.max / p.entry - 1)]), POP ? 'brak — strategia czeka na młodą monetę z rosnącym trendem' : 'brak — strategia czeka na sygnał TRZYMA SIĘ');
+      pct(p.min / p.entry - 1), pct(p.max / p.entry - 1), ...(MAT ? [dec(p)] : [])]), POP ? 'brak — strategia czeka na młodą monetę z rosnącym trendem' : 'brak — strategia czeka na sygnał TRZYMA SIĘ');
   if (d.swing_map) table('mapt', ['moneta', 'obserwowana od', 'sygnał', 'faza', 'od szczytu', 'od dołka', 'typowy spadek / wzrost', 'wyższe dołki', 'decyzja'],
     d.swing_map.map(w => { const m = w.map; return [tok(w), new Date(w.since * 1000).toLocaleTimeString('pl-PL', {hour: '2-digit', minute: '2-digit'}), esc(w.signal), m ? `<span class="${m.phase === 'WZROST' ? 'pos' : m.phase === 'SPADEK' ? 'neg' : 'warn'}">${esc(m.phase)}</span>` : '–', m ? pct(m.from_high) : '–', m ? pct(m.from_low) : '–', m ? `−${(m.typ_drop * 100).toFixed(0)}% / ${m.typ_rise != null ? '+' + (m.typ_rise * 100).toFixed(0) + '%' : '–'}` : '–', m ? (m.higher_lows ? '<span class="pos">tak</span>' : '<span class="neg">nie</span>') : '–', w.buy ? '<span class="pos">KUPUJE</span>' : `<span class="mut">${esc(w.why)}</span>`]; }), 'brak monet po wybiciu — bot czeka na sygnał');
   if (POP) table('watch', ['#', 'moneta', 'wiek', 'MC', 'obrót 1 h', 'płynność', 'posiadacze', 'na liście od', 'ruch ceny 1 h', `trend (świece ${esc(d.res || '5m')})`, `zmiana ${esc(d.win_short || '20 min')} / ${esc(d.win_long || '60 min')}`, 'decyzja'],

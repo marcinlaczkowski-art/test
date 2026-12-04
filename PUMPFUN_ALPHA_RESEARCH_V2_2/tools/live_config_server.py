@@ -25,6 +25,7 @@ from tools import live_profiles as LP  # noqa: E402
 
 MAX_BODY = 4096
 RESETTABLE = ("realpaper", "realpaper2", "realpaper3", "v3sim", "v3sim2", "v3sim50", "curvesim", "maturebot", "maturewave", "maturedip")
+DECIDABLE = ("maturebot", "maturewave", "maturedip")  # pozycje po tygodniu: trzymaj (+7 dni) / zamknij
 FAIL_LIMIT, FAIL_WINDOW_S = 5, 600
 
 
@@ -63,6 +64,23 @@ class ConfigApp:
             if err:
                 return err
             (self.dir / f"{name}_RESET").write_text(str(int(self.clock())), encoding="utf-8")
+            return 200, {"ok": True}
+
+    def decide(self, body, name):
+        """Decyzja dla pozycji po tygodniu (boty DOJRZAŁE): dopisanie do {name}_DECISIONS.jsonl, bot wykonuje w kolejnym cyklu."""
+        if name not in DECIDABLE:
+            return 404, {"error": "brak"}
+        with self.lock:
+            err = self.check(body, self.clock())
+            if err:
+                return err
+            row = {"strategy": body.get("strategy"), "mint": body.get("mint"), "entry_ts": body.get("entry_ts"), "action": body.get("action")}
+            bad = (row["action"] not in ("hold", "close") or not isinstance(row["strategy"], str) or len(row["strategy"]) > 20
+                   or not isinstance(row["mint"], str) or not 20 <= len(row["mint"]) <= 64 or not isinstance(row["entry_ts"], int))
+            if bad:
+                return 400, {"error": "złe dane decyzji"}
+            with open(self.dir / f"{name}_DECISIONS.jsonl", "a", encoding="utf-8") as f:
+                f.write(json.dumps({**row, "ts": int(self.clock())}) + chr(10))
             return 200, {"ok": True}
 
     def update(self, body):
@@ -106,7 +124,8 @@ def handler(app):
 
         def do_POST(self):  # noqa: N802
             path = self.path.split("?")[0]
-            if path != "/api/livepart/config" and path not in [f"/api/{n}/reset" for n in RESETTABLE]:
+            allowed = ["/api/livepart/config"] + [f"/api/{n}/reset" for n in RESETTABLE] + [f"/api/{n}/decide" for n in DECIDABLE]
+            if path not in allowed:
                 return self.send(404, {"error": "brak"})
             n = int(self.headers.get("Content-Length") or 0)
             if n <= 0 or n > MAX_BODY:
@@ -115,7 +134,9 @@ def handler(app):
                 body = json.loads(self.rfile.read(n))
             except (ValueError, UnicodeDecodeError):
                 return self.send(400, {"error": "zły JSON"})
-            self.send(*(app.reset(body, path.split("/")[2]) if path.endswith("/reset") else app.update(body)))
+            name = path.split("/")[2]
+            self.send(*(app.reset(body, name) if path.endswith("/reset") else app.decide(body, name) if path.endswith("/decide")
+                        else app.update(body)))
 
         def log_message(self, fmt, *args):  # bez hasel i tresci zapytan w logach
             sys.stderr.write(f"{self.log_date_time_string()} {self.command} {self.path.split('?')[0]}\n")

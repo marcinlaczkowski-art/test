@@ -68,10 +68,10 @@ def test_bot_buys_only_mature_breakouts_once(tmp_path):
     assert all(len(s.st["open"]) == 1 for s in b.strats)
     w = {x["mint"]: x for x in b.watch}
     assert "YOUNGUP" not in w and w["OLDFLAT"]["why_not"] == ["brak wybicia po ciszy"]
-    m.price["OLDUP"] = 1.15 * 0.85  # stop-loss -12%
+    m.price["OLDUP"] = 1.15 * 0.6  # -40%: bez stop-lossa pozycja trwa (do tygodnia, potem decyzja)
     b.step()
     s = next(s for s in b.strats if s.key == "w1")
-    assert not s.st["open"] and s.st["closed"][0]["reason"].startswith("stop-loss")
+    assert len(s.st["open"]) == 1 and not s.st["closed"] and not s.st["open"][0]["decide"]
     summ = json.loads((tmp_path / "maturebot_summary.json").read_text(encoding="utf-8"))
     assert "wybicie" in summ["entry_rule"] and {x["key"] for x in summ["strategies"]} == {"w1", "w2"}
 
@@ -170,3 +170,41 @@ def test_dip_bot_watches_breakout_and_buys_swing_low(tmp_path):
     assert all([p["mint"] for p in s.st["open"]] == ["BRK"] for s in b.strats) and "BRK" not in b.st["board"]["dips"]
     summ = json.loads((tmp_path / "maturedip_summary.json").read_text(encoding="utf-8"))
     assert "DOŁKI" in summ["entry_rule"] and "swing_map" in summ
+
+
+
+def test_week_hold_then_page_decision(tmp_path):
+    m = Market()
+    m.board = [("OLDUP", 72)]
+    m.shape = {"OLDUP": (BREAK, VOLS)}
+    m.price = {"OLDUP": 1.15}
+    b = MatureBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "0"]), get=m.get, alerts=Alerts())
+    b.trend_ttl = 0
+    b.step()
+    w1, w2 = b.strats
+    for s in (w1, w2):
+        s.st["open"][0]["entry_ts"] -= 8 * 86400  # po tygodniu: czeka na decyzje, nie jest sprzedawana
+        s.st["open"][0]["hold_until"] -= 8 * 86400
+    m.board = []
+    b.step()
+    assert all(s.st["open"][0]["decide"] for s in (w1, w2)) and not w1.st["closed"]
+    pw, p2 = w1.st["open"][0], w2.st["open"][0]
+    rows = [{"strategy": "w1", "mint": "OLDUP", "entry_ts": pw["entry_ts"], "action": "close"},
+            {"strategy": "w2", "mint": "OLDUP", "entry_ts": p2["entry_ts"], "action": "hold"}]
+    (tmp_path / "maturebot_DECISIONS.jsonl").write_text(chr(10).join(json.dumps(r) for r in rows), encoding="utf-8")
+    b.step()
+    assert not w1.st["open"] and w1.st["closed"][0]["reason"] == "zamknięta decyzją na stronie"
+    assert len(w2.st["open"]) == 1 and not w2.st["open"][0]["decide"] and w2.st["open"][0]["hold_until"] > time.time() + 6 * 86400
+    assert not (tmp_path / "maturebot_DECISIONS.jsonl").exists()
+
+
+def test_config_server_decide(tmp_path):
+    from tools.live_config_server import ConfigApp
+    app = ConfigApp(tmp_path, "haslo-testowe-1", 20)
+    ok = {"password": "haslo-testowe-1", "strategy": "w1", "mint": "0x50406a751c7daF490b38E4cA118243C2e3b6FaFc", "entry_ts": 1, "action": "hold"}
+    assert app.decide(ok, "maturebot")[0] == 200
+    assert app.decide({**ok, "password": "zle"}, "maturebot")[0] == 401
+    assert app.decide({**ok, "action": "sell-all"}, "maturebot")[0] == 400
+    assert app.decide(ok, "realpaper")[0] == 404
+    rows = (tmp_path / "maturebot_DECISIONS.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(rows) == 1 and json.loads(rows[0])["action"] == "hold"
