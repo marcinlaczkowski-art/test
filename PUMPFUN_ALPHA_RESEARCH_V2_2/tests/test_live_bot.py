@@ -679,3 +679,29 @@ def test_void_position_removed_from_results(tmp_path, monkeypatch):
     b2, _ = bot(tmp_path, FakeEx())
     st = b2.strats[0].st
     assert [p["mint"] for p in st["closed"]] == ["OK"] and st["void"][0]["pnl_usd"] == 31.5
+
+
+def test_dump_exit_t2_on_all_strategies(tmp_path):
+    b, m = bot(tmp_path, FakeEx(), "--dump-exit-t2", "--dump-check-s", "0")
+    b.step()
+    s = b.strats[0]
+    assert len(s.st["open"]) == 1
+    p = s.st["open"][0]
+    e = p["entry_ts"]
+    trades = [{"blockTimeMs": (e - 60 + i) * 1000, "side": "buy", "trader": {"address": f"BIG{i}"}, "valueNative": str(2 + i)} for i in range(5)]
+    base = m.get
+
+    def get(u):
+        return {"trades": list(reversed(trades))} if "/trades/" in u else base(u)
+    b.get = get
+    m.board = []
+    b.step()  # brak sprzedazy - bez wyjscia, najwieksi kupujacy zapamietani
+    assert s.st["open"] and set(s.st["open"][0]["early"]) == {f"BIG{i}" for i in range(5)}
+    trades += [{"blockTimeMs": (e + 30 + i * 4) * 1000, "side": "sell", "trader": {"address": f"BIG{i}"}, "valueNative": "1"} for i in range(3)]
+    b.step()
+    assert not s.st["open"] and s.st["closed"][0]["reason"] == "zrzut: T2: 3 duzi wcześni kupujący sprzedają w 15 s"
+
+
+def test_dump_exit_t2_off_by_default(tmp_path):
+    b, m = bot(tmp_path, FakeEx())
+    assert not b.a.dump_exit_t2

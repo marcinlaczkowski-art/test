@@ -240,6 +240,37 @@ class LiveBot(GradBot):
                     price, _ = self.price(p["chain"], p["mint"])
                     s.close(p, price or p["last"], f"odpływ płynności: SOL w puli {lv['liq_max']:.1f} → {liq:.1f}")
 
+    def dump_exits(self):
+        """Wyjscie przed zrzutem T2 (jak w Bocie V3): >= 3 z 10 najwiekszych kupujacych sprzed naszego wejscia sprzedaje w oknie 15 s
+        -> sprzedaz calosci. Najwieksi kupujacy liczeni raz, z transakcji przed wejsciem (ostatnie 100). Sprawdzane co --dump-check-s s."""
+        if not getattr(self.a, "dump_exit_t2", False):
+            return
+        now = time.time()
+        for s in self.strats:
+            for p in list(s.st["open"]):
+                if p.get("closing") or now - p.get("dump_ts", 0) < self.a.dump_check_s:
+                    continue
+                p["dump_ts"] = now
+                j = self.get(f"{PF}/trades/{SOL_CHAIN}/{p['mint']}?limit=100")
+                tr = []
+                for t in ((j or {}).get("trades") or [] if isinstance(j, dict) else []):
+                    try:
+                        tr.append({"ts": t["blockTimeMs"] / 1000, "side": t["side"], "trader": t["trader"]["address"],
+                                   "sol": float(t.get("valueNative") or 0)})
+                    except (KeyError, TypeError, ValueError):
+                        continue
+                if "early" not in p:
+                    by = {}
+                    for t in tr:
+                        if t["side"] == "buy" and t["ts"] <= p["entry_ts"]:
+                            by[t["trader"]] = by.get(t["trader"], 0) + t["sol"]
+                    p["early"] = [a for a, _ in sorted(by.items(), key=lambda kv: -kv[1])][:10]
+                early = set(p["early"])
+                es = sorted((t for t in tr if t["side"] == "sell" and t["ts"] >= p["entry_ts"] and t["trader"] in early), key=lambda t: t["ts"])
+                if any(len({u["trader"] for u in es[i:] if u["ts"] - t["ts"] <= 15}) >= 3 for i, t in enumerate(es)):
+                    price, _ = self.price(p["chain"], p["mint"])
+                    s.close(p, price or p["last"], "zrzut: T2: 3 duzi wcześni kupujący sprzedają w 15 s")
+
     def note_blocked(self, mint, symbol, why):
         """Sygnal pominiety przez zabezpieczenie - liczony i logowany raz na monete (sygnaly powtarzaja sie co cykl)."""
         if mint in self.blocked_seen or why == NOT_SELECTED:
@@ -524,6 +555,10 @@ class LiveBot(GradBot):
             self.liquidity_exits()
         except Exception as e:  # noqa: BLE001
             log(f"[live] blad kontroli plynnosci: {type(e).__name__}: {e}")
+        try:
+            self.dump_exits()
+        except Exception as e:  # noqa: BLE001
+            log(f"[live] blad kontroli zrzutu: {type(e).__name__}: {e}")
         try:
             self.process_sim()
         except Exception as e:  # noqa: BLE001
@@ -897,6 +932,9 @@ def parser():
     ap.add_argument("--min-pool-sol", type=float, default=10.0, help="monety spoza pump.fun: min. SOL w puli przy kupnie (0 = bez)")
     ap.add_argument("--liq-drop-exit", type=float, default=0.40,
                     help="monety spoza pump.fun: sprzedaz calosci, gdy SOL w puli spadnie o tyle od maksimum w trakcie pozycji (0 = bez)")
+    ap.add_argument("--dump-exit-t2", action="store_true",
+                    help="wyjscie przed zrzutem T2: >= 3 z 10 najwiekszych kupujacych sprzed wejscia sprzedaje w 15 s (wszystkie strategie)")
+    ap.add_argument("--dump-check-s", type=float, default=5.0, help="co ile s sprawdzamy zrzut T2 dla otwartej pozycji")
     ap.add_argument("--max-stake", type=float, default=float(os.environ.get("LIVE_MAX_STAKE") or 20),
                     help="najwyzsza stawka mozliwa do ustawienia na stronie (USD)")
     ap.add_argument("--retry-every-s", type=float, default=15.0, help="co ile s ponawiamy nieudana sprzedaz")
