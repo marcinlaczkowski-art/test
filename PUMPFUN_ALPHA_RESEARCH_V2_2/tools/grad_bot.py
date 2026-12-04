@@ -182,6 +182,8 @@ class GradBot(PopBot):
             grad_min = (now - grad_ts) / 60 if grad_ts else None
             if not str(c.get("chain_id", "")).startswith(SOL_PREFIX) or grad_min is None or grad_min >= self.a.max_grad_min:
                 continue  # tylko Solana, swiezo po migracji
+            if grad_min < getattr(self.a, "min_grad_min", 0.0):
+                continue  # wariant z opoznionym wejsciem (np. 10-30 min po migracji) - za wczesnie
             pool, venue = (hub_rows[c["mint"]].get("pool"), hub_rows[c["mint"]].get("venue")) if hub else PoolCache.shared(self.get)(c, grad_ts, now)
             if not pool:
                 continue  # jeszcze bez puli (brak transakcji po migracji) - kolejny odczyt
@@ -260,6 +262,7 @@ def parser():
     ap.set_defaults(name="gradbot", res="1m", interval=1.0, api_price_every=5.0, use_stream=True, board_every=15.0,
                     max_hold_h=0.25, min_mc=0.0, min_vol_1h=0.0, min_liq=0.0, min_holders=50)  # MC, obrot i plynnosc z pump.fun tuz po migracji sa niepelne (np. MC $0k) - nie filtrujemy po nich
     ap.add_argument("--hub-file", default=None, help="wspolna lista sygnalow (tools/signal_hub.py) zamiast wlasnego odczytu listy")
+    ap.add_argument("--min-grad-min", type=float, default=0.0, help="kupujemy dopiero tyle minut po migracji (opoznione wejscie)")
     ap.add_argument("--max-grad-min", type=float, default=10.0, help="kupujemy tylko monety do tylu minut po migracji")
     ap.add_argument("--momentum-bars", type=int, default=3, help="cena ma rosnac w tylu ostatnich swiecach 1 min")
     ap.add_argument("--min-launch-grad-min", type=float, default=0.0,
