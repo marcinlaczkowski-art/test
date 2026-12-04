@@ -40,6 +40,7 @@ PF_TTL = (("/coins/boards/", 5.0), ("/candles/", 10.0), ("/trades/", 0.9))
 
 # pozycje (bot, mint, wejscie) z fikcyjna wycena sprzedazy (Jupiter wielokrotnie powyzej rynku) - poza wynikami, zapis w 'void'
 _FAKE = "fikcyjna wycena sprzedaży (Jupiter: {}x powyżej cen transakcji w tej chwili)"
+DUMP_TRADES = {}  # mint -> (czas, transakcje): jedno zapytanie na monete na --dump-check-s dla wszystkich strategii w procesie
 VOID_POS = {("realpaper2-gradpartf-p0", "AaCiMZU1w13G43Q4u5PPJHDUrzc32a47TYbKSBG3Z5TM", 1796261689): _FAKE.format(7),
             ("realpaper2-gradpartf-p1", "AaCiMZU1w13G43Q4u5PPJHDUrzc32a47TYbKSBG3Z5TM", 1796261666): _FAKE.format(7),
             ("realpaper2-gradpartf-p1", "DVSjDY9ngx3h9n1yixKgczAfy21qmVoVz9XMLCFJLDiY", 1796262841): _FAKE.format(6)}
@@ -251,14 +252,22 @@ class LiveBot(GradBot):
                 if p.get("closing") or now - p.get("dump_ts", 0) < self.a.dump_check_s:
                     continue
                 p["dump_ts"] = now
-                j = self.get(f"{PF}/trades/{SOL_CHAIN}/{p['mint']}?limit=100")
-                tr = []
-                for t in ((j or {}).get("trades") or [] if isinstance(j, dict) else []):
-                    try:
-                        tr.append({"ts": t["blockTimeMs"] / 1000, "side": t["side"], "trader": t["trader"]["address"],
-                                   "sol": float(t.get("valueNative") or 0)})
-                    except (KeyError, TypeError, ValueError):
-                        continue
+                hit = DUMP_TRADES.get(p["mint"])
+                if hit and now - hit[0] < self.a.dump_check_s:
+                    tr = hit[1]
+                else:
+                    j = self.get(f"{PF}/trades/{SOL_CHAIN}/{p['mint']}?limit=100")
+                    tr = []
+                    for t in ((j or {}).get("trades") or [] if isinstance(j, dict) else []):
+                        try:
+                            tr.append({"ts": t["blockTimeMs"] / 1000, "side": t["side"], "trader": t["trader"]["address"],
+                                       "sol": float(t.get("valueNative") or 0)})
+                        except (KeyError, TypeError, ValueError):
+                            continue
+                    DUMP_TRADES[p["mint"]] = (now, tr)
+                    if len(DUMP_TRADES) > 300:
+                        for k in [k for k, v in DUMP_TRADES.items() if now - v[0] > 120]:
+                            del DUMP_TRADES[k]
                 if "early" not in p:
                     by = {}
                     for t in tr:
@@ -934,7 +943,7 @@ def parser():
                     help="monety spoza pump.fun: sprzedaz calosci, gdy SOL w puli spadnie o tyle od maksimum w trakcie pozycji (0 = bez)")
     ap.add_argument("--dump-exit-t2", action="store_true",
                     help="wyjscie przed zrzutem T2: >= 3 z 10 najwiekszych kupujacych sprzed wejscia sprzedaje w 15 s (wszystkie strategie)")
-    ap.add_argument("--dump-check-s", type=float, default=5.0, help="co ile s sprawdzamy zrzut T2 dla otwartej pozycji")
+    ap.add_argument("--dump-check-s", type=float, default=15.0, help="co ile s sprawdzamy zrzut T2 dla otwartej pozycji")
     ap.add_argument("--max-stake", type=float, default=float(os.environ.get("LIVE_MAX_STAKE") or 20),
                     help="najwyzsza stawka mozliwa do ustawienia na stronie (USD)")
     ap.add_argument("--retry-every-s", type=float, default=15.0, help="co ile s ponawiamy nieudana sprzedaz")
