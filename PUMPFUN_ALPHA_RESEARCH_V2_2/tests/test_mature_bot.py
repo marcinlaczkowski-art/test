@@ -213,3 +213,43 @@ def test_config_server_decide(tmp_path):
 def test_limits_for_week_long_holds():
     a = parser().parse_args(["--dir", "."])
     assert a.max_open == 300 and a.api_price_every == 60.0 and a.decide_after_h == 168.0 and a.max_hold_h == 0.0
+
+
+
+def test_peak_exit_15_from_top_with_plus_5(tmp_path):
+    m = Market()
+    m.board = [("OLDUP", 72)]
+    m.shape = {"OLDUP": (BREAK, VOLS)}
+    m.price = {"OLDUP": 1.0}
+    b = MatureBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--api-price-every", "0", "--peak-exit", "0.15,0.05"]),
+                  get=m.get, alerts=Alerts())
+    b.trend_ttl = 0
+    b.step()
+    s = b.strats[0]
+    p = s.st["open"][0]
+    m.board = []
+    m.price["OLDUP"] = p["entry"] * 1.40  # szczyt +40%
+    b.step()
+    m.price["OLDUP"] = p["entry"] * 1.40 * 0.84  # -16% od szczytu, wynik ok. +13% po kosztach
+    b.step()
+    w2 = b.strats[1]  # w2: ruchomy cel -20% jeszcze nie sprzedaje - sprzedaje nowe wyjscie
+    assert not w2.st["open"] and "od szczytu przy wyniku" in w2.st["closed"][0]["reason"]
+
+
+def test_peak_exit_not_when_below_floor(tmp_path):
+    m = Market()
+    m.board = [("OLDUP", 72)]
+    m.shape = {"OLDUP": (BREAK, VOLS)}
+    m.price = {"OLDUP": 1.0}
+    b = MatureBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--api-price-every", "0", "--peak-exit", "0.15,0.05"]),
+                  get=m.get, alerts=Alerts())
+    b.trend_ttl = 0
+    b.step()
+    s = b.strats[0]
+    p = s.st["open"][0]
+    m.board = []
+    m.price["OLDUP"] = p["entry"] * 1.12  # ponizej celu +10% po kosztach - ruchomy cel nieuzbrojony
+    b.step()
+    m.price["OLDUP"] = p["entry"] * 1.12 * 0.84  # -16% od szczytu, ale wynik ujemny - bez sprzedazy
+    b.step()
+    assert s.st["open"]

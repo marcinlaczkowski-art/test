@@ -39,7 +39,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from tools.hold_bot import PF, log  # noqa: E402
+from tools.hold_bot import PF, log, net_return  # noqa: E402
 from tools.pop_bot import PopBot, board_coins, parser as pop_parser  # noqa: E402
 from tools.swing import dip_entry, swing_map  # noqa: E402
 from tools.trend import candles_to_bars  # noqa: E402
@@ -129,6 +129,9 @@ class MatureBot(PopBot):
         self.m1_cache = {}
         self.st["board"].setdefault("dips", {})  # mint -> {chain, symbol, ts, reason}: obserwowane po wybiciu (wariant dolki)
         self.maps = []
+        if a.peak_exit:
+            d_, f_ = (float(x) for x in a.peak_exit.split(","))
+            self.ENTRY_RULE += f"; dodatkowe wyjście: spadek −{d_:.0%} od szczytu, gdy wynik po kosztach ≥ +{f_:.0%}"
         if a.dip_entry:
             self.TITLE = "Bot DOJRZAŁE — dołki (mapa ruchu)"
             self.ENTRY_RULE += (f"; DOŁKI: wybicie nie jest kupowane — moneta trafia na obserwowane do {a.dip_watch_h:g} h; kupno dopiero na dołku "
@@ -143,8 +146,25 @@ class MatureBot(PopBot):
     def step(self):
         self.decisions()
         super().step()
+        self.peak_exits()
         self.mark_decide()
         self.save()
+
+    def peak_exits(self):
+        """--peak-exit: sprzedaz po spadku o DROP od szczytu, jesli wynik (po kosztach) jest nadal >= FLOOR (np. 0.15,0.05)."""
+        if not self.a.peak_exit:
+            return
+        drop, floor = (float(x) for x in self.a.peak_exit.split(","))
+        for s in self.strats:
+            for p in list(s.st["open"]):
+                last, peak = p.get("last"), p.get("max")
+                if not last or not peak or last > peak * (1 - drop):
+                    continue
+                r = net_return(p["entry"], last, self.a.cost)
+                if r >= floor:
+                    if not hasattr(s, "just_closed"):
+                        s.just_closed = set()
+                    s.close(p, last, f"−{drop:.0%} od szczytu przy wyniku {r:+.0%}")
 
     def mark_decide(self):
         now = time.time()
@@ -315,6 +335,7 @@ def parser():
     ap.add_argument("--breakout", type=float, default=0.08, help="zamkniecie co najmniej tyle powyzej szczytu ciszy")
     ap.add_argument("--vol-x", type=float, default=3.0, help="obrot ostatnich 15 min wzgledem sredniego w ciszy")
     ap.add_argument("--min-vol-usd", type=float, default=200.0, help="min. obrot ostatnich 15 min (USD)")
+    ap.add_argument("--peak-exit", default="", help="DROP,FLOOR: sprzedaz po spadku o DROP od szczytu przy wyniku >= FLOOR (np. 0.15,0.05)")
     ap.add_argument("--decide-after-h", type=float, default=168.0, help="po tylu godzinach pozycja czeka na decyzje (trzymaj / zamknij)")
     ap.add_argument("--wave", action="store_true", help="trend 1 min: bez wejsc przy spadku, sledzenie i kupno w kolejnej fali")
     ap.add_argument("--wave-watch-h", type=float, default=6.0, help="jak dlugo sledzimy monete po wzmozonym ruchu")
