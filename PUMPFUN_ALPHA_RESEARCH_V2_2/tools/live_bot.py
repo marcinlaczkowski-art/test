@@ -38,6 +38,13 @@ NOT_SELECTED = "strategia nie jest wybrana"
 PF_TTL = (("/coins/boards/", 5.0), ("/candles/", 10.0), ("/trades/", 0.9))
 
 
+# pozycje (bot, mint, wejscie) z fikcyjna wycena sprzedazy (Jupiter wielokrotnie powyzej rynku) - poza wynikami, zapis w 'void'
+_FAKE = "fikcyjna wycena sprzedaży (Jupiter: {}x powyżej cen transakcji w tej chwili)"
+VOID_POS = {("realpaper2-gradpartf-p0", "AaCiMZU1w13G43Q4u5PPJHDUrzc32a47TYbKSBG3Z5TM", 1796261689): _FAKE.format(7),
+            ("realpaper2-gradpartf-p1", "AaCiMZU1w13G43Q4u5PPJHDUrzc32a47TYbKSBG3Z5TM", 1796261666): _FAKE.format(7),
+            ("realpaper2-gradpartf-p1", "DVSjDY9ngx3h9n1yixKgczAfy21qmVoVz9XMLCFJLDiY", 1796262841): _FAKE.format(6)}
+
+
 def group(mint):
     """pump.fun (adres ...pump) albo inny launchpad - osobne wyniki."""
     return "pump" if mint.endswith("pump") or mint in PUMP_MINTS else "inne"
@@ -120,6 +127,14 @@ class LiveBot(GradBot):
         for k, v in (("failed", []), ("retry", []), ("blocked", 0), ("buys", []), ("pending", [])):
             lv.setdefault(k, v)
         self.lv = lv
+        name = getattr(a, "name", None)
+        for s in self.strats:
+            why = lambda p: VOID_POS.get((name, p["mint"], p.get("entry_ts")))  # noqa: E731
+            bad = [p for p in s.st["closed"] if why(p)]
+            if bad:
+                s.st["closed"] = [p for p in s.st["closed"] if not why(p)]
+                s.st.setdefault("void", []).extend({"mint": p["mint"], "entry_ts": p["entry_ts"], "why": why(p),
+                                                    "pnl_usd": (p.get("live") or {}).get("pnl_usd")} for p in bad)
         for s in self.strats:  # monety pump.fun bez koncowki "pump" z zapisanych pozycji (po restarcie)
             PUMP_MINTS.update(p["mint"] for p in s.st["open"] if (p.get("live") or {}).get("group") == "pump")
         self.balance = (0.0, None)
