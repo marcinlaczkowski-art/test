@@ -95,3 +95,31 @@ def dip_entry(mp, r=0.5, bounce=0.01, min_swings=4):
     if mp["price"] > mp["last_high"] * (1 - 0.3 * mp["typ_drop"]):
         return False, "odbicie za wysoko — znów przy szczycie"
     return True, f"dołek wahnięcia: −{mp['fell']:.0%} od szczytu (typowo −{mp['typ_drop']:.0%}), odbicie +{mp['from_low']:.0%}, wyższe dołki"
+
+
+def osc_signal(bars, th=0.07, min_rise=0.12, min_swings=6, low_part=0.25, bounce=0.02, stop_below=0.07):
+    """Falowanie (bot DOJRZAŁE — falowanie): ostatnie 3 h swiec 1 min. (sygnal albo None, powod).
+    Moneta faluje: >= min_swings potwierdzonych wahniec >= th, typowy wzrost (mediana 4 ostatnich dolek->szczyt) >= min_rise.
+    Kupno: cena w dolnej czesci zakresu 3 h (<= dolek + low_part x zakres) i odbicie >= bounce od dolka 5 min.
+    Plan: cel o1 = cena x (1 + 0,6 x typowy wzrost), cel o2 = 75% zakresu, wyjscie dolem = dolek zakresu - stop_below."""
+    if not bars or len(bars) < 60:
+        return None, "za mało świec"
+    win = bars[-180:]
+    piv, _d, _e = zigzag(win, th)
+    rises = [c[1] / a[1] - 1 for a, c in zip(piv, piv[1:]) if a[0] == "L" and c[0] == "H"]
+    if len(piv) < min_swings or not rises:
+        return None, f"za mało wahnięć ({len(piv)} < {min_swings})"
+    typ = S.median(rises[-4:])
+    if typ < min_rise:
+        return None, f"wahnięcia za małe (typowo +{typ:.0%} < +{min_rise:.0%})"
+    hi, lo = max(b[1] for b in win), min(b[2] for b in win)
+    c, rng = win[-1][3], hi - lo
+    pos = (c - lo) / rng if rng > 0 else 1.0
+    if pos > low_part:
+        return None, f"cena w {pos:.0%} zakresu — czekam na dolną część (≤ {low_part:.0%})"
+    low5 = min(b[2] for b in win[-5:])
+    if c < low5 * (1 + bounce):
+        return None, "dolna część zakresu — czekam na odbicie"
+    return {"price": c, "lo": lo, "hi": hi, "typ_rise": typ, "swings": len(piv), "pos": pos,
+            "tp1": c * (1 + 0.6 * typ), "tp2": lo + 0.75 * rng, "stop": lo * (1 - stop_below)}, \
+        f"falowanie: {len(piv)} wahnięć, typowo +{typ:.0%}, cena w {pos:.0%} zakresu 3 h, odbicie od dołka"

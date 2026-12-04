@@ -48,7 +48,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from tools.hold_bot import PF, log, net_return  # noqa: E402
 from tools.pop_bot import PopBot, board_coins, parser as pop_parser  # noqa: E402
-from tools.swing import dip_entry, swing_map  # noqa: E402
+from tools.swing import dip_entry, osc_signal, swing_map  # noqa: E402
 from tools.trend import candles_to_bars  # noqa: E402
 
 BOARDS = (("Popularne", f"{PF}/coins/boards/trending"), ("Najwięksi gracze", f"{PF}/coins/boards/movers"))
@@ -56,6 +56,9 @@ MATURE_STRATEGIES = {
     # od 4.12: bez stop-lossa i bez limitu 3 h - trzymanie do tygodnia, potem decyzja uzytkownika na stronie (trzymaj +7 dni / zamknij)
     "w1": {"name": "ruchomy cel −15% od szczytu, bez stop-lossa, tydzień + decyzja", "trail": 0.15, "reentry": False},
     "w2": {"name": "ruchomy cel −20% od szczytu, bez stop-lossa, tydzień + decyzja", "trail": 0.20, "reentry": False},
+    # bot DOJRZAŁE — falowanie (--osc): cele i wyjscie dolem z planu sygnalu (osc_exits), limit czasu z --max-hold-h
+    "o1": {"name": "falowanie: cel +0,6× typowego wzrostu, wyjście 7% pod zakresem, najpóźniej 2 h", "trail": 0, "reentry": False},
+    "o2": {"name": "falowanie: cel 75% zakresu 3 h, wyjście 7% pod zakresem, najpóźniej 2 h", "trail": 0, "reentry": False},
 }
 DEX = "https://api.dexscreener.com/latest/dex/tokens/"  # plynnosc pul (wszystkie sieci, bez klucza, limit 300/min)
 DECISIONS = "{}_DECISIONS.jsonl"  # zlecenia ze strony (tools/live_config_server.py): {"strategy", "mint", "entry_ts", "action": hold|close}
@@ -157,6 +160,13 @@ class MatureBot(PopBot):
                                f"{a.dip_r:.0%} typowego spadku, wyższe dołki, odbicie ≥ {a.dip_bounce:.0%}, cena nie przy szczycie fali, trend 1 min rosnący "
                                f"(EMA 5 > EMA 20); ta sama moneta najwyżej raz na 2 h; bez stop-lossa; po {a.decide_after_h / 24:g} dniach decyzja na stronie; "
                                f"koszt {a.cost:.0%}/stronę" + (self.ENTRY_RULE.split("; dodatkowe wyjście")[1:] and "; dodatkowe wyjście" + self.ENTRY_RULE.split("; dodatkowe wyjście")[1] or ""))
+        self.osc_plan = self.st["board"].setdefault("osc_plan", {})  # mint -> plan sygnalu falowania (cele, wyjscie dolem)
+        if a.osc:
+            self.TITLE = "Bot DOJRZAŁE — falowanie"
+            self.ENTRY_RULE = (f"moneta z list Popularne / Największe ruchy starsza niż {a.min_age_h:g} h, MC ≥ ${a.min_mc / 1000:g}k, płynność ≥ ${a.min_liq_usd / 1000:g}k; "
+                               "FALOWANIE (świece 1 min, ostatnie 3 h): ≥ 6 wahnięć ≥ 7%, typowy wzrost ≥ 12%; kupno w dolnej ćwierci zakresu 3 h po odbiciu ≥ 2% "
+                               "od dołka 5 min; o1 — cel +0,6× typowego wzrostu, o2 — cel 75% zakresu; obie: sprzedaż 7% pod dołkiem zakresu "
+                               f"(zakres pękł) albo najpóźniej po {a.max_hold_h:g} h; koszt {a.cost:.0%}/stronę; ta sama moneta najwyżej raz na 2 h")
         if a.wave:
             self.TITLE = "Bot DOJRZAŁE — fale (trend 1 min)"
             self.ENTRY_RULE += ("; TREND: wybicie tylko przy rosnącym trendzie 1 min (EMA 5 > EMA 20); po wzmożonym ruchu (zakres ≥ 40%, obrót 15 min "
@@ -166,6 +176,7 @@ class MatureBot(PopBot):
     def step(self):
         self.decisions()
         super().step()
+        self.osc_exits()
         self.liq_exits()
         self.peak_exits()
         self.mark_decide()
@@ -206,6 +217,29 @@ class MatureBot(PopBot):
         if liq < self.a.min_liq_usd:
             return False, f"płynność ${liq / 1000:.1f}k < ${self.a.min_liq_usd / 1000:g}k"
         return True, liq
+
+    def osc_exits(self):
+        """--osc: cel (o1/o2) i wyjscie dolem z planu sygnalu; limit czasu - w update_positions (max_hold_h)."""
+        if not self.a.osc:
+            return
+        held = set()
+        for s in self.strats:
+            for p in list(s.st["open"]):
+                held.add(p["mint"])
+                plan = self.osc_plan.get(p["mint"])
+                if "osc" not in p and plan:
+                    p["osc"] = {"tp": plan["tp1"] if s.key == "o1" else plan["tp2"], "stop": plan["stop"]}
+                o, last = p.get("osc"), p.get("last")
+                if not o or not last:
+                    continue
+                if not hasattr(s, "just_closed"):
+                    s.just_closed = set()
+                if last >= o["tp"]:
+                    s.close(p, last, "cel falowania")
+                elif last <= o["stop"]:
+                    s.close(p, last, "zakres pękł (7% pod dołkiem 3 h)")
+        for m in [m for m, v in self.osc_plan.items() if m not in held and time.time() - v.get("ts", 0) > 3 * 3600]:
+            del self.osc_plan[m]
 
     def liq_exits(self):
         """Otwarte pozycje: co --liq-check-s s plynnosc puli; ponizej --exit-liq-usd - zamkniecie (ponizej DEAD_LIQ wynik -100%)."""
@@ -331,7 +365,13 @@ class MatureBot(PopBot):
                 if not ok_l:
                     why.append(lw)
             sig = None
-            if self.a.dip_all:  # bez wybicia: od razu mapa ruchu i dolek wahniecia przy rosnacym trendzie 1 min
+            if self.a.osc:  # falowanie: bez wybicia, sygnal z mapy wahniec 1 min
+                plan = None
+                if not why:
+                    plan, owhy = osc_signal(self.m1(ch, m))
+                    if not plan:
+                        why.append(owhy)
+            elif self.a.dip_all:  # bez wybicia: od razu mapa ruchu i dolek wahniecia przy rosnacym trendzie 1 min
                 dwhy = None
                 if not why:
                     m1 = self.m1(ch, m)
@@ -346,7 +386,7 @@ class MatureBot(PopBot):
                         why.append(dwhy)
             else:
                 sig = None if why else breakout(self.bars(ch, m), self.a.quiet_range, self.a.breakout, self.a.vol_x, self.a.min_vol_usd)
-            if not why and not sig and not self.a.dip_all:
+            if not why and not sig and not self.a.dip_all and not self.a.osc:
                 why.append("brak wybicia po ciszy")
             if self.a.wave and not why:
                 m1 = self.m1(ch, m)
@@ -367,6 +407,11 @@ class MatureBot(PopBot):
                 self.st["board"]["dips"][m] = {"chain": ch, "symbol": sym, "ts": int(now),
                                                "reason": f"wybicie +{sig['up']:.0%} po ciszy {sig['quiet']:.0%}"}
                 watch[-1].update(buy=False, why_not=["wybicie — obserwuję, kupno na dołku wahnięcia"])
+                continue
+            if not why and self.a.osc:
+                last[m] = int(now)
+                self.osc_plan[m] = {**plan, "ts": int(now)}
+                out.append({"mint": m, "chain": ch, "symbol": sym, "reason": f"{name} #{rank}, {age_h / 24:.1f} dnia, MC ${mc / 1000:.0f}k: {owhy}"})
                 continue
             if not why and self.a.dip_all:
                 last[m] = int(now)
@@ -448,6 +493,7 @@ def parser():
     ap.add_argument("--min-liq-usd", type=float, default=0.0, help="kupno tylko przy plynnosci puli >= tyle USD (0 = bez)")
     ap.add_argument("--exit-liq-usd", type=float, default=0.0, help="zamkniecie pozycji, gdy plynnosc puli spadnie ponizej tyle USD (0 = bez)")
     ap.add_argument("--liq-check-s", type=float, default=300.0, help="co ile s sprawdzamy plynnosc otwartych pozycji")
+    ap.add_argument("--osc", action="store_true", help="falowanie: kupno w dolnej czesci zakresu 3 h monet stale falujacych (strategie o1,o2)")
     ap.add_argument("--dip-all", action="store_true", help="bez wybicia: kazda dojrzala moneta z list oceniana mapa ruchu, kupno na dolku przy trendzie 1 min w gore")
     ap.add_argument("--dip-watch-h", type=float, default=3.0, help="jak dlugo obserwujemy monete po wybiciu")
     ap.add_argument("--swing-th", type=float, default=0.07, help="minimalne wahniecie (zygzak) w mapie ruchu")
