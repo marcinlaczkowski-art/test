@@ -3,15 +3,15 @@
 # - radar: coins rising / holding right now (Solana + Elysium) - the site root.
 # - livepart: gradpart p1 decisions executed for real ($5) through Jupiter - dry run (quotes only) unless enabled.
 # - realpaper: realistic simulation (Jupiter quotes, 5 s delay, fees) of all 12 fresh-PumpSwap strategies, with Meteora liquidity rules.
-# - realpaper2: the same simulation WITHOUT the liquidity rules (no min pool SOL, no exit on SOL outflow) - for comparison.
-# - realpaper3: realpaper2 + rejects coins with blacklisted creator/early buyers (Bot V3 wallet memory).
+# - realpaper2 (OFF since 4.12 - API load; code kept): the same simulation WITHOUT the liquidity rules (no min pool SOL, no exit on SOL outflow) - for comparison.
+# - realpaper3 (OFF since 4.12): realpaper2 + rejects coins with blacklisted creator/early buyers (Bot V3 wallet memory).
 # - v3sim: Bot V3 simulation (fast post-migration entries, wallet filters, dump-watch exits, capital protection).
 # - v3sim2: Bot V3 without the blacklist filter (comparison).
 # - v3sim50: Bot V3 + skip coins where one wallet holds >= 50% of supply (comparison).
-# - signalhub + realhub: shared signal list and a realpaper copy that decides on it (all strategies at the same moment).
-# - maturebot: paper bot for coins >= 24 h old - breakout after a quiet 2 h (Popular + Movers boards, all chains).
-# - maturewave: maturebot + 1-min trend filter; tracks coins after a surge and buys the next wave.
+# - maturebot (OFF since 4.12): paper bot for coins >= 24 h old - breakout after a quiet 2 h (Popular + Movers boards, all chains).
+# - maturewave (OFF since 4.12): maturebot + 1-min trend filter; tracks coins after a surge and buys the next wave.
 # - maturedip: maturebot, but a breakout goes on a watchlist and is bought at a swing low (movement map).
+# - signalhub + realhub (OFF since 4.12): shared signal list and a realpaper copy on it - tools/signal_hub.py, --hub-file.
 # - curvesim: bonding-curve simulation - entries when a pump.fun curve crosses 30/45/60/70 SOL.
 # - recorder: research data (all migrations + launch sample, full tapes with wallets; second tape up to 2.5 h after migration).
 # - pathrec: bot decisions + Jupiter executable prices of assessed coins + daily export pack (/live/export/).
@@ -100,81 +100,6 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
-  # Shared signal list: one process reads the graduated board every 3 s (pools + 1-min candles of fresh Solana migrations)
-  # and writes hub_graduated.json; bots with --hub-file decide on the same read at the same moment.
-  signalhub:
-    build:
-      context: .
-      dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/signal_hub.py", "--dir", "/data/paper"]
-    restart: unless-stopped
-    volumes:
-      - /opt/pumpfun-data:/data
-    mem_limit: 128m
-    cpus: 0.2
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
-  # Copy of realpaper fed by the shared signal list (same strategies, filters, execution and T2 exit) - comparison.
-  realhub:
-    build:
-      context: .
-      dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/live_bot.py", "--dir", "/data/paper", "--runner-name", "realhub", "--static-profiles", "all", "--dump-exit-t2",
-              "--hub-file", "/data/paper/hub_graduated.json"]
-    restart: unless-stopped
-    environment:
-      - SOLANA_RPC=${SOLANA_RPC:-}
-      - JUP_API_KEY=${JUP_API_KEY:-}
-    volumes:
-      - /opt/pumpfun-data:/data
-    mem_limit: 192m
-    cpus: 0.3
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
-  # Second realistic simulation WITHOUT the liquidity rules for coins outside pump.fun (no min SOL in pool, no exit on SOL
-  # outflow) - shows whether the "risky" Meteora coins pay more without the protection. Quotes a bit less often (Jupiter limit).
-  realpaper2:
-    build:
-      context: .
-      dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/live_bot.py", "--dir", "/data/paper", "--runner-name", "realpaper2", "--static-profiles", "all",
-              "--min-pool-sol", "0", "--liq-drop-exit", "0", "--quote-every-s", "6"]
-    restart: unless-stopped
-    environment:
-      - SOLANA_RPC=${SOLANA_RPC:-}
-      - JUP_API_KEY=${JUP_API_KEY:-}
-    volumes:
-      - /opt/pumpfun-data:/data
-    mem_limit: 192m
-    cpus: 0.3
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
-  # Third realistic simulation: realpaper2 (no liquidity rules) + rejects coins whose creator or >= 2 of the first 20 buyers are on
-  # the Bot V3 blacklist (dumpers, early sellers before the bottom, rigged-launch wallets).
-  realpaper3:
-    build:
-      context: .
-      dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/live_bot.py", "--dir", "/data/paper", "--runner-name", "realpaper3", "--static-profiles", "all",
-              "--min-pool-sol", "0", "--liq-drop-exit", "0", "--quote-every-s", "6", "--blacklist", "1"]
-    restart: unless-stopped
-    environment:
-      - SOLANA_RPC=${SOLANA_RPC:-}
-      - JUP_API_KEY=${JUP_API_KEY:-}
-    volumes:
-      - /opt/pumpfun-data:/data
-    mem_limit: 192m
-    cpus: 0.3
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
   # Bot V3 (simulation only): entries 2-8 s / 30-45 s after migration with wallet filters, dump-watch exits, capital protection.
   v3sim:
     build:
@@ -225,38 +150,6 @@ services:
       - /opt/pumpfun-data:/data
     mem_limit: 192m
     cpus: 0.3
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
-  # Mature-coin bot (paper only): coins >= 24 h old from the Popular + Movers boards (all chains); buys a breakout after a quiet 2 h
-  # (range <= 15%, close >= +8% above the quiet high, 15-min volume >= 3x average). Prices from the pump.fun API, 2% cost per side.
-  maturebot:
-    build:
-      context: .
-      dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/mature_bot.py", "--dir", "/data/paper"]
-    restart: unless-stopped
-    volumes:
-      - /opt/pumpfun-data:/data
-    mem_limit: 128m
-    cpus: 0.2
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
-  # Mature-coin bot with 1-min trend: no entry while the 1-min trend falls; after a surge + downtrend it tracks the coin (6 h)
-  # and buys the next wave. Same boards, exits and costs as maturebot (comparison).
-  maturewave:
-    build:
-      context: .
-      dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/mature_bot.py", "--dir", "/data/paper", "--wave", "--name", "maturewave", "--board-every", "60"]
-    restart: unless-stopped
-    volumes:
-      - /opt/pumpfun-data:/data
-    mem_limit: 128m
-    cpus: 0.2
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
