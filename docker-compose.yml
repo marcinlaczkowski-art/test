@@ -7,6 +7,7 @@
 # - realpaper: realistic simulation (Jupiter quotes, 5 s delay, fees) of all 12 fresh-PumpSwap strategies, with Meteora liquidity rules.
 # - realpump: realpaper that buys only pump.fun coins (no Meteora).
 # - reallate: realpaper that enters only 10-30 min after migration.
+# - real2min: realpaper where every strategy sells at the latest 2 min after the buy.
 # - realpaper2 (OFF since 4.12 - API load; code kept): the same simulation WITHOUT the liquidity rules (no min pool SOL, no exit on SOL outflow) - for comparison.
 # - realpaper3 (OFF since 4.12): realpaper2 + rejects coins with blacklisted creator/early buyers (Bot V3 wallet memory).
 # - v3sim: Bot V3 simulation (fast post-migration entries, wallet filters, dump-watch exits, capital protection).
@@ -17,6 +18,7 @@
 # - maturedip: maturebot, but a breakout goes on a watchlist and is bought at a swing low (movement map).
 # - signalhub + realhub (OFF since 4.12): shared signal list and a realpaper copy on it - tools/signal_hub.py, --hub-file.
 # - curvesim: bonding-curve simulation - entries when a pump.fun curve crosses 30/45/60/70 SOL.
+# - curve98: the same bonding-curve simulation, entry when the curve crosses 98% progress (just before migration).
 # - recorder: research data (all migrations + launch sample, full tapes with wallets; second tape up to 2.5 h after migration).
 # - pathrec: bot decisions + Jupiter executable prices of assessed coins + daily export pack (/live/export/).
 # - pricestream: per-second prices of watched Solana coins from a Solana node (push, no polling) + tick recording for replay.
@@ -127,6 +129,25 @@ services:
       context: .
       dockerfile: Dockerfile.paper
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/live_bot.py", "--dir", "/data/paper", "--runner-name", "realpaper", "--static-profiles", "all", "--dump-exit-t2"]
+    restart: unless-stopped
+    environment:
+      - PF_BASE=http://pfproxy:8095
+      - SOLANA_RPC=${SOLANA_RPC:-}
+      - JUP_API_KEY=${JUP_API_KEY:-}
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 192m
+    cpus: 0.3
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Copy of realpaper where every strategy sells at the latest 2 min after the buy (half of the >=-30% dumps come later) - comparison.
+  real2min:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/live_bot.py", "--dir", "/data/paper", "--runner-name", "real2min", "--static-profiles", "all", "--dump-exit-t2", "--force-max-hold-min", "2"]
     restart: unless-stopped
     environment:
       - PF_BASE=http://pfproxy:8095
@@ -264,6 +285,25 @@ services:
       context: .
       dockerfile: Dockerfile.paper
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/curve_bot.py", "--dir", "/data/paper"]
+    restart: unless-stopped
+    environment:
+      - PF_BASE=http://pfproxy:8095
+      - SOLANA_RPC=${SOLANA_RPC:-}
+      - JUP_API_KEY=${JUP_API_KEY:-}
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 192m
+    cpus: 0.3
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Curve bot variant: entry at 98% of the pump.fun bonding curve (LP of the PumpSwap pool is always burned at migration).
+  curve98:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/curve_bot.py", "--dir", "/data/paper", "--name", "curve98", "--progress-entry", "98"]
     restart: unless-stopped
     environment:
       - PF_BASE=http://pfproxy:8095
