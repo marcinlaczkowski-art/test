@@ -5,6 +5,7 @@
 # - radar: coins rising / holding right now (Solana + Elysium) - the site root.
 # - livepart: gradpart p1 decisions executed for real ($5) through Jupiter - dry run (quotes only) unless enabled.
 # - realpaper: realistic simulation (Jupiter quotes, 5 s delay, fees) of all 12 fresh-PumpSwap strategies, with Meteora liquidity rules.
+# - realpump: realpaper that buys only pump.fun coins (no Meteora).
 # - realpaper2 (OFF since 4.12 - API load; code kept): the same simulation WITHOUT the liquidity rules (no min pool SOL, no exit on SOL outflow) - for comparison.
 # - realpaper3 (OFF since 4.12): realpaper2 + rejects coins with blacklisted creator/early buyers (Bot V3 wallet memory).
 # - v3sim: Bot V3 simulation (fast post-migration entries, wallet filters, dump-watch exits, capital protection).
@@ -125,6 +126,26 @@ services:
       context: .
       dockerfile: Dockerfile.paper
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/live_bot.py", "--dir", "/data/paper", "--runner-name", "realpaper", "--static-profiles", "all", "--dump-exit-t2"]
+    restart: unless-stopped
+    environment:
+      - PF_BASE=http://pfproxy:8095
+      - SOLANA_RPC=${SOLANA_RPC:-}
+      - JUP_API_KEY=${JUP_API_KEY:-}
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 192m
+    cpus: 0.3
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Copy of realpaper that buys only pump.fun coins (no Meteora / other launchpads): liquidity-outflow rugs on Meteora
+  # cost realpaper -$5.5k on 1357 positions by 4.12 - comparison.
+  realpump:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/live_bot.py", "--dir", "/data/paper", "--runner-name", "realpump", "--static-profiles", "all", "--dump-exit-t2", "--force-pump-only"]
     restart: unless-stopped
     environment:
       - PF_BASE=http://pfproxy:8095

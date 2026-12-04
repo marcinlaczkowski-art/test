@@ -695,7 +695,7 @@ class LiveRunner:
                 setattr(a, k, v)
             a.name, a.strategies, a.max_open = self.bot_name(pid), prof["strategy"], 1000  # limit otwartych - lacznie, w buy_block
             a.stake = self.cfg["stake"]
-            a.pump_only = self.cfg.get("pump_only", True)
+            a.pump_only = self.cfg.get("pump_only", True) or getattr(self.a, "force_pump_only", False)
             if prof.get("engine") == "v3":
                 from tools.live_v3 import LiveV3Bot  # tu, nie na gorze - v3_bot importuje ten modul
                 self.bots[pid] = LiveV3Bot(self.dir, a, get=self.get, alerts=self.alerts, executor=self.ex, runner=self, profile=pid,
@@ -952,6 +952,8 @@ def parser():
     ap.add_argument("--min-pool-sol", type=float, default=10.0, help="monety spoza pump.fun: min. SOL w puli przy kupnie (0 = bez)")
     ap.add_argument("--liq-drop-exit", type=float, default=0.40,
                     help="monety spoza pump.fun: sprzedaz calosci, gdy SOL w puli spadnie o tyle od maksimum w trakcie pozycji (0 = bez)")
+    ap.add_argument("--force-pump-only", action="store_true",
+                    help="tylko monety pump.fun (bez Meteory i innych launchpadow) niezaleznie od ustawien na stronie (symulacja realpump)")
     ap.add_argument("--dump-exit-t2", action="store_true",
                     help="wyjscie przed zrzutem T2: >= 3 z 10 najwiekszych kupujacych sprzed wejscia sprzedaje w 15 s (wszystkie strategie)")
     ap.add_argument("--dump-check-s", type=float, default=6.0, help="co ile s sprawdzamy zrzut T2 dla otwartej pozycji")
