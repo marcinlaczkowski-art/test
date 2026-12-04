@@ -411,6 +411,9 @@ class V3Bot:
             if want:
                 self.refresh_trades(c)
             for e, lo, hi in (("A", 2, 8), ("B", 30, 45)):
+                if hi < age <= hi + 120 and e not in c["done"] and e not in c.setdefault("missed", set()) and hasattr(self, "perf"):
+                    c["missed"].add(e)  # okno przegapione (wolny cykl albo moneta zobaczona za pozno)
+                    self.perf["missed"][e] += 1
                 if lo <= age <= hi and e not in c["done"]:
                     c["done"].add(e)
                     why = self.entry_check(c, e, now)
@@ -814,7 +817,7 @@ class V3Bot:
                           "why_not": why or (["czekam na 2/30 s po migracji"] if not c["why"] else []), "pool": c["pool"], "complete": True})
         return {"updated_at_ms": int(now * 1000), "mode": "NA SUCHO", "started": self.st["started"], "bot": self.NAME, "title": "Bot V3" + (" — bez czarnej listy" if getattr(self.a, "no_blacklist", False) else "")
                 + (f"-{self.a.max_holder_share * 100:.0f} — bez monet z jednym portfelem ≥ {self.a.max_holder_share:.0%} podaży" if getattr(self.a, "max_holder_share", 0) > 0 else ""),
-                "dump_wallets": getattr(self, "dumpers", []),
+                "dump_wallets": getattr(self, "dumpers", []), "perf": getattr(self, "perf", None),
                 "prereg": {"primary": list(PRIMARY), "text": "porównanie pierwotne: BR (z wyjściem przed zrzutem) vs BR0 (bez), łącznie pump.fun + inne; "
                            "pierwsza pełna doba = wybór wariantów, druga doba = holdout (bez zmian parametrów)"},
                 "entry_rule": "wszystkie migracje Solany • wejścia A (2–8 s) i B (+30 s) • filtry portfeli • wyjście przed zrzutem"
@@ -887,12 +890,18 @@ class V3Bot:
             self.dumpers = top_dumpers([DETAILS, self.dir / "dump_wallets.json"])
             if n:
                 log(f"[{self.NAME}] czarna lista: +{n} wpisow z nagranych danych")
-        self.board(now)
-        self.candidates(now)
-        self.run_queue(now)
-        self.manage(now)
-        self.dips(now)
-        self.run_queue(now)
+        pf = getattr(self, "perf", None) or {"steps": 0, "slow": 0, "max_s": 0.0, "phase_max": {}, "missed": {"A": 0, "B": 0}, "since": int(now)}
+        self.perf = pf
+        t_all = time.time()
+        for name, fn in (("lista", lambda: self.board(now)), ("wejścia", lambda: self.candidates(now)), ("kolejka", lambda: self.run_queue(now)),
+                         ("pozycje", lambda: self.manage(now)), ("dołki", lambda: self.dips(now)), ("kolejka2", lambda: self.run_queue(now))):
+            t = time.time()
+            fn()
+            pf["phase_max"][name] = round(max(pf["phase_max"].get(name, 0.0), time.time() - t), 2)
+        dt = time.time() - t_all
+        pf["steps"] += 1
+        pf["slow"] += dt > 10  # cykl > 10 s - okno B (30-45 s) moze zostac przegapione
+        pf["max_s"], pf["last_s"] = round(max(pf["max_s"], dt), 2), round(dt, 2)
         self.save(now)
 
     def run(self):

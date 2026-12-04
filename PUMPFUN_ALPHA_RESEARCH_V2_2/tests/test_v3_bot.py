@@ -428,3 +428,11 @@ def test_v3_50_blocks_coin_with_dominant_wallet(tmp_path):
         assert b.mem_ro and not (d / "wallet_memory.json").exists()  # kopia czyta pamiec Bota V3, nie zapisuje
     s = json.loads((tmp_path / "0.2" / "v3sim50_summary.json").read_text(encoding="utf-8"))
     assert s["title"].startswith("Bot V3-50") and "≥ 50% podaży" in s["entry_rule"]
+
+
+def test_perf_counters_in_summary(tmp_path):
+    clk = Clock()
+    b = V3Bot(tmp_path, parser().parse_args(["--dir", str(tmp_path)]), get=Market().get, executor=Ex(), clock=clk)
+    b.step()
+    s = json.loads((tmp_path / "v3sim_summary.json").read_text(encoding="utf-8"))
+    assert s["perf"]["steps"] == 1 and set(s["perf"]["missed"]) == {"A", "B"} and "pozycje" in s["perf"]["phase_max"]
