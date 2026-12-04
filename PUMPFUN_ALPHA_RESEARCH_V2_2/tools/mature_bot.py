@@ -22,8 +22,14 @@ Wariant z trendem (usluga maturewave, --wave): swiece 1 min (15 s sa w cienkich 
     obrot 5 min >= 2x sredni z ostatniej godziny i >= $100 -> kupno.
   Test (154 monety, swiece 1 min): kolejna fala dodatnia we wszystkich 8 ustawieniach (mediana +2,3%/transakcje), ale bez 3 najlepszych ok. 0.
 
+Wariant "dolki" (usluga maturedip, --dip-entry): wybicie nie jest kupowane - moneta trafia na obserwowane (do --dip-watch-h, 3 h)
+i bot kupuje dopiero na dolku wahniecia wg mapy ruchu (tools/swing.py, swiece 1 min, wahniecia >= 7%): spadek od ostatniego
+szczytu >= 0,5 x typowy spadek, wyzsze dolki, odbicie >= 1%, cena nie przy szczycie fali. Test tej logiki (154 monety, 40 wejsc):
+sr. +1,9%/transakcje (mediana -5%), stop-loss 35% (wejscie od razu na wybiciu: +8,2%, stop 20%) - wariant na zyczenie, do porownania na nowych danych.
+
   python tools/mature_bot.py --dir paper_trading
   python tools/mature_bot.py --dir paper_trading --wave --name maturewave
+  python tools/mature_bot.py --dir paper_trading --dip-entry --name maturedip
 """
 import sys
 import time
@@ -33,6 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from tools.hold_bot import PF, log  # noqa: E402
 from tools.pop_bot import PopBot, board_coins, parser as pop_parser  # noqa: E402
+from tools.swing import dip_entry, swing_map  # noqa: E402
 from tools.trend import candles_to_bars  # noqa: E402
 
 BOARDS = (("Popularne", f"{PF}/coins/boards/trending"), ("Najwięksi gracze", f"{PF}/coins/boards/movers"))
@@ -116,6 +123,13 @@ class MatureBot(PopBot):
         self.st["board"].setdefault("last_sig", {})
         self.st["board"].setdefault("waves", {})  # mint -> {chain, symbol, ts, peak}: sledzone po wzmozonym ruchu
         self.m1_cache = {}
+        self.st["board"].setdefault("dips", {})  # mint -> {chain, symbol, ts, reason}: obserwowane po wybiciu (wariant dolki)
+        self.maps = []
+        if a.dip_entry:
+            self.TITLE = "Bot DOJRZAŁE — dołki (mapa ruchu)"
+            self.ENTRY_RULE += (f"; DOŁKI: wybicie nie jest kupowane — moneta trafia na obserwowane do {a.dip_watch_h:g} h; kupno dopiero na dołku "
+                                f"wahnięcia wg mapy ruchu (świece 1 min, wahnięcia ≥ {a.swing_th:.0%}): spadek od ostatniego szczytu ≥ "
+                                f"{a.dip_r:.0%} typowego spadku, wyższe dołki, odbicie ≥ {a.dip_bounce:.0%}, cena nie przy szczycie fali")
         if a.wave:
             self.TITLE = "Bot DOJRZAŁE — fale (trend 1 min)"
             self.ENTRY_RULE += ("; TREND: wybicie tylko przy rosnącym trendzie 1 min (EMA 5 > EMA 20); po wzmożonym ruchu (zakres ≥ 40%, obrót 15 min "
@@ -153,7 +167,7 @@ class MatureBot(PopBot):
         last = self.st["board"]["last_sig"]
         if not coins:
             log("listy puste albo niedostepne - tylko sledzone monety")
-            return self.wave_entries(self.st["board"]["waves"], last, now, set()) if self.a.wave else []
+            return (self.wave_entries(self.st["board"]["waves"], last, now, set()) if self.a.wave else []) + (self.dip_entries(now) if self.a.dip_entry else [])
         self.st["board"]["ts"] = int(now)
         for k in [k for k, v in last.items() if now - v > 48 * 3600]:
             del last[k]
@@ -184,6 +198,12 @@ class MatureBot(PopBot):
             watch.append({"rank": rank, "mint": m, "chain": ch, "symbol": sym, "age_h": round(age_h, 1), "mc": mc,
                           "vol_1h": c.get("volume_1h_usd"), "holders": c.get("holder_count"), "list": name,
                           "signal": sig, "rise_1h": sig and sig["up"], "buy": not why, "why_not": why})
+            if not why and self.a.dip_entry:
+                last[m] = int(now)
+                self.st["board"]["dips"][m] = {"chain": ch, "symbol": sym, "ts": int(now),
+                                               "reason": f"wybicie +{sig['up']:.0%} po ciszy {sig['quiet']:.0%}"}
+                watch[-1].update(buy=False, why_not=["wybicie — obserwuję, kupno na dołku wahnięcia"])
+                continue
             if not why:
                 last[m] = int(now)
                 out.append({"mint": m, "chain": ch, "symbol": sym,
@@ -191,6 +211,8 @@ class MatureBot(PopBot):
                                       f"wybicie +{sig['up']:.0%}, obrót 15 min ${sig['vol']:.0f} ({sig['vol_x']:.1f}×)"})
         if self.a.wave:
             out += self.wave_entries(waves, last, now, {o["mint"] for o in out})
+        if self.a.dip_entry:
+            out += self.dip_entries(now)
         self.watch = sorted(watch, key=lambda w: (not w["buy"], w["rank"]))[:60]
         return out
 
@@ -215,8 +237,26 @@ class MatureBot(PopBot):
                             "reason": f"kolejna fala: {nw['from_peak']:.0%} od szczytu ruchu, wybicie +{nw['up']:.0%} nad 15 min, obrót 5 min ${nw['vol']:.0f}"})
         return out
 
+    def dip_entries(self, now):
+        """Obserwowane po wybiciu: mapa ruchu (swiece 1 min) i kupno na dolku wahniecia; obserwacja konczy sie po kupnie albo czasie."""
+        out, maps = [], []
+        dips = self.st["board"]["dips"]
+        for m, w in list(dips.items()):
+            if now - w["ts"] > self.a.dip_watch_h * 3600:
+                del dips[m]
+                continue
+            mp = swing_map(self.m1(w["chain"], m), self.a.swing_th)
+            ok, why = dip_entry(mp, self.a.dip_r, self.a.dip_bounce)
+            maps.append({"mint": m, "chain": w["chain"], "symbol": w["symbol"], "since": w["ts"], "signal": w["reason"],
+                         "map": mp, "buy": ok, "why": why})
+            if ok:
+                del dips[m]
+                out.append({"mint": m, "chain": w["chain"], "symbol": w["symbol"], "reason": f"{why} (po: {w['reason']})"})
+        self.maps = maps
+        return out
+
     def extra_summary(self):
-        return {**super().extra_summary(), "waves": [{"mint": m, **w} for m, w in self.st["board"]["waves"].items()]}
+        return {**super().extra_summary(), "waves": [{"mint": m, **w} for m, w in self.st["board"]["waves"].items()], "swing_map": self.maps}
 
 
 def parser():
@@ -230,6 +270,11 @@ def parser():
     ap.add_argument("--min-vol-usd", type=float, default=200.0, help="min. obrot ostatnich 15 min (USD)")
     ap.add_argument("--wave", action="store_true", help="trend 1 min: bez wejsc przy spadku, sledzenie i kupno w kolejnej fali")
     ap.add_argument("--wave-watch-h", type=float, default=6.0, help="jak dlugo sledzimy monete po wzmozonym ruchu")
+    ap.add_argument("--dip-entry", action="store_true", help="wybicie -> obserwowane, kupno na dolku wahniecia wg mapy ruchu")
+    ap.add_argument("--dip-watch-h", type=float, default=3.0, help="jak dlugo obserwujemy monete po wybiciu")
+    ap.add_argument("--swing-th", type=float, default=0.07, help="minimalne wahniecie (zygzak) w mapie ruchu")
+    ap.add_argument("--dip-r", type=float, default=0.5, help="spadek od szczytu jako czesc typowego spadku")
+    ap.add_argument("--dip-bounce", type=float, default=0.01, help="minimalne odbicie od dolka")
     return ap
 
 
