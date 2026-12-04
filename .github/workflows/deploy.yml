@@ -60,9 +60,14 @@ jobs:
           set -euo pipefail
           cd /opt/pumpfun
           test -d /opt/pumpfun-data || { echo "ERROR: /opt/pumpfun-data missing (paper-trading state volume)" >&2; exit 1; }
+          OLD_SHA=$(git rev-parse HEAD)
           git fetch origin main
           git checkout -q -B main "$DEPLOY_SHA"
           # Rebuilds/restarts only services whose image/config changed; the data volume is never touched.
           docker compose up -d --build --remove-orphans
+          # nginx.conf is a single-file bind mount: after git replaces the file the running container keeps the old one.
+          if git diff --name-only "$OLD_SHA" "$DEPLOY_SHA" | grep -q '^deploy/nginx.conf$'; then
+            docker compose up -d --force-recreate --no-deps web
+          fi
           docker compose ps
           REMOTE
