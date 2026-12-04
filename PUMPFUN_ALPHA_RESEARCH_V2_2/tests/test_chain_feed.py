@@ -67,7 +67,7 @@ def test_feed_serves_chain_trades_and_checks_api():
     clock[0] += 400
     f.request(MINT)
     assert f.st["match_n"] == 2 and f.st["match_ok"] == 1 and f.trusted()  # < 30 porownan - jeszcze bez oceny
-    f.st.update(match_n=100, match_ok=80)
+    f.recent.extend([0] * 20 + [1] * 80)
     assert not f.trusted()
 
 
@@ -84,3 +84,17 @@ def test_watch_expiry_and_unsubscribe():
     clock[0] += 300
     f.expire()
     assert "M2" in f.watch
+
+
+def test_non_sol_quote_pool_converted():
+    q_mint = "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh"
+    seed = [{"txId": "A", "eventIndex": 1, "blockTimeMs": 1, "side": "buy", "venue": "pump_amm", "pool": {"address": POOL},
+             "trader": {"address": "X"}, "valueNative": "2.24", "valueUsd": "150", "quote": {"id": q_mint, "decimals": 6},
+             "quoteAmount": {"raw": "100000000", "decimals": 6}, "baseAmount": {"raw": "1", "decimals": 6}}]
+    f = Feed("wss://x", "http://p", clock=lambda: 1796400200.0, http=lambda u, timeout=15: {"trades": seed})
+    f.request(MINT)
+    f.handle(json.dumps({"id": f"sub:{MINT}", "result": 7}))
+    f.handle(json.dumps({"params": {"subscription": 7, "result": {"value": {"signature": "S", "err": None,
+                                                                           "logs": [log(amm_ev(sol=4_384_111))]}}}}))  # 4,384111 jednostki
+    t = next(x for x in f.request(MINT)["trades"] if x["txId"] == "S")
+    assert abs(float(t["valueNative"]) - 4.384111 * 0.0224) < 1e-6 and t["quote"]["id"] == q_mint and t["quoteAmount"]["raw"] == "4384111"
