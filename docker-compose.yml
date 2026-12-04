@@ -31,7 +31,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/pf_proxy.py", "--port", "8095", "--rate", "4", "--burst", "10", "--feed", "http://chainfeed:8096"]
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/pf_proxy.py", "--port", "8095", "--rate", "3", "--burst", "8", "--cooldown-s", "8", "--feed", "http://chainfeed:8096"]
     restart: unless-stopped
     mem_limit: 128m
     cpus: 0.3

@@ -82,6 +82,7 @@ class Feed:
         self.subs = {}  # id subskrypcji wezla -> mint
         self.ops = collections.deque()  # ("sub", mint) / ("unsub", sub_id) - wykonywane w watku WebSocket
         self.sol_usd = 0.0
+        self.reseed_s = 900.0  # ponowne pobranie historii (kontrola zgodnosci) - rzadko, zeby nie obciazac pump.fun
         self.recent = collections.deque(maxlen=200)  # ostatnie porownania z API (1 = zgodna) - o zaufaniu decyduje biezaca zgodnosc
         self.st = {"requests": 0, "served": 0, "seeded": 0, "events": 0, "trades": 0, "unknown_pool": 0, "migrations": 0,
                    "reconnects": 0, "match_ok": 0, "match_n": 0, "mismatch_by": {}, "mismatch": [], "since": int(clock())}
@@ -130,7 +131,7 @@ class Feed:
             return False
         with self.lock:
             ok = n = 0
-            usd_sol = []
+            usd_sol, core_ok = [], []
             for t in rows:
                 key = (t.get("txId"), int(t.get("eventIndex") or 0))
                 mine = next((x for k, x in w["trades"].items() if k[0] == t.get("txId")), None)
@@ -143,6 +144,7 @@ class Feed:
                                              ("trader", mine["trader"]["address"] == (t.get("trader") or {}).get("address")),
                                              ("sol", abs(float(mine["valueNative"]) - sol_api) <= max(0.05 * sol_api, 1e-4))) if not good]
                     ok += not bad
+                    core_ok.append(not (set(bad) & {"side", "sol"}))  # portfel bywa inny przy zakupach przez posrednika (API: wspolny adres)
                     for f in bad:
                         self.st["mismatch_by"][f] = self.st["mismatch_by"].get(f, 0) + 1
                     if bad:
@@ -183,7 +185,7 @@ class Feed:
                         w["trades"][k] = to_trade(e, x["txId"], x["eventIndex"], self.sol_usd, w["quote"])
             self.st["match_ok"] += ok
             self.st["match_n"] += n
-            self.recent.extend([1] * ok + [0] * (n - ok))
+            self.recent.extend(1 if c else 0 for c in core_ok)
             w["seeded"] = self.clock()
             self.st["seeded"] += 1
         return True
@@ -198,7 +200,7 @@ class Feed:
         w = self.ensure(mint)
         with self.lock:
             w["last_req"] = self.clock()
-            need_seed = not w["seeded"] or self.clock() - w["seeded"] > 300
+            need_seed = not w["seeded"] or self.clock() - w["seeded"] > self.reseed_s
         if need_seed and not self.seed(mint, w):
             return None
         with self.lock:
