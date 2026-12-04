@@ -740,3 +740,25 @@ def test_force_pump_only_runner(tmp_path):
     a2 = parser().parse_args(["--dir", str(tmp_path / "x"), "--runner-name", "realx", "--static-profiles", "all"])
     (tmp_path / "x").mkdir()
     assert not LiveRunner(tmp_path / "x", a2, get=Market("/x").get, executor=FakeEx()).bot("gradbot:v0").a.pump_only
+
+
+
+def test_no_exit_decision_before_buy_fills(tmp_path):
+    m = Market("/coins/boards/graduated")
+    ex = SimEx(m)
+    a = parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--min-pool-sol", "0", "--sim-latency-s", "0.2", "--api-price-every", "0"])
+    b = LiveBot(tmp_path, a, get=m.get, alerts=Alerts(), executor=ex)
+    m.board, m.price["NEW"] = [("NEW", SOL, 3.0, "POOL1", 300)], 1.0
+    lim = b.lim
+    b.lim = lambda k: 1.0 if k == "max_entry_gap" else lim(k)  # bez limitu poslizgu - sprawdzamy sama kolejnosc decyzji
+    b.step()
+    s = b.strats[0]
+    p = s.st["open"][0]
+    m.board = []
+    m.price["NEW"] = 1.12  # cel +10% osiagniety zanim kupno sie wykonalo - bez sprzedazy i bez anulowania kupna
+    b.step()
+    assert s.st["open"] == [p] and not s.st["closed"] and p["live"]["pending_buy"]
+    time.sleep(0.25)
+    b.step()
+    lv = p["live"]
+    assert "pending_buy" not in lv and not lv.get("cancelled") and lv["sol_in"] > 0 and not s.st["closed"]  # kupione po cenie z chwili wykonania
