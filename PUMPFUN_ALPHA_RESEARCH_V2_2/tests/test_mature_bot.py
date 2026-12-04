@@ -273,3 +273,49 @@ def test_dip_all_buys_swing_low_without_breakout(tmp_path):
     assert "YOUNG" not in w and "szczyt" in w["TOP"]["why_not"][0]
     summ = json.loads((tmp_path / "maturedip2_summary.json").read_text(encoding="utf-8"))
     assert "BEZ warunku ciszy" in summ["entry_rule"] and any(x["mint"] == "TOP" for x in summ["swing_map"])
+
+
+class LiqMarket(Market):
+    def __init__(self):
+        super().__init__()
+        self.liq = {}
+
+    def get(self, url):
+        if "dexscreener" in url:
+            mint = url.rsplit("/", 1)[1]
+            return {"pairs": [{"baseToken": {"address": mint}, "priceUsd": str(self.price.get(mint, 1.0)), "liquidity": {"usd": self.liq[mint]}},
+                              {"baseToken": {"address": "OTHER"}, "priceUsd": "999", "liquidity": {"usd": 1e9}}]} if mint in self.liq else {"pairs": []}
+        return super().get(url)
+
+
+def test_liquidity_entry_filter_and_exit(tmp_path):
+    m = LiqMarket()
+    m.board = [("OLDUP", 72), ("THIN", 72)]
+    m.shape = {"OLDUP": (BREAK, VOLS), "THIN": (BREAK, VOLS)}
+    m.price = {"OLDUP": 1.15, "THIN": 1.15}
+    m.liq = {"OLDUP": 50000, "THIN": 4000}  # para innej monety (999, ogromna plynnosc) - pomijana
+    b = MatureBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--api-price-every", "0",
+                                                 "--min-liq-usd", "10000", "--exit-liq-usd", "3000", "--liq-check-s", "0"]), get=m.get, alerts=Alerts())
+    b.trend_ttl = 0
+    b.step()
+    assert all([p["mint"] for p in s.st["open"]] == ["OLDUP"] for s in b.strats)
+    assert "płynność $4.0k" in {x["mint"]: x for x in b.watch}["THIN"]["why_not"][0]
+    m.board, m.liq["OLDUP"] = [], 2000  # pula prawie pusta -> zamkniecie po ostatniej cenie
+    b.step()
+    c = b.strats[0].st["closed"][0]
+    assert not b.strats[0].st["open"] and c["reason"].startswith("brak płynności") and c["result"] > -0.2
+
+
+def test_dead_pool_is_total_loss(tmp_path):
+    m = LiqMarket()
+    m.board = [("OLDUP", 72)]
+    m.shape = {"OLDUP": (BREAK, VOLS)}
+    m.price = {"OLDUP": 1.15}
+    m.liq = {"OLDUP": 50000}
+    b = MatureBot(tmp_path, parser().parse_args(["--dir", str(tmp_path), "--board-every", "0", "--api-price-every", "0",
+                                                 "--min-liq-usd", "10000", "--exit-liq-usd", "3000", "--liq-check-s", "0"]), get=m.get, alerts=Alerts())
+    b.trend_ttl = 0
+    b.step()
+    m.board, m.liq["OLDUP"] = [], 20
+    b.step()
+    assert b.strats[0].st["closed"][0]["result"] < -0.99
