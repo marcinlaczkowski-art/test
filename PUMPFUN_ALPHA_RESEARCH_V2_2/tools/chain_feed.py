@@ -37,6 +37,10 @@ EV_PUMP, EV_BUY, EV_SELL = bytes.fromhex("bddb7fd34ee661ee"), bytes.fromhex("67f
 PUMPPORTAL = "wss://pumpportal.fun/api/data"
 
 
+OWN_VENUES = ("pump", "pump_amm")  # gieldy, ktorych zdarzenia odczytujemy z wezla
+FOREIGN_S = 3600.0  # monety z innych gield - tyle s bez obserwacji (potem ponowne sprawdzenie, np. po migracji)
+
+
 def decode_event(raw):
     """Zdarzenie z 'Program data' -> dict (venue, side, user, tok_raw, lamports, ts, pool, mint) albo None."""
     head = raw[:8]
@@ -79,6 +83,7 @@ class Feed:
         self.http = http or self.http_json
         self.lock = threading.Lock()
         self.watch = {}  # mint -> stan
+        self.foreign = {}  # mint -> czas: monety handlowane na innych gieldach (bez obserwacji)
         self.subs = {}  # id subskrypcji wezla -> mint
         self.ops = collections.deque()  # ("sub", mint) / ("unsub", sub_id) - wykonywane w watku WebSocket
         self.sol_usd = 0.0
@@ -129,6 +134,18 @@ class Feed:
         j = self.http(f"{self.pf_base}/trades/{CHAIN}/{mint}?limit=100&_nofeed=1")
         rows = (j or {}).get("trades") if isinstance(j, dict) else None
         if rows is None:
+            return False
+        venues = [t.get("venue") for t in rows[:20] if t.get("venue")]
+        if venues and venues[0] not in OWN_VENUES:
+            # moneta handlowana na innej gieldzie (Meteora, Raydium...) - zdarzen tych gield nie odczytujemy, a obce zdarzenie PumpSwap
+            # z trasy przez kilka pul (np. SOL -> inna moneta -> ta moneta) dawalo falszywa cene (Rings 5.12: -60%) -> pytamy pump.fun
+            with self.lock:
+                w["foreign"] = venues[0]
+                self.foreign[mint] = self.clock()
+                self.drop(mint)
+                if len(self.foreign) > 5000:
+                    self.foreign = {m: t for m, t in self.foreign.items() if self.clock() - t < FOREIGN_S}
+                self.st["foreign"] = self.st.get("foreign", 0) + 1
             return False
         with self.lock:
             ok = n = 0
@@ -198,8 +215,15 @@ class Feed:
     def request(self, mint, limit=100):
         """Transakcje monety (najnowsze pierwsze) w formacie pump.fun albo None (brak danych - posrednik pyta pump.fun)."""
         self.st["requests"] += 1
+        with self.lock:
+            if self.clock() - self.foreign.get(mint, -1e18) < FOREIGN_S:
+                return None  # inna gielda - posrednik pyta pump.fun (bez obserwacji i bez pobierania historii)
         w = self.ensure(mint)
         with self.lock:
+            if w.get("foreign"):
+                self.foreign[mint] = self.clock()
+                self.drop(mint)
+                return None
             w["last_req"] = self.clock()
             need_seed = not w["seeded"] or self.clock() - w["seeded"] > self.reseed_s
         if need_seed and not self.seed(mint, w):

@@ -98,3 +98,12 @@ def test_non_sol_quote_pool_converted():
                                                                            "logs": [log(amm_ev(sol=4_384_111))]}}}}))  # 4,384111 jednostki
     t = next(x for x in f.request(MINT)["trades"] if x["txId"] == "S")
     assert abs(float(t["valueNative"]) - 4.384111 * 0.0224) < 1e-6 and t["quote"]["id"] == q_mint and t["quoteAmount"]["raw"] == "4384111"
+
+
+def test_coin_on_foreign_venue_not_served_from_chain():
+    seed = [{"txId": "M", "eventIndex": 1, "blockTimeMs": 1, "side": "buy", "venue": "meteora_damm_v2", "pool": {"address": "MET"},
+             "trader": {"address": "X"}, "valueNative": "1.0", "valueUsd": "70", "baseAmount": {"raw": "1", "decimals": 6}}]
+    calls = []
+    f = Feed("wss://x", "http://p", clock=lambda: 1796400200.0, http=lambda u, timeout=15: calls.append(u) or {"trades": seed})
+    assert f.request(MINT) is None and f.st["foreign"] == 1 and MINT not in f.watch  # bez obserwacji - bez obcych zdarzen PumpSwap z tras
+    assert f.request(MINT) is None and len(calls) == 1  # przez godzine bez ponownego pobierania historii
