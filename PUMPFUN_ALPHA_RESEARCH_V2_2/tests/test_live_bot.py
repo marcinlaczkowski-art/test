@@ -682,6 +682,8 @@ def test_void_position_removed_from_results(tmp_path, monkeypatch):
 
 
 def test_dump_exit_t2_on_all_strategies(tmp_path):
+    import tools.live_bot as LB
+    LB.DUMP_TRADES.clear()
     b, m = bot(tmp_path, FakeEx(), "--dump-exit-t2", "--dump-check-s", "0")
     b.step()
     s = b.strats[0]
@@ -705,3 +707,20 @@ def test_dump_exit_t2_on_all_strategies(tmp_path):
 def test_dump_exit_t2_off_by_default(tmp_path):
     b, m = bot(tmp_path, FakeEx())
     assert not b.a.dump_exit_t2
+
+
+
+def test_dump_trades_shared_per_coin(tmp_path):
+    import tools.live_bot as LB
+    LB.DUMP_TRADES.clear()
+    b, m = bot(tmp_path, FakeEx(), "--dump-exit-t2", "--dump-check-s", "60")
+    b.step()
+    calls = []
+    base = m.get
+    b.get = lambda u: (calls.append(u) or {"trades": []}) if "/trades/" in u else base(u)
+    b.strats[0].st["open"][0]["dump_ts"] = 0
+    b.dump_exits()
+    b.strats[0].st["open"][0]["dump_ts"] = 0  # druga strategia / kolejne sprawdzenie w oknie - bez nowego zapytania
+    b.dump_exits()
+    assert len(calls) == 1 and b.a.dump_check_s == 60
+    assert LB.parser().parse_args(["--dir", "."]).dump_check_s == 15.0
