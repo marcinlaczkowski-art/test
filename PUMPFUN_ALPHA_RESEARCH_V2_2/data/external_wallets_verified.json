@@ -1,5 +1,5 @@
 {
- "checked_at": 1796479319,
+ "checked_at": 1796481061,
  "rpc": "https://solana-rpc.publicnode.com",
  "tx_per_wallet": 120,
  "results": [
@@ -27,6 +27,14 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #1 (zakladka dzienna), +335.40 SOL"
+    },
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #2: 326 SOL (zrealizowany 326, niezrealizowany 0)"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #11: +173.24 SOL"
     }
    ],
    "verdict": "za malo zamknietych pozycji w oknie"
@@ -80,6 +88,10 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #3 (zakladka dzienna), +108.81 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #7: +919.37 SOL"
     }
    ],
    "verdict": "brak udanych transakcji"
@@ -108,6 +120,10 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #4 (zakladka dzienna), +106.11 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #25: +84.28 SOL"
     }
    ],
    "verdict": "za malo zamknietych pozycji w oknie"
@@ -136,6 +152,14 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #5 (zakladka dzienna), +97.48 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #3: +488.97 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #12: +523.79 SOL"
     }
    ],
    "verdict": "za malo zamknietych pozycji w oknie"
@@ -164,6 +188,10 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #6 (zakladka dzienna), +88.59 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #10: +184.4 SOL"
     }
    ],
    "verdict": "za malo zamknietych pozycji w oknie"
@@ -190,6 +218,22 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #7 (zakladka dzienna), +72.88 SOL"
+    },
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #20: 435 SOL (zrealizowany 429, niezrealizowany 6)"
+    },
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #5: 2143 SOL (zrealizowany 2138, niezrealizowany 5)"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #6: +360.89 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #2: +1615.79 SOL"
     }
    ],
    "verdict": "za malo zamknietych pozycji w oknie"
@@ -246,6 +290,10 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #9 (zakladka dzienna), +65.20 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #23: +299.04 SOL"
     }
    ],
    "verdict": "za malo zamknietych pozycji w oknie"
@@ -334,6 +382,14 @@
     {
      "url": "https://madeonsol.com/kol-tracker",
      "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #16: +125.42 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #10: +594.48 SOL"
     }
    ],
    "verdict": "potwierdzony zysk w oknie"
@@ -390,6 +446,10 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #14 (zakladka dzienna), +35.04 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #12: +160.58 SOL"
     }
    ],
    "verdict": "potwierdzony zysk w oknie"
@@ -418,6 +478,14 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #15 (zakladka dzienna), +33.84 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #19: +109.16 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #16: +401.08 SOL"
     }
    ],
    "verdict": "potwierdzony zysk w oknie"
@@ -527,6 +595,10 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #19 (zakladka dzienna), +29.43 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #24: +85.34 SOL"
     }
    ],
    "verdict": "brak zysku w oknie"
@@ -583,6 +655,18 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #21 (zakladka dzienna), +22.62 SOL"
+    },
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #6: 2142 SOL (zrealizowany 2113, niezrealizowany 29)"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #13: +141.26 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #1: +1626.42 SOL"
     }
    ],
    "verdict": "brak zysku w oknie"
@@ -643,6 +727,14 @@
     {
      "url": "https://madeonsol.com/kol-tracker",
      "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #23: +91.09 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #20: +326.6 SOL"
     }
    ],
    "verdict": "potwierdzony zysk w oknie"
@@ -779,6 +871,18 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #28 (zakladka dzienna), +14.72 SOL"
+    },
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #10: 1907 SOL (zrealizowany 1875, niezrealizowany 32)"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #21: +98.72 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #4: +1415.16 SOL"
     }
    ],
    "verdict": "za malo zamknietych pozycji w oknie"
@@ -891,6 +995,14 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #32 (zakladka dzienna), +13.73 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #17: +111.86 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #11: +591.14 SOL"
     }
    ],
    "verdict": "za malo zamknietych pozycji w oknie"
@@ -975,6 +1087,10 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #35 (zakladka dzienna), +12.26 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #22: +96.29 SOL"
     }
    ],
    "verdict": "potwierdzony zysk w oknie"
@@ -1087,6 +1203,10 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #39 (zakladka dzienna), +9.93 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #14: +431.59 SOL"
     }
    ],
    "verdict": "brak zysku w oknie"
@@ -1115,6 +1235,14 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #40 (zakladka dzienna), +9.13 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #9: +208.59 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #15: +406.0 SOL"
     }
    ],
    "verdict": "brak zysku w oknie"
@@ -1252,6 +1380,10 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #45 (zakladka dzienna), +6.59 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #22: +319.88 SOL"
     }
    ],
    "verdict": "potwierdzony zysk w oknie"
@@ -1717,6 +1849,2325 @@
     }
    ],
    "verdict": "brak udanych transakcji"
+  },
+  {
+   "wallet": "6hcX7fVMzeRpW3d7XhFsxYw2CuePfgSMmouZxSiNLj1U",
+   "sigs": 16,
+   "ok_sigs": 13,
+   "err_share": 0.188,
+   "last_ts": 1796477525,
+   "span_days": 0.29,
+   "tx_per_day": 45.1,
+   "tx_read": 13,
+   "pump_share": 0.31,
+   "window_h": 6.9,
+   "positions": 2,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "6hcX7f",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #1: 426 SOL (zrealizowany 0, niezrealizowany 426)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "FJfUxf6diCUj9ky2ksA4DLQgbGRWGaYJcgZ2Yrd72xTq",
+   "sigs": 37,
+   "ok_sigs": 35,
+   "err_share": 0.054,
+   "last_ts": 1796477893,
+   "span_days": 5.07,
+   "tx_per_day": 6.9,
+   "tx_read": 35,
+   "pump_share": 0.54,
+   "window_h": 121.6,
+   "positions": 3,
+   "closed": 1,
+   "realized_sol": 0.001,
+   "win_rate": 1.0,
+   "median_hold_s": 22553,
+   "best_sol": 0.001,
+   "worst_sol": 0.001,
+   "spent_sol": 0.014,
+   "label": "FJfUxf",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #3: 282 SOL (zrealizowany -16, niezrealizowany 298)"
+    },
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #22: 419 SOL (zrealizowany 105, niezrealizowany 314)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "4xbeoxDPTUeiaAvt5afxNtLHPYqUW7Xb3X4sK8sMvCqQ",
+   "sigs": 1000,
+   "ok_sigs": 192,
+   "err_share": 0.808,
+   "last_ts": 1796481018,
+   "span_days": 4.19,
+   "tx_per_day": 45.8,
+   "tx_read": 120,
+   "pump_share": 0.82,
+   "window_h": 7.5,
+   "positions": 15,
+   "closed": 7,
+   "realized_sol": -12.35,
+   "win_rate": 0.143,
+   "median_hold_s": 557,
+   "best_sol": 16.269,
+   "worst_sol": -16.943,
+   "spent_sol": 78.129,
+   "label": "4xbeox",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #4: 265 SOL (zrealizowany 231, niezrealizowany 34)"
+    },
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #25: 389 SOL (zrealizowany 354, niezrealizowany 35)"
+    }
+   ],
+   "verdict": "brak zysku w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "FH8xnCwgoQgk3nXuePEdxYB5SZDTWSZav27smVcHjN1q",
+   "sigs": 116,
+   "ok_sigs": 111,
+   "err_share": 0.043,
+   "last_ts": 1796480404,
+   "span_days": 4.68,
+   "tx_per_day": 23.7,
+   "tx_read": 111,
+   "pump_share": 0.93,
+   "window_h": 112.3,
+   "positions": 9,
+   "closed": 6,
+   "realized_sol": -6.436,
+   "win_rate": 0.5,
+   "median_hold_s": 1936,
+   "best_sol": 7.728,
+   "worst_sol": -6.978,
+   "spent_sol": 35.974,
+   "label": "FH8xnC",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #5: 218 SOL (zrealizowany -52, niezrealizowany 270)"
+    }
+   ],
+   "verdict": "brak zysku w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "Aes9YfCTTk5r4rK7zTeHogdxTZwkV5pDJW8K5BJX2irC",
+   "sigs": 146,
+   "ok_sigs": 141,
+   "err_share": 0.034,
+   "last_ts": 1796480331,
+   "span_days": 5.1,
+   "tx_per_day": 27.7,
+   "tx_read": 120,
+   "pump_share": 0.82,
+   "window_h": 116.9,
+   "positions": 10,
+   "closed": 2,
+   "realized_sol": -15.618,
+   "win_rate": 0.0,
+   "median_hold_s": 23983,
+   "best_sol": -6.306,
+   "worst_sol": -9.312,
+   "spent_sol": 16.441,
+   "label": "Aes9Yf",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #6: 171 SOL (zrealizowany -8, niezrealizowany 179)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "7iRo63BzGA3BoXyNhrhR3WNzBzRN1WP4bDik4Q5t9fDR",
+   "sigs": 146,
+   "ok_sigs": 144,
+   "err_share": 0.014,
+   "last_ts": 1796481111,
+   "span_days": 5.07,
+   "tx_per_day": 28.4,
+   "tx_read": 120,
+   "pump_share": 0.74,
+   "window_h": 116.1,
+   "positions": 6,
+   "closed": 1,
+   "realized_sol": 111.843,
+   "win_rate": 1.0,
+   "median_hold_s": 416710,
+   "best_sol": 111.843,
+   "worst_sol": 111.843,
+   "spent_sol": 18.476,
+   "label": "7iRo63",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #7: 163 SOL (zrealizowany -6, niezrealizowany 170)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "8NVkytV1CtoNBXGFtwXwh4KQdbgVcA6hFmym1gMuRHru",
+   "sigs": 5000,
+   "ok_sigs": 62,
+   "err_share": 0.988,
+   "last_ts": 1796481097,
+   "span_days": 0.35,
+   "tx_per_day": 175.0,
+   "tx_read": 62,
+   "pump_share": 0.85,
+   "window_h": 8.5,
+   "positions": 7,
+   "closed": 6,
+   "realized_sol": 2.936,
+   "win_rate": 0.5,
+   "median_hold_s": 177,
+   "best_sol": 11.535,
+   "worst_sol": -7.0,
+   "spent_sol": 20.969,
+   "label": "8NVkyt",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #8: 159 SOL (zrealizowany 159, niezrealizowany 0)"
+    }
+   ],
+   "verdict": "potwierdzony zysk w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "8bWe7V8J5fyizory2irysXCSaDUg6ytcWwpvpe8iY1Yt",
+   "sigs": 273,
+   "ok_sigs": 273,
+   "err_share": 0.0,
+   "last_ts": 1796481111,
+   "span_days": 5.1,
+   "tx_per_day": 53.5,
+   "tx_read": 120,
+   "pump_share": 0.88,
+   "window_h": 106.0,
+   "positions": 6,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "8bWe7V",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #9: 148 SOL (zrealizowany -52, niezrealizowany 200)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "J6ZhTV2x43ngbngoi7nHMVqznuJ8rJbPgW4QDVJptZrQ",
+   "sigs": 386,
+   "ok_sigs": 383,
+   "err_share": 0.008,
+   "last_ts": 1796480857,
+   "span_days": 4.44,
+   "tx_per_day": 86.3,
+   "tx_read": 120,
+   "pump_share": 0.06,
+   "window_h": 1.2,
+   "positions": 3,
+   "closed": 1,
+   "realized_sol": -0.73,
+   "win_rate": 0.0,
+   "median_hold_s": 12,
+   "best_sol": -0.73,
+   "worst_sol": -0.73,
+   "spent_sol": 0.73,
+   "label": "J6ZhTV",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #10: 147 SOL (zrealizowany 147, niezrealizowany 0)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "5vg7he5HibvsAW86wfiuP6jw7VwKmUAnP6P93mVCdpJu",
+   "sigs": 21,
+   "ok_sigs": 20,
+   "err_share": 0.048,
+   "last_ts": 1796461105,
+   "span_days": 4.71,
+   "tx_per_day": 4.2,
+   "tx_read": 20,
+   "pump_share": 1.0,
+   "window_h": 113.1,
+   "positions": 4,
+   "closed": 4,
+   "realized_sol": -3.997,
+   "win_rate": 0.25,
+   "median_hold_s": 94,
+   "best_sol": 0.515,
+   "worst_sol": -2.805,
+   "spent_sol": 13.344,
+   "label": "5vg7he",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #11: 144 SOL (zrealizowany 144, niezrealizowany 0)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "985sqazousgFWXYTMnoLHBsdUfWJfHoCcPCYhkYBhVdZ",
+   "sigs": 169,
+   "ok_sigs": 166,
+   "err_share": 0.018,
+   "last_ts": 1796479147,
+   "span_days": 5.05,
+   "tx_per_day": 32.9,
+   "tx_read": 120,
+   "pump_share": 0.99,
+   "window_h": 115.0,
+   "positions": 36,
+   "closed": 33,
+   "realized_sol": -3.103,
+   "win_rate": 0.273,
+   "median_hold_s": 53,
+   "best_sol": 6.258,
+   "worst_sol": -2.538,
+   "spent_sol": 70.097,
+   "label": "985sqa",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #12: 137 SOL (zrealizowany 137, niezrealizowany 0)"
+    }
+   ],
+   "verdict": "brak zysku w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "8Rmbtyp628qL4stB4H5SdXX5NjS7ysvX8cjf4BaWN92d",
+   "sigs": 0,
+   "ok_sigs": 0,
+   "err_share": null,
+   "last_ts": null,
+   "tx_read": 0,
+   "pump_share": null,
+   "positions": 0,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "8Rmbty",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #13: 134 SOL (zrealizowany 0, niezrealizowany 134)"
+    }
+   ],
+   "verdict": "brak udanych transakcji",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "AdSbk6TK6yNNzTrJ9JY29GZ3hnZBo933JX15ZJ8EqdTD",
+   "sigs": 237,
+   "ok_sigs": 237,
+   "err_share": 0.0,
+   "last_ts": 1796481115,
+   "span_days": 5.1,
+   "tx_per_day": 46.4,
+   "tx_read": 120,
+   "pump_share": 0.93,
+   "window_h": 112.0,
+   "positions": 9,
+   "closed": 7,
+   "realized_sol": -2.409,
+   "win_rate": 0.286,
+   "median_hold_s": 956,
+   "best_sol": 15.091,
+   "worst_sol": -7.886,
+   "spent_sol": 73.846,
+   "label": "AdSbk6",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #14: 124 SOL (zrealizowany -7, niezrealizowany 130)"
+    }
+   ],
+   "verdict": "brak zysku w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "8ZN71XTdVo8yRovnGLmNgW3Tgniw6A4J3JGLvPD686FP",
+   "sigs": 887,
+   "ok_sigs": 627,
+   "err_share": 0.293,
+   "last_ts": 1796460419,
+   "span_days": 4.7,
+   "tx_per_day": 133.3,
+   "tx_read": 120,
+   "pump_share": 0.68,
+   "window_h": 105.2,
+   "positions": 13,
+   "closed": 6,
+   "realized_sol": 28.029,
+   "win_rate": 1.0,
+   "median_hold_s": 4,
+   "best_sol": 6.989,
+   "worst_sol": 3.248,
+   "spent_sol": 24.36,
+   "label": "8ZN71X",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #15: 114 SOL (zrealizowany 114, niezrealizowany 0)"
+    },
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #8: 721 SOL (zrealizowany 721, niezrealizowany 0)"
+    },
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #4: 2583 SOL (zrealizowany 2583, niezrealizowany 0)"
+    }
+   ],
+   "verdict": "potwierdzony zysk w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "6rTxozVUs4RUhdTgLa8d5Hhm27HQdsdW4xWxtF4h9tW5",
+   "sigs": 13,
+   "ok_sigs": 13,
+   "err_share": 0.0,
+   "last_ts": 1796085747,
+   "span_days": 0.39,
+   "tx_per_day": 33.3,
+   "tx_read": 13,
+   "pump_share": 0.0,
+   "window_h": 9.4,
+   "positions": 1,
+   "closed": 1,
+   "realized_sol": -1.08,
+   "win_rate": 0.0,
+   "median_hold_s": -33027,
+   "best_sol": -1.08,
+   "worst_sol": -1.08,
+   "spent_sol": 1.08,
+   "label": "6rTxoz",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #16: 103 SOL (zrealizowany -3, niezrealizowany 107)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "GQ7os7QBBFMnMi9JRQeqrLehAGLKrqzWnPHLTByo3t6s",
+   "sigs": 1,
+   "ok_sigs": 1,
+   "err_share": 0.0,
+   "last_ts": 1796052998,
+   "tx_read": 1,
+   "pump_share": 0.0,
+   "window_h": 0.0,
+   "positions": 0,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "GQ7os7",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #17: 100 SOL (zrealizowany 100, niezrealizowany 0)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "FjGr8LrceBxCP5cjno9z1PRHVV1JwzsqWo2ocTZBRh1R",
+   "sigs": 1,
+   "ok_sigs": 1,
+   "err_share": 0.0,
+   "last_ts": 1796459292,
+   "tx_read": 1,
+   "pump_share": 0.0,
+   "window_h": 0.0,
+   "positions": 1,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "FjGr8L",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #18: 93 SOL (zrealizowany 0, niezrealizowany 93)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "3TrezHRLuD1Whxcuhr89TZueQo2wtvHxcKDizqEDgkLD",
+   "sigs": 329,
+   "ok_sigs": 324,
+   "err_share": 0.015,
+   "last_ts": 1796462899,
+   "span_days": 4.77,
+   "tx_per_day": 67.9,
+   "tx_read": 120,
+   "pump_share": 0.8,
+   "window_h": 3.6,
+   "positions": 2,
+   "closed": 1,
+   "realized_sol": -0.142,
+   "win_rate": 0.0,
+   "median_hold_s": 10637,
+   "best_sol": -0.142,
+   "worst_sol": -0.142,
+   "spent_sol": 0.142,
+   "label": "3TrezH",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #19: 93 SOL (zrealizowany 85, niezrealizowany 8)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "9BvPQTeipmg7UZvBtknQkadPdgZ5ekyWVPg1LrSbTYP8",
+   "sigs": 66,
+   "ok_sigs": 66,
+   "err_share": 0.0,
+   "last_ts": 1796481111,
+   "span_days": 5.06,
+   "tx_per_day": 13.0,
+   "tx_read": 66,
+   "pump_share": 0.83,
+   "window_h": 121.5,
+   "positions": 2,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "9BvPQT",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #20: 92 SOL (zrealizowany 84, niezrealizowany 8)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "FM1YCKED2KaqB8Uat8aB1nsffR1vezr7s6FAEieXJgke",
+   "sigs": 1000,
+   "ok_sigs": 991,
+   "err_share": 0.009,
+   "last_ts": 1796475255,
+   "span_days": 4.58,
+   "tx_per_day": 216.5,
+   "tx_read": 120,
+   "pump_share": 0.45,
+   "window_h": 99.5,
+   "positions": 12,
+   "closed": 7,
+   "realized_sol": -63.06,
+   "win_rate": 0.143,
+   "median_hold_s": 414,
+   "best_sol": 1.481,
+   "worst_sol": -50.22,
+   "spent_sol": 126.549,
+   "label": "FM1YCK",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #21: 85 SOL (zrealizowany 97, niezrealizowany -12)"
+    }
+   ],
+   "verdict": "brak zysku w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "7gAKiGycmoSKtKWwVeSwqWxfmf9qVUtiyXKi6amTRTM6",
+   "sigs": 122,
+   "ok_sigs": 122,
+   "err_share": 0.0,
+   "last_ts": 1796126179,
+   "span_days": 0.99,
+   "tx_per_day": 123.2,
+   "tx_read": 120,
+   "pump_share": 0.76,
+   "window_h": 22.8,
+   "positions": 9,
+   "closed": 3,
+   "realized_sol": -73.793,
+   "win_rate": 0.667,
+   "median_hold_s": 66,
+   "best_sol": 1.337,
+   "worst_sol": -75.246,
+   "spent_sol": 77.247,
+   "label": "7gAKiG",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #22: 83 SOL (zrealizowany -4, niezrealizowany 86)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "7rub7XPEpg2rZceWNmFsBkhijXuFHCyR9QWq3fEyK8mm",
+   "sigs": 1000,
+   "ok_sigs": 990,
+   "err_share": 0.01,
+   "last_ts": 1796481285,
+   "span_days": 4.32,
+   "tx_per_day": 229.4,
+   "tx_read": 120,
+   "pump_share": 0.98,
+   "window_h": 0.6,
+   "positions": 1,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "7rub7X",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #23: 79 SOL (zrealizowany -3, niezrealizowany 82)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "BTUTSZiiGRUHrLEkNxNt917P7MHSA2eZWgTpErinDjbH",
+   "sigs": 1000,
+   "ok_sigs": 968,
+   "err_share": 0.032,
+   "last_ts": 1796469947,
+   "span_days": 4.16,
+   "tx_per_day": 232.5,
+   "tx_read": 120,
+   "pump_share": 0.78,
+   "window_h": 3.4,
+   "positions": 8,
+   "closed": 4,
+   "realized_sol": 101.509,
+   "win_rate": 0.5,
+   "median_hold_s": 4338,
+   "best_sol": 100.143,
+   "worst_sol": -0.18,
+   "spent_sol": 3.621,
+   "label": "BTUTSZ",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #24: 78 SOL (zrealizowany 78, niezrealizowany 0)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "4ceopHPgw9wATNvAMnDdekQoLtRxs4ELvq4FAdMA8UQq",
+   "sigs": 85,
+   "ok_sigs": 84,
+   "err_share": 0.012,
+   "last_ts": 1796481107,
+   "span_days": 4.39,
+   "tx_per_day": 19.2,
+   "tx_read": 84,
+   "pump_share": 0.83,
+   "window_h": 105.3,
+   "positions": 8,
+   "closed": 6,
+   "realized_sol": -17.719,
+   "win_rate": 0.0,
+   "median_hold_s": 173,
+   "best_sol": -0.031,
+   "worst_sol": -10.347,
+   "spent_sol": 52.955,
+   "label": "4ceopH",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #25: 76 SOL (zrealizowany 60, niezrealizowany 16)"
+    }
+   ],
+   "verdict": "brak zysku w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "4UrFSCrGxgoCtCUBAEZq7ZmPK3Pczkxx7PwYnkBMi1KR",
+   "sigs": 295,
+   "ok_sigs": 288,
+   "err_share": 0.024,
+   "last_ts": 1796481380,
+   "span_days": 5.08,
+   "tx_per_day": 56.7,
+   "tx_read": 120,
+   "pump_share": 0.4,
+   "window_h": 8.4,
+   "positions": 1,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "4UrFSC",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #1: 2231 SOL (zrealizowany -64, niezrealizowany 2295)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "Bmi9zf27MNN5pjCtyv2Y15TDQoYgcbcmPTxvEoQ6UwWs",
+   "sigs": 9,
+   "ok_sigs": 9,
+   "err_share": 0.0,
+   "last_ts": 1796479219,
+   "span_days": 0.27,
+   "tx_per_day": 33.7,
+   "tx_read": 9,
+   "pump_share": 0.0,
+   "window_h": 6.4,
+   "positions": 4,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "Bmi9zf",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #2: 2072 SOL (zrealizowany 40, niezrealizowany 2031)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "49MHZz9c1mE1ePTcLxBWPjf7KKzt3Ntd25JnspKvV8vL",
+   "sigs": 0,
+   "ok_sigs": 0,
+   "err_share": null,
+   "last_ts": null,
+   "tx_read": 0,
+   "pump_share": null,
+   "positions": 0,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "49MHZz",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #3: 1295 SOL (zrealizowany 0, niezrealizowany 1295)"
+    }
+   ],
+   "verdict": "brak udanych transakcji",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "95TWoKkvv2z85EXBzd2z6NwbxH2f54AvwuCA9x3NoKep",
+   "sigs": 1000,
+   "ok_sigs": 180,
+   "err_share": 0.82,
+   "last_ts": 1796480354,
+   "span_days": 4.88,
+   "tx_per_day": 36.9,
+   "tx_read": 120,
+   "pump_share": 0.51,
+   "window_h": 114.4,
+   "positions": 3,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "Killua",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #4: 1198 SOL (zrealizowany -55, niezrealizowany 1253)"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #2: +1317.73 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #3: +1576.63 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "GNK5wwYHzBUUpJPzPbZJ8owZVgEy6pmtfkd2QwM27PG6",
+   "sigs": 278,
+   "ok_sigs": 277,
+   "err_share": 0.004,
+   "last_ts": 1796480290,
+   "span_days": 5.08,
+   "tx_per_day": 54.6,
+   "tx_read": 120,
+   "pump_share": 0.75,
+   "window_h": 103.5,
+   "positions": 3,
+   "closed": 1,
+   "realized_sol": -0.54,
+   "win_rate": 0.0,
+   "median_hold_s": 369798,
+   "best_sol": -0.54,
+   "worst_sol": -0.54,
+   "spent_sol": 0.54,
+   "label": "GNK5ww",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #5: 1032 SOL (zrealizowany 988, niezrealizowany 44)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "EjhX8RakDRQzxg8YHAPDvVNPp2eog8bWX26KDmhivBhf",
+   "sigs": 96,
+   "ok_sigs": 95,
+   "err_share": 0.01,
+   "last_ts": 1796480289,
+   "span_days": 5.09,
+   "tx_per_day": 18.7,
+   "tx_read": 95,
+   "pump_share": 0.88,
+   "window_h": 122.0,
+   "positions": 3,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "EjhX8R",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #6: 854 SOL (zrealizowany 69, niezrealizowany 785)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "3ctCh8gMEGJyMJ4LJVE4ba4TJhxsz66XojUUBRdVc7Lu",
+   "sigs": 179,
+   "ok_sigs": 177,
+   "err_share": 0.011,
+   "last_ts": 1796480280,
+   "span_days": 5.05,
+   "tx_per_day": 35.1,
+   "tx_read": 120,
+   "pump_share": 0.72,
+   "window_h": 113.9,
+   "positions": 2,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "3ctCh8",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #7: 831 SOL (zrealizowany 60, niezrealizowany 771)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "8GHk7X8oCAkNco5eXiGFCzS2wV91UiX2roiCQmHpUJYM",
+   "sigs": 20,
+   "ok_sigs": 20,
+   "err_share": 0.0,
+   "last_ts": 1796458371,
+   "span_days": 4.77,
+   "tx_per_day": 4.2,
+   "tx_read": 20,
+   "pump_share": 0.05,
+   "window_h": 114.6,
+   "positions": 3,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "8GHk7X",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #9: 696 SOL (zrealizowany 696, niezrealizowany 0)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "834ZWiqnaK9Byucxq2yWRK59qwjtUvP4pjYK2Zj1SZjS",
+   "sigs": 246,
+   "ok_sigs": 246,
+   "err_share": 0.0,
+   "last_ts": 1796481388,
+   "span_days": 5.1,
+   "tx_per_day": 48.2,
+   "tx_read": 120,
+   "pump_share": 0.99,
+   "window_h": 110.1,
+   "positions": 2,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "834ZWi",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #10: 682 SOL (zrealizowany -64, niezrealizowany 746)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "AV7PjXHL5JXZ1YoYRoN9Dsstg1x2UciBupMCXcJP8gUz",
+   "sigs": 1000,
+   "ok_sigs": 272,
+   "err_share": 0.728,
+   "last_ts": 1796475629,
+   "span_days": 4.28,
+   "tx_per_day": 63.5,
+   "tx_read": 120,
+   "pump_share": 0.76,
+   "window_h": 5.8,
+   "positions": 20,
+   "closed": 18,
+   "realized_sol": -153.298,
+   "win_rate": 0.0,
+   "median_hold_s": 6,
+   "best_sol": -0.041,
+   "worst_sol": -12.26,
+   "spent_sol": 261.983,
+   "label": "AV7PjX",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #11: 656 SOL (zrealizowany 656, niezrealizowany 0)"
+    },
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #13: 1764 SOL (zrealizowany 1764, niezrealizowany 0)"
+    }
+   ],
+   "verdict": "brak zysku w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "2NA3p8Dvo8qWzYyJ7rwTaVZD66EH2eq2NSyFCScsbhHW",
+   "sigs": 67,
+   "ok_sigs": 66,
+   "err_share": 0.015,
+   "last_ts": 1796481223,
+   "span_days": 5.09,
+   "tx_per_day": 13.0,
+   "tx_read": 66,
+   "pump_share": 0.38,
+   "window_h": 122.3,
+   "positions": 2,
+   "closed": 1,
+   "realized_sol": -54.927,
+   "win_rate": 0.0,
+   "median_hold_s": 424236,
+   "best_sol": -54.927,
+   "worst_sol": -54.927,
+   "spent_sol": 54.927,
+   "label": "2NA3p8",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #12: 621 SOL (zrealizowany 619, niezrealizowany 2)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "2QefNUdC4y6MBMbu7VDPaR8G7bwEaF9g9nfd7GvBkNm2",
+   "sigs": 1,
+   "ok_sigs": 1,
+   "err_share": 0.0,
+   "last_ts": 1796075910,
+   "tx_read": 1,
+   "pump_share": 0.0,
+   "window_h": 0.0,
+   "positions": 1,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "2QefNU",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #13: 615 SOL (zrealizowany 0, niezrealizowany 615)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "4hSXPtxZgXFpo6Vxq9yqxNjcBoqWN3VoaPJWonUtupzD",
+   "sigs": 307,
+   "ok_sigs": 307,
+   "err_share": 0.0,
+   "last_ts": 1796481296,
+   "span_days": 5.09,
+   "tx_per_day": 60.3,
+   "tx_read": 120,
+   "pump_share": 0.88,
+   "window_h": 98.8,
+   "positions": 14,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "4hSXPt",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #14: 596 SOL (zrealizowany -133, niezrealizowany 729)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "GeUnv1jmtviRbR7Gu1JnXSGkUMUgFVBHuEVQVpTaUX1W",
+   "sigs": 651,
+   "ok_sigs": 555,
+   "err_share": 0.147,
+   "last_ts": 1796474890,
+   "span_days": 4.92,
+   "tx_per_day": 112.8,
+   "tx_read": 120,
+   "pump_share": 0.68,
+   "window_h": 1.5,
+   "positions": 21,
+   "closed": 19,
+   "realized_sol": 14.423,
+   "win_rate": 0.947,
+   "median_hold_s": 15,
+   "best_sol": 1.804,
+   "worst_sol": -3.539,
+   "spent_sol": 65.587,
+   "label": "GeUnv1",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #15: 588 SOL (zrealizowany 563, niezrealizowany 25)"
+    },
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #7: 2133 SOL (zrealizowany 2108, niezrealizowany 25)"
+    }
+   ],
+   "verdict": "potwierdzony zysk w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "ZK9wkZYz5fk8XyqZPEV87V2tDz1B8HWAd6M4P1DT1dT",
+   "sigs": 101,
+   "ok_sigs": 101,
+   "err_share": 0.0,
+   "last_ts": 1796481509,
+   "span_days": 5.04,
+   "tx_per_day": 20.0,
+   "tx_read": 101,
+   "pump_share": 0.72,
+   "window_h": 121.0,
+   "positions": 8,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "ZK9wkZ",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #16: 555 SOL (zrealizowany 543, niezrealizowany 12)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "8FmXRd19jE9FEsE6PD4s39cBYRcTn3gvCTHDt1tfzp8w",
+   "sigs": 108,
+   "ok_sigs": 108,
+   "err_share": 0.0,
+   "last_ts": 1796480284,
+   "span_days": 5.04,
+   "tx_per_day": 21.4,
+   "tx_read": 108,
+   "pump_share": 0.95,
+   "window_h": 121.0,
+   "positions": 3,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "8FmXRd",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #17: 538 SOL (zrealizowany 9, niezrealizowany 529)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "4n6XhGZV4itbUwg6yU7xWTqmtH3mzAuQBBD7KK8LFn5s",
+   "sigs": 1000,
+   "ok_sigs": 219,
+   "err_share": 0.781,
+   "last_ts": 1796093364,
+   "span_days": 0.35,
+   "tx_per_day": 624.2,
+   "tx_read": 120,
+   "pump_share": 0.62,
+   "window_h": 4.7,
+   "positions": 18,
+   "closed": 14,
+   "realized_sol": 18.034,
+   "win_rate": 0.857,
+   "median_hold_s": 5,
+   "best_sol": 2.751,
+   "worst_sol": -0.509,
+   "spent_sol": 40.03,
+   "label": "4n6XhG",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #18: 493 SOL (zrealizowany 493, niezrealizowany 0)"
+    }
+   ],
+   "verdict": "potwierdzony zysk w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "7r7ehzyhwDYbffC3dDxpwb6Si1mf1K9g6XcaiBJZb3ne",
+   "sigs": 106,
+   "ok_sigs": 106,
+   "err_share": 0.0,
+   "last_ts": 1796480283,
+   "span_days": 5.07,
+   "tx_per_day": 20.9,
+   "tx_read": 106,
+   "pump_share": 0.91,
+   "window_h": 121.6,
+   "positions": 3,
+   "closed": 2,
+   "realized_sol": 10.217,
+   "win_rate": 0.5,
+   "median_hold_s": -189012,
+   "best_sol": 10.724,
+   "worst_sol": -0.506,
+   "spent_sol": 5.024,
+   "label": "7r7ehz",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #19: 480 SOL (zrealizowany 279, niezrealizowany 200)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "FniZYxox48b6FPfJC9XZVAdVT3fQ6dUiXzQ5ZBjUCyz6",
+   "sigs": 155,
+   "ok_sigs": 154,
+   "err_share": 0.006,
+   "last_ts": 1796471204,
+   "span_days": 4.92,
+   "tx_per_day": 31.3,
+   "tx_read": 120,
+   "pump_share": 0.53,
+   "window_h": 114.6,
+   "positions": 1,
+   "closed": 1,
+   "realized_sol": -64.065,
+   "win_rate": 0.0,
+   "median_hold_s": 395053,
+   "best_sol": -64.065,
+   "worst_sol": -64.065,
+   "spent_sol": 64.216,
+   "label": "FniZYx",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #21: 424 SOL (zrealizowany -214, niezrealizowany 639)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "4pDvrvbiv9znnUdZ6MuBMq72693Fzr76P97kVpphmyBJ",
+   "sigs": 91,
+   "ok_sigs": 91,
+   "err_share": 0.0,
+   "last_ts": 1796480280,
+   "span_days": 5.04,
+   "tx_per_day": 18.1,
+   "tx_read": 91,
+   "pump_share": 1.0,
+   "window_h": 121.0,
+   "positions": 0,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "4pDvrv",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #23: 399 SOL (zrealizowany 196, niezrealizowany 203)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "F34Pd6DgZKE6iRDe5CRLauHSaonkqxZHv9dSjsR7syJd",
+   "sigs": 968,
+   "ok_sigs": 783,
+   "err_share": 0.191,
+   "last_ts": 1796479199,
+   "span_days": 5.02,
+   "tx_per_day": 156.1,
+   "tx_read": 120,
+   "pump_share": 0.85,
+   "window_h": 109.1,
+   "positions": 13,
+   "closed": 9,
+   "realized_sol": 8.305,
+   "win_rate": 0.889,
+   "median_hold_s": 13,
+   "best_sol": 1.773,
+   "worst_sol": -0.009,
+   "spent_sol": 31.657,
+   "label": "F34Pd6",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #24: 390 SOL (zrealizowany 390, niezrealizowany 0)"
+    }
+   ],
+   "verdict": "potwierdzony zysk w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "23cKMyD5BLnSyy7riTCjgbNj4sTbPQrC1Ei69X6HuAea",
+   "sigs": 17,
+   "ok_sigs": 17,
+   "err_share": 0.0,
+   "last_ts": 1796122309,
+   "span_days": 0.79,
+   "tx_per_day": 21.6,
+   "tx_read": 17,
+   "pump_share": 0.06,
+   "window_h": 18.9,
+   "positions": 3,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "23cKMy",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #1: 4209 SOL (zrealizowany 4210, niezrealizowany -1)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "BSWzqnWrir5s54Fa94GEwBi1CSAR1q6Nio9JGsPGFcy1",
+   "sigs": 4,
+   "ok_sigs": 4,
+   "err_share": 0.0,
+   "last_ts": 1796123581,
+   "span_days": 0.8,
+   "tx_per_day": 5.0,
+   "tx_read": 4,
+   "pump_share": 0.75,
+   "window_h": 19.3,
+   "positions": 2,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "BSWzqn",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #2: 3251 SOL (zrealizowany 3256, niezrealizowany -5)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "DADDY96nGXz3unXJhBzWRFgmB5kwGkEi6e7VEodneZoy",
+   "sigs": 58,
+   "ok_sigs": 57,
+   "err_share": 0.017,
+   "last_ts": 1796480938,
+   "span_days": 5.0,
+   "tx_per_day": 11.4,
+   "tx_read": 57,
+   "pump_share": 0.95,
+   "window_h": 119.9,
+   "positions": 14,
+   "closed": 9,
+   "realized_sol": 9.786,
+   "win_rate": 0.556,
+   "median_hold_s": 373,
+   "best_sol": 11.236,
+   "worst_sol": -2.569,
+   "spent_sol": 37.661,
+   "label": "DADDY9",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #3: 2919 SOL (zrealizowany 2891, niezrealizowany 28)"
+    }
+   ],
+   "verdict": "potwierdzony zysk w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "D9gQ6RhKEpnobPBUdWY5bPQt2p3zGk3iVz6ChpUi2ArA",
+   "sigs": 21,
+   "ok_sigs": 21,
+   "err_share": 0.0,
+   "last_ts": 1796071364,
+   "span_days": 0.35,
+   "tx_per_day": 59.6,
+   "tx_read": 21,
+   "pump_share": 0.76,
+   "window_h": 8.5,
+   "positions": 1,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "D9gQ6R",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #8: 2103 SOL (zrealizowany 2104, niezrealizowany -1)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "E5KPzhc3NdWztE6qg1juWfZKTUHLdhD3efFCzBZUXWka",
+   "sigs": 50,
+   "ok_sigs": 36,
+   "err_share": 0.28,
+   "last_ts": 1796477565,
+   "span_days": 5.03,
+   "tx_per_day": 7.2,
+   "tx_read": 36,
+   "pump_share": 0.78,
+   "window_h": 120.6,
+   "positions": 8,
+   "closed": 2,
+   "realized_sol": 6.721,
+   "win_rate": 0.5,
+   "median_hold_s": 4109,
+   "best_sol": 8.847,
+   "worst_sol": -2.126,
+   "spent_sol": 3.505,
+   "label": "E5KPzh",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #9: 1987 SOL (zrealizowany 1687, niezrealizowany 300)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "3VUNtVtjjx5ckUojT7UocJ5fbuAJRsNUXNfTBnPte9vC",
+   "sigs": 1000,
+   "ok_sigs": 310,
+   "err_share": 0.69,
+   "last_ts": 1796481095,
+   "span_days": 4.5,
+   "tx_per_day": 68.8,
+   "tx_read": 120,
+   "pump_share": 0.97,
+   "window_h": 8.1,
+   "positions": 12,
+   "closed": 12,
+   "realized_sol": -2.525,
+   "win_rate": 0.25,
+   "median_hold_s": 104,
+   "best_sol": 6.231,
+   "worst_sol": -2.561,
+   "spent_sol": 58.481,
+   "label": "3VUNtV",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #11: 1842 SOL (zrealizowany 1842, niezrealizowany 0)"
+    }
+   ],
+   "verdict": "brak zysku w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "81cyWDnEL5PoSEkdeHcbEwBvgCPTs3Lq4RXtrTC2FpS4",
+   "sigs": 107,
+   "ok_sigs": 106,
+   "err_share": 0.009,
+   "last_ts": 1796479325,
+   "span_days": 5.06,
+   "tx_per_day": 20.9,
+   "tx_read": 106,
+   "pump_share": 0.87,
+   "window_h": 121.5,
+   "positions": 7,
+   "closed": 2,
+   "realized_sol": -10.221,
+   "win_rate": 0.0,
+   "median_hold_s": -190460,
+   "best_sol": -3.779,
+   "worst_sol": -6.441,
+   "spent_sol": 17.538,
+   "label": "81cyWD",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #12: 1775 SOL (zrealizowany 1956, niezrealizowany -181)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "6DQAGJT7VZPVBsuG4kn3AvpyHCEi7B2RFFvMZdbqQqqP",
+   "sigs": 5000,
+   "ok_sigs": 5,
+   "err_share": 0.999,
+   "last_ts": 1796481784,
+   "span_days": 0.04,
+   "tx_per_day": 120.0,
+   "tx_read": 5,
+   "pump_share": 0.2,
+   "window_h": 0.0,
+   "positions": 0,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "6DQAGJ",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #14: 1510 SOL (zrealizowany 2423, niezrealizowany -913)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "EFmDSnRbFCHkUz3z9vVMahma725xe8zXoT1ru7ymwAgz",
+   "sigs": 244,
+   "ok_sigs": 237,
+   "err_share": 0.029,
+   "last_ts": 1796480286,
+   "span_days": 5.08,
+   "tx_per_day": 46.6,
+   "tx_read": 120,
+   "pump_share": 0.93,
+   "window_h": 113.4,
+   "positions": 11,
+   "closed": 2,
+   "realized_sol": -22.884,
+   "win_rate": 0.5,
+   "median_hold_s": 23913,
+   "best_sol": 0.093,
+   "worst_sol": -22.977,
+   "spent_sol": 24.061,
+   "label": "EFmDSn",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #15: 1499 SOL (zrealizowany 1868, niezrealizowany -370)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "Befk9anf2aVqSUtTMNjm1EQS6x6cnNryBn21g5wAKmt6",
+   "sigs": 31,
+   "ok_sigs": 31,
+   "err_share": 0.0,
+   "last_ts": 1796477565,
+   "span_days": 4.95,
+   "tx_per_day": 6.3,
+   "tx_read": 31,
+   "pump_share": 0.9,
+   "window_h": 118.8,
+   "positions": 8,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "Befk9a",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #16: 1453 SOL (zrealizowany 1483, niezrealizowany -29)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "EH8g23C4YagFVWTie7znRPn5tEMXg3x2E5E4wFV9WcGN",
+   "sigs": 253,
+   "ok_sigs": 246,
+   "err_share": 0.028,
+   "last_ts": 1796480608,
+   "span_days": 5.09,
+   "tx_per_day": 48.3,
+   "tx_read": 120,
+   "pump_share": 0.67,
+   "window_h": 110.3,
+   "positions": 16,
+   "closed": 2,
+   "realized_sol": -14.867,
+   "win_rate": 0.5,
+   "median_hold_s": 196721,
+   "best_sol": 1.557,
+   "worst_sol": -16.424,
+   "spent_sol": 59.789,
+   "label": "EH8g23",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #17: 1445 SOL (zrealizowany 1248, niezrealizowany 197)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "4B84JPcX9D7VX2jmq9nMvGoSmL3GVaxUYCqnuo2ZiTVp",
+   "sigs": 144,
+   "ok_sigs": 144,
+   "err_share": 0.0,
+   "last_ts": 1796480942,
+   "span_days": 5.07,
+   "tx_per_day": 28.4,
+   "tx_read": 120,
+   "pump_share": 0.93,
+   "window_h": 109.3,
+   "positions": 8,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "4B84JP",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #18: 1401 SOL (zrealizowany 1234, niezrealizowany 168)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "4EsYuWFZAt1PfNJq8Jr7monip43gNqrQ7k2Kne1npqJx",
+   "sigs": 212,
+   "ok_sigs": 208,
+   "err_share": 0.019,
+   "last_ts": 1796481107,
+   "span_days": 5.08,
+   "tx_per_day": 41.0,
+   "tx_read": 120,
+   "pump_share": 0.93,
+   "window_h": 109.2,
+   "positions": 13,
+   "closed": 5,
+   "realized_sol": 32.563,
+   "win_rate": 0.4,
+   "median_hold_s": 7436,
+   "best_sol": 31.891,
+   "worst_sol": -2.165,
+   "spent_sol": 12.842,
+   "label": "4EsYuW",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #19: 1388 SOL (zrealizowany 1382, niezrealizowany 6)"
+    }
+   ],
+   "verdict": "potwierdzony zysk w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "4261EzsHGSwiFUS1g68bcykDBZZEWNBAj8WPhLJEeHuy",
+   "sigs": 17,
+   "ok_sigs": 17,
+   "err_share": 0.0,
+   "last_ts": 1796478435,
+   "span_days": 4.88,
+   "tx_per_day": 3.5,
+   "tx_read": 17,
+   "pump_share": 0.71,
+   "window_h": 117.1,
+   "positions": 2,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "4261Ez",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #20: 1329 SOL (zrealizowany 1318, niezrealizowany 11)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "2ce9tZ9h6oeuMpgNbGejRTCP7J7xGPkoRY3rLPvHPb9b",
+   "sigs": 0,
+   "ok_sigs": 0,
+   "err_share": null,
+   "last_ts": null,
+   "tx_read": 0,
+   "pump_share": null,
+   "positions": 0,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "2ce9tZ",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #21: 1312 SOL (zrealizowany 1312, niezrealizowany -1)"
+    }
+   ],
+   "verdict": "brak udanych transakcji",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "CguBnF3RViub8x4QARUhiYdc1dBi8GGCbUshrkdWv3mF",
+   "sigs": 247,
+   "ok_sigs": 244,
+   "err_share": 0.012,
+   "last_ts": 1796477565,
+   "span_days": 5.05,
+   "tx_per_day": 48.4,
+   "tx_read": 120,
+   "pump_share": 0.98,
+   "window_h": 109.9,
+   "positions": 6,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "CguBnF",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #22: 1225 SOL (zrealizowany 1413, niezrealizowany -188)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "7moqFjvm2MwAiMtCZoqYoTAPzRBxxMRT2ddyHThQuWjr",
+   "sigs": 1000,
+   "ok_sigs": 209,
+   "err_share": 0.791,
+   "last_ts": 1796087745,
+   "span_days": 0.38,
+   "tx_per_day": 545.6,
+   "tx_read": 120,
+   "pump_share": 0.67,
+   "window_h": 6.6,
+   "positions": 27,
+   "closed": 14,
+   "realized_sol": 19.481,
+   "win_rate": 0.714,
+   "median_hold_s": 7,
+   "best_sol": 4.219,
+   "worst_sol": -4.129,
+   "spent_sol": 40.821,
+   "label": "7moqFj",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #23: 1219 SOL (zrealizowany 1219, niezrealizowany 0)"
+    }
+   ],
+   "verdict": "potwierdzony zysk w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "5dzH7gh5FjtrxUwtfBufJyTBA4fyCUGheZsdYQsE9vag",
+   "sigs": 38,
+   "ok_sigs": 37,
+   "err_share": 0.026,
+   "last_ts": 1796481343,
+   "span_days": 4.94,
+   "tx_per_day": 7.5,
+   "tx_read": 37,
+   "pump_share": 0.14,
+   "window_h": 118.6,
+   "positions": 2,
+   "closed": 1,
+   "realized_sol": 0.022,
+   "win_rate": 1.0,
+   "median_hold_s": 363284,
+   "best_sol": 0.022,
+   "worst_sol": 0.022,
+   "spent_sol": 81.294,
+   "label": "Hermes",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #24: 1132 SOL (zrealizowany 1132, niezrealizowany 0)"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #8: +906.43 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "AhGqJVLtm7ij9SX4a7mCdiLaaWf7R31dTRvhjzYtUvfB",
+   "sigs": 75,
+   "ok_sigs": 75,
+   "err_share": 0.0,
+   "last_ts": 1796126889,
+   "span_days": 0.99,
+   "tx_per_day": 75.9,
+   "tx_read": 75,
+   "pump_share": 1.0,
+   "window_h": 23.7,
+   "positions": 1,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "AhGqJV",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #25: 1121 SOL (zrealizowany 1004, niezrealizowany 117)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "5YRgrP3mjGzrzirYYN5HAQH19cTYREYwGxW6XRJQUzij",
+   "sigs": 1000,
+   "ok_sigs": 528,
+   "err_share": 0.472,
+   "last_ts": 1796481937,
+   "span_days": 0.04,
+   "tx_per_day": 12672.0,
+   "tx_read": 120,
+   "pump_share": 0.97,
+   "window_h": 0.0,
+   "positions": 2,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "slingoor",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #1: +3758.86 SOL"
+    }
+   ],
+   "verdict": "bot (bardzo wysokie tempo)",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "6HJetMbdHBuk3mLUainxAPpBpWzDgYbHGTS2TqDAUSX2",
+   "sigs": 249,
+   "ok_sigs": 247,
+   "err_share": 0.008,
+   "last_ts": 1796481367,
+   "span_days": 5.08,
+   "tx_per_day": 48.6,
+   "tx_read": 120,
+   "pump_share": 0.91,
+   "window_h": 105.4,
+   "positions": 1,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "LJC",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #4: +406.92 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "DNfuF1L62WWyW3pNakVkyGGFzVVhj4Yr52jSmdTyeBHm",
+   "sigs": 98,
+   "ok_sigs": 98,
+   "err_share": 0.0,
+   "last_ts": 1796480289,
+   "span_days": 5.04,
+   "tx_per_day": 19.4,
+   "tx_read": 98,
+   "pump_share": 0.98,
+   "window_h": 121.0,
+   "positions": 1,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "Gake",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #5: +394.01 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #19: +339.16 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "862TYSvRYoiHAK3F3WwTRYAfuGiQaGdxedN9AGvRGWo2",
+   "sigs": 5000,
+   "ok_sigs": 22,
+   "err_share": 0.996,
+   "last_ts": 1796118944,
+   "span_days": 0.12,
+   "tx_per_day": 177.6,
+   "tx_read": 22,
+   "pump_share": 0.77,
+   "window_h": 3.0,
+   "positions": 2,
+   "closed": 1,
+   "realized_sol": 12.679,
+   "win_rate": 1.0,
+   "median_hold_s": 9,
+   "best_sol": 12.679,
+   "worst_sol": 12.679,
+   "spent_sol": 15.146,
+   "label": "Wugi",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #7: +245.1 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #5: +1122.46 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "BQVz7fQ1WsQmSTMY3umdPEPPTm1sdcBcX9sP7o6kPRmB",
+   "sigs": 5000,
+   "ok_sigs": 0,
+   "err_share": 1.0,
+   "last_ts": null,
+   "tx_read": 0,
+   "pump_share": null,
+   "positions": 0,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "Limfork.eth",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #8: +226.42 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #21: +325.98 SOL"
+    }
+   ],
+   "verdict": "brak udanych transakcji",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "2X4H5Y9C4Fy6Pf3wpq8Q4gMvLcWvfrrwDv2bdR8AAwQv",
+   "sigs": 197,
+   "ok_sigs": 176,
+   "err_share": 0.107,
+   "last_ts": 1796473268,
+   "span_days": 4.95,
+   "tx_per_day": 35.6,
+   "tx_read": 120,
+   "pump_share": 0.05,
+   "window_h": 111.9,
+   "positions": 5,
+   "closed": 1,
+   "realized_sol": -2.519,
+   "win_rate": 0.0,
+   "median_hold_s": 1607,
+   "best_sol": -2.519,
+   "worst_sol": -2.519,
+   "spent_sol": 10.02,
+   "label": "Orange",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #14: +137.24 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "6S8GezkxYUfZy9JPtYnanbcZTMB87Wjt1qx3c6ELajKC",
+   "sigs": 5000,
+   "ok_sigs": 0,
+   "err_share": 1.0,
+   "last_ts": null,
+   "tx_read": 0,
+   "pump_share": null,
+   "positions": 0,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "Nyhrox",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #15: +129.32 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #25: +263.27 SOL"
+    }
+   ],
+   "verdict": "brak udanych transakcji",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "PMJA8UQDyWTFw2Smhyp9jGA6aTaP7jKHR7BPudrgyYN",
+   "sigs": 456,
+   "ok_sigs": 425,
+   "err_share": 0.068,
+   "last_ts": 1796481391,
+   "span_days": 5.09,
+   "tx_per_day": 83.4,
+   "tx_read": 120,
+   "pump_share": 0.59,
+   "window_h": 113.0,
+   "positions": 16,
+   "closed": 15,
+   "realized_sol": -0.551,
+   "win_rate": 0.333,
+   "median_hold_s": 19,
+   "best_sol": 3.683,
+   "worst_sol": -2.704,
+   "spent_sol": 28.601,
+   "label": "chester",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #18: +110.06 SOL"
+    }
+   ],
+   "verdict": "brak zysku w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "DfMxre4cKmvogbLrPigxmibVTTQDuzjdXojWzjCXXhzj",
+   "sigs": 141,
+   "ok_sigs": 26,
+   "err_share": 0.816,
+   "last_ts": 1796120565,
+   "span_days": 0.57,
+   "tx_per_day": 45.4,
+   "tx_read": 26,
+   "pump_share": 0.77,
+   "window_h": 13.7,
+   "positions": 9,
+   "closed": 6,
+   "realized_sol": -5.807,
+   "win_rate": 0.333,
+   "median_hold_s": 754,
+   "best_sol": 0.183,
+   "worst_sol": -2.913,
+   "spent_sol": 15.168,
+   "label": "Euris",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #20: +102.27 SOL"
+    }
+   ],
+   "verdict": "brak zysku w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "JDd3hy3gQn2V982mi1zqhNqUw1GfV2UL6g76STojCJPN",
+   "sigs": 1000,
+   "ok_sigs": 419,
+   "err_share": 0.581,
+   "last_ts": 1796472472,
+   "span_days": 4.14,
+   "tx_per_day": 101.2,
+   "tx_read": 120,
+   "pump_share": 0.72,
+   "window_h": 96.2,
+   "positions": 15,
+   "closed": 11,
+   "realized_sol": -7.856,
+   "win_rate": 0.364,
+   "median_hold_s": 28,
+   "best_sol": 23.903,
+   "worst_sol": -17.767,
+   "spent_sol": 94.057,
+   "label": "West",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #6: +942.71 SOL"
+    }
+   ],
+   "verdict": "brak zysku w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "J23qr98GjGJJqKq9CBEnyRhHbmkaVxtTJNNxKu597wsA",
+   "sigs": 383,
+   "ok_sigs": 378,
+   "err_share": 0.013,
+   "last_ts": 1796480127,
+   "span_days": 5.08,
+   "tx_per_day": 74.5,
+   "tx_read": 120,
+   "pump_share": 0.73,
+   "window_h": 103.5,
+   "positions": 23,
+   "closed": 18,
+   "realized_sol": 4.337,
+   "win_rate": 0.833,
+   "median_hold_s": 1,
+   "best_sol": 0.513,
+   "worst_sol": -0.106,
+   "spent_sol": 30.422,
+   "label": "gr3g",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #9: +733.29 SOL"
+    }
+   ],
+   "verdict": "potwierdzony zysk w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "DYAn4XpAkN5mhiXkRB7dGq4Jadnx6XYgu8L5b3WGhbrt",
+   "sigs": 5000,
+   "ok_sigs": 0,
+   "err_share": 1.0,
+   "last_ts": null,
+   "tx_read": 0,
+   "pump_share": null,
+   "positions": 0,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "The Doc",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #13: +469.21 SOL"
+    }
+   ],
+   "verdict": "brak udanych transakcji",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "sAdNbe1cKNMDqDsa4npB3TfL62T14uAo2MsUQfLvzLT",
+   "sigs": 1000,
+   "ok_sigs": 968,
+   "err_share": 0.032,
+   "last_ts": 1796482090,
+   "span_days": 4.5,
+   "tx_per_day": 215.3,
+   "tx_read": 120,
+   "pump_share": 0.69,
+   "window_h": 1.2,
+   "positions": 0,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "Ethan Prosper",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #17: +392.77 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "B3wagQZiZU2hKa5pUCj6rrdhWsX3Q6WfTTnki9PjwzMh",
+   "sigs": 8,
+   "ok_sigs": 8,
+   "err_share": 0.0,
+   "last_ts": 1796466808,
+   "span_days": 4.91,
+   "tx_per_day": 1.6,
+   "tx_read": 8,
+   "pump_share": 0.12,
+   "window_h": 117.8,
+   "positions": 2,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "xander",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #18: +367.34 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie",
+   "checked_at": 1796481061
+  },
+  {
+   "wallet": "6FWhUybWmnjsQ933v2r6o7bhEG5yH9g9XsV7NVWKj5EW",
+   "sigs": 1000,
+   "ok_sigs": 458,
+   "err_share": 0.542,
+   "last_ts": 1796481977,
+   "span_days": 4.43,
+   "tx_per_day": 103.3,
+   "tx_read": 120,
+   "pump_share": 0.97,
+   "window_h": 7.6,
+   "positions": 18,
+   "closed": 15,
+   "realized_sol": -3.239,
+   "win_rate": 0.4,
+   "median_hold_s": 98,
+   "best_sol": 0.425,
+   "worst_sol": -2.032,
+   "spent_sol": 26.595,
+   "label": "WheresLodo",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #24: +293.08 SOL"
+    }
+   ],
+   "verdict": "brak zysku w oknie",
+   "checked_at": 1796481061
   }
  ]
 }
