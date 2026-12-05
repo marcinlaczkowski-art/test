@@ -146,6 +146,9 @@ class Market:
                 cs = (j or {}).get("candles") if isinstance(j, dict) else j
                 if not isinstance(cs, list) or not cs:
                     break
+                cs = [c for c in cs if int(c.get("openTimeMs") or 0) <= to_ms]  # tylko nowe (API moze ignorowac "to")
+                if not cs:
+                    break
                 rows += candle_rows(m, cs, int(now))
                 oldest = min(int(c.get("openTimeMs") or 0) for c in cs)
                 if oldest / 1000 <= start or oldest >= to_ms:  # API moze zwracac mniej niz limit - stronicujemy do startu
