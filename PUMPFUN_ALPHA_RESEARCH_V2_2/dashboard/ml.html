@@ -99,6 +99,16 @@
 </div>
 
 <div class="panel">
+  <h3 style="margin-top:0">Smart money — portfele wcześnie kupujące monety, które potem migrują</h3>
+  <div class="sub">Z naszych taśm: wszystkie migracje (krzywa od startu) + losowa próbka 10% startów (także nieudanych).
+    Wczesny zakup = do 10 min po starcie, ≥ 0,05 SOL, bez twórcy; pomijamy boty obecne w &gt; 5% monet. Skuteczność liczona
+    ostrożnie (dolna granica Wilsona), test na dniu, którego lista nie widziała. Opcjonalnie etykieta „smart_trader” z Birdeye.
+    Tylko zbieranie danych, bez sygnałów kupna. Przebudowa co 6 h.</div>
+  <div class="kpis" id="smart"></div>
+  <div class="wrap"><table id="smartT"></table></div>
+</div>
+
+<div class="panel">
   <h3 style="margin-top:0">Metadane i social (mlsocial)</h3>
   <div class="kpis" id="social"></div>
 </div>
@@ -118,7 +128,23 @@ async function get(name) {
   catch (e) { return null; }
 }
 async function load() {
-  const [L, M, S, E] = await Promise.all([get('live'), get('market'), get('social'), get('meme')]);
+  const [L, M, S, E, W] = await Promise.all([get('live'), get('market'), get('social'), get('meme'), get('smart')]);
+  if (W) {
+    const v = W.validation || {}, st = W.stats || {}, pct = x => x == null ? '–' : (100 * x).toFixed(2) + '%';
+    document.getElementById('smart').innerHTML = [
+      kpi('Monet w danych / w próbce', `${fmt(st.coins)} / ${fmt(st.sample_coins)}`), kpi('Bazowy odsetek migracji', pct(st.base_migration_rate)),
+      kpi('Portfeli smart', fmt(W.n_smart)),
+      kpi('Test ' + esc(v.test_day || ''), v.test_coins ? `z listą ${pct(v.with_smart_rate)} (${fmt(v.with_smart)}) · bez ${pct(v.without_smart_rate)} (${fmt(v.without_smart)})` : esc(v.note || '–')),
+      kpi('Birdeye', W.birdeye && W.birdeye.calls != null ? `${fmt(W.birdeye.coins_done)} monet, ${fmt((W.birdeye_smart_traders || []).length)} smart_trader` : 'brak klucza'),
+      kpi('Przebudowa', new Date(W.updated_at_ms).toLocaleString('pl-PL'))].join('');
+    document.getElementById('smartT').innerHTML = '<tr><th>Portfel</th><th>Udane (wcześnie)</th><th>Nieudane (szac.)</th><th>Skuteczność</th><th>Dolna granica</th><th>Saldo SOL</th><th>Mediana wejścia</th><th>Birdeye</th></tr>' +
+      ((W.smart || []).map(x => `<tr><td><a href="https://solscan.io/account/${esc(x.wallet)}" target="_blank" rel="noopener">${esc(x.wallet.slice(0, 6))}…</a></td>` +
+        `<td>${x.hits}</td><td>${x.miss_est}</td><td>${pct(x.hit_rate)}</td><td>${pct(x.wilson_lb)}</td><td>${x.pnl_sol}</td>` +
+        `<td>${x.median_delay_s != null ? Math.round(x.median_delay_s) + ' s' : '–'}</td><td>${x.birdeye_smart_trader ? 'smart_trader' : '—'}</td></tr>`).join('')
+        || '<tr><td colspan="8" class="mut">jeszcze za mało danych</td></tr>');
+  } else {
+    document.getElementById('smart').innerHTML = '<div class="mut">Pierwsza przebudowa w ciągu 6 h od wdrożenia.</div>';
+  }
   document.getElementById('clock').textContent = new Date().toLocaleString('pl-PL');
   const on = x => x && Date.now() / 1000 - x.updated < 900;
   document.getElementById('st1').innerHTML = [['transakcje', L], ['listy', M], ['memy', E], ['metadane', S]]
