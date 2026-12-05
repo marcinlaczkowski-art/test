@@ -10,11 +10,15 @@ on:
         required: true
         default: status
         type: choice
-        options: [status, logs, pfproxy, chainfeed, helius_probe, datainv, mlprobe, mlprobe_pub, reset]
+        options: [status, logs, pfproxy, chainfeed, helius_probe, datainv, mlprobe, mlprobe_pub, findmint, reset]
       service:
         description: "service for logs (e.g. v3sim2, realpaper)"
         required: false
         default: v3sim2
+      mint:
+        description: "findmint: adres monety (base58) - wpisy z decyzji botow (paths/decisions.jsonl, 2 ostatnie dni)"
+        required: false
+        default: ""
 
 concurrency:
   group: diag-pumpfun
@@ -45,9 +49,11 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
           TASK: ${{ inputs.task }}
           SERVICE: ${{ inputs.service }}
+          MINT: ${{ inputs.mint }}
         run: |
           case "$SERVICE" in *[!a-z0-9_-]*|"") echo "bad service name"; exit 1;; esac
-          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "$VPS_USER@$VPS_HOST" "TASK=$TASK SERVICE=$SERVICE bash -se" <<'REMOTE' 2>&1 \
+          case "$MINT" in *[!1-9A-HJ-NP-Za-km-z]*) echo "bad mint"; exit 1;; esac
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "$VPS_USER@$VPS_HOST" "TASK=$TASK SERVICE=$SERVICE MINT=$MINT bash -se" <<'REMOTE' 2>&1 \
             | sed -E 's/(api[-_]?key=)[^&" ]+/\1***/Ig; s/(x-api-key[": ]+)[A-Za-z0-9_-]+/\1***/Ig; s/(Bearer )[A-Za-z0-9._-]+/\1***/g'
           set -uo pipefail
           cd /opt/pumpfun
@@ -84,6 +90,9 @@ jobs:
                 echo "== $U"
                 docker exec pumpfun-v3sim2-1 env SOLANA_WS="$U" SOLANA_RPC= python PUMPFUN_ML/src/data/live_collector.py --probe-s 60 </dev/null 2>&1 | tail -3 || echo "kod: $?"
               done ;;
+            findmint)  # tylko odczyt: co boty widzialy dla monety
+              [ -n "$MINT" ] || { echo "brak mint"; exit 1; }
+              for f in $(ls -d /opt/pumpfun-data/paper/research/paths/*/ | tail -2); do grep -h "$MINT" "$f/decisions.jsonl" 2>/dev/null; done | cut -c1-400 | head -150 ;;
             helius_probe)
               docker exec -i pumpfun-v3sim2-1 python - < ops/diag/helius_probe.py ;;
           esac
