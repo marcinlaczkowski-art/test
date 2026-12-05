@@ -21,7 +21,7 @@
 # - signalhub + realhub (OFF since 4.12): shared signal list and a realpaper copy on it - tools/signal_hub.py, --hub-file.
 # - curvesim (OFF since 5.12 - API load / losses; code kept): bonding-curve simulation - entries when a pump.fun curve crosses 30/45/60/70 SOL.
 # - curve98: the same bonding-curve simulation, entry when the curve crosses 98% progress (just before migration).
-# - curve94: entry at 94% progress, no stop-loss; L = sell at migration, N = first profit after migration.
+# - curve94: entry at 94% progress, no stop-loss; L = sell at migration, N = first profit after migration; S = half at first profit after migration, rest trailing -30% from peak.
 # - curve99: entry at 99% progress; Z = sell after migration (LP burned) at the first profit; M and B for comparison.
 # - recorder: research data (all migrations + launch sample, full tapes with wallets; second tape up to 2.5 h after migration).
 # - pathrec: bot decisions + Jupiter executable prices of assessed coins + daily export pack (/live/export/).
@@ -259,7 +259,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/curve_bot.py", "--dir", "/data/paper", "--name", "curve94", "--progress-entry", "94", "--exits", "LN", "--all-quotes", "--launchlab"]
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/curve_bot.py", "--dir", "/data/paper", "--name", "curve94", "--progress-entry", "94", "--exits", "LNS", "--all-quotes", "--launchlab"]
     restart: unless-stopped
     environment:
       - PF_BASE=http://pfproxy:8095

@@ -480,3 +480,48 @@ def test_curve94_hold_until_liquidity_withdrawn(tmp_path):
     run(b, clock, 6)
     c = lq["closed"][0]
     assert c["reason"].startswith("płynność wycofana") and c["result"] < -0.99
+
+
+def test_curve94_half_at_profit_then_trailing(tmp_path):
+    clock, ex = Clock(), Ex()
+    (tmp_path / "forensics_summary.json").write_text(json.dumps({"launches": [{"mint": MINT, "ts": T0 - 60, "curve": "CURVE1"}]}))
+    state = {"real": 79.5, "complete": False}
+    INIT_T = 793_100_000 * 10 ** 6
+    dex = {"liq": None}
+
+    def rpc(method, params):
+        sold = int(INIT_T * state["real"] / 85.0)
+        vt = VT0 - sold
+        vs = 30 * L * VT0 // vt
+        data = bytes(8) + vt.to_bytes(8, "little") + vs.to_bytes(8, "little") + (INIT_T - sold).to_bytes(8, "little") \
+            + (vs - 30 * L).to_bytes(8, "little") + bytes(8) + bytes([1 if state["complete"] else 0]) + bytes(157)
+        return {"value": [{"data": [base64.b64encode(data).decode(), "base64"]} for _ in params[0]]}, None
+
+    def get(u):
+        if "dexscreener" in u:
+            return {"pairs": [] if dex["liq"] is None else [{"baseToken": {"address": MINT}, "liquidity": {"usd": dex["liq"]}}]}
+        return {"coins": []}
+    a = parser().parse_args(["--dir", str(tmp_path), "--name", "curve94", "--progress-entry", "94", "--exits", "S", "--liq-check-s", "0"])
+    b = CurveBot(tmp_path, a, get=get, executor=ex, clock=clock, rpc=rpc)
+    run(b, clock, 6)
+    state["real"] = 80.2
+    run(b, clock, 6)
+    st = b.st["strategies"]["Q94S"]
+    assert len(st["open"]) == 1
+    sol_in = st["open"][0]["live"]["sol_in"]
+    state["complete"] = True
+    dex["liq"] = 25_000.0
+    ex.out = int(sol_in * 0.8)  # po migracji strata - bez stop-lossa trzyma
+    run(b, clock, 30)
+    assert st["open"] and not st["open"][0].get("half_done")
+    ex.out = int(sol_in * 1.2)  # pierwszy zysk -> sprzedaz polowy
+    run(b, clock, 30)
+    p = st["open"][0]
+    assert p.get("half_done") and len([f for f in p["live"]["fills"] if f["side"] == "sprzedaż"]) == 1
+    ex.out = int(sol_in * 1.0)  # reszta rosnie (nowy szczyt)
+    run(b, clock, 30)
+    assert st["open"]
+    ex.out = int(sol_in * 0.6)  # -40% od szczytu -> sprzedaz reszty
+    run(b, clock, 30)
+    c = st["closed"][0]
+    assert c["reason"].startswith("reszta: ruchomy cel") and len(c["live"]["fills"]) == 3

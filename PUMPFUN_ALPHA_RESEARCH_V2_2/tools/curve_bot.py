@@ -48,10 +48,13 @@ EXITS = {"P": "+50% albo −30% albo 30 min", "T": "ruchomy cel od +20% (−25% 
          "Z": "sprzedaż po migracji (spalenie LP) przy pierwszym zysku; −30%; bez migracji 30 min; po migracji najpóźniej 30 min",
          "L": "trzymanie bez stop-lossa i bez limitu czasu do wycofania płynności (krzywa opróżniona albo pula poniżej progu)",
          "N": "po migracji sprzedaż przy pierwszym zysku, bez stop-lossa; po migracji najpóźniej 30 min; bez migracji 60 min; "
-              "wcześniej, gdy płynność wycofana"}
+              "wcześniej, gdy płynność wycofana",
+         "S": "po migracji przy pierwszym zysku sprzedaż 50% (zabezpieczenie), reszta: ruchomy cel −30% od szczytu, najpóźniej 2 h "
+              "po migracji; bez stop-lossa; bez zysku 30 min po migracji albo bez migracji 60 min = całość; wcześniej, gdy płynność wycofana"}
 DEX = "https://api.dexscreener.com/latest/dex/tokens/"  # plynnosc pul (bez klucza)
 DEAD_LIQ = 100.0  # pula ponizej tylu USD - pozycji nie da sie sprzedac (wynik -100%)
 CURVE_EMPTY_SOL = 5.0  # krzywa z mniej niz tyle SOL (rownowartosc) - plynnosc wycofana
+LIQ_EXITS = ("L", "N", "S")  # warianty z wyjsciem na wycofaniu plynnosci
 NO_MIG_MAX = 3600  # warianty bez stop-lossa: bez migracji najpozniej tyle s
 STRATS = {"K30": (30, "P"), "K45": (45, "P"), "K60": (60, "P"), "K70": (70, "P"),
           "K45T": (45, "T"), "K60T": (60, "T"), "K45M": (45, "M"), "K60M": (60, "M"),
@@ -62,7 +65,7 @@ HALF_TP, HALF_TRAIL, HALF_MAX_HOLD = 0.5, 0.3, 7200
 
 
 def max_hold(e):
-    return HALF_MAX_HOLD if e == "H" else MAX_HOLD
+    return HALF_MAX_HOLD if e in ("H", "S") else MAX_HOLD
 # monety, ktorych "krzywa" nie byla prawdziwa (np. token $PUMP 3.12: handel na PumpSwap od rana, a odczyt konta krzywej dawal
 # 62 SOL i cene 29x nizsza od rynkowej -> fikcyjny wynik +2830%); pozycje usuwane z wynikow przy starcie
 VOID_MINTS = {"pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn": "moneta nie była na krzywej (token $PUMP, handel na PumpSwap) — fikcyjna cena wejścia"}
@@ -562,7 +565,7 @@ class CurveBot:
                 if e == "B" and held_s >= BLIND_S:  # w ciemno: tylko czas, wynik nie ma znaczenia
                     self.sell(s, p, "w ciemno po 30 s", now)
                     continue
-                if v is None and e in ("L", "N"):
+                if v is None and e in LIQ_EXITS:
                     gone = self.liq_gone(p, c, now)
                     if gone:
                         p["dead"] = gone[1]
@@ -581,7 +584,7 @@ class CurveBot:
                 p["peak_val"] = max(p["peak_val"], r)
                 if e == "B":
                     continue  # bez celu i stop-lossa
-                if e in ("L", "N"):
+                if e in LIQ_EXITS:
                     gone = self.liq_gone(p, c, now)
                     if gone:
                         p["dead"] = gone[1]
@@ -596,6 +599,22 @@ class CurveBot:
                         self.sell(s, p, "30 min po migracji bez zysku", now)
                     elif not mig and held_s >= NO_MIG_MAX:
                         self.sell(s, p, "brak migracji w 60 min", now)
+                    continue
+                if e == "S":  # bez stop-lossa: po migracji pierwszy zysk -> polowa, reszta ruchomy cel od szczytu ceny
+                    if not p.get("half_done"):
+                        if mig and r > 0:
+                            p["half_peak"] = p["last"]
+                            self.sell(s, p, f"połowa: zysk po migracji ({r:+.0%})", now, frac=0.5)
+                        elif mig and now - mig >= MAX_HOLD:
+                            self.sell(s, p, "30 min po migracji bez zysku", now)
+                        elif not mig and held_s >= NO_MIG_MAX:
+                            self.sell(s, p, "brak migracji w 60 min", now)
+                    else:
+                        p["half_peak"] = max(p.get("half_peak") or p["last"], p["last"])
+                        if mig and now - mig >= HALF_MAX_HOLD:
+                            self.sell(s, p, f"reszta: limit 2 h po migracji (wynik {r:+.0%})", now)
+                        elif p["last"] <= p["half_peak"] * (1 - HALF_TRAIL):
+                            self.sell(s, p, f"reszta: ruchomy cel (−30% od szczytu, wynik {r:+.0%})", now)
                     continue
                 if e == "Z":  # czekamy na migracje (pula PumpSwap, LP spalone) i sprzedajemy przy pierwszym zysku
                     if r <= SL:
