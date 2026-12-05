@@ -289,3 +289,10 @@ def test_curve98_seen_above_or_overshoot_no_buy(tmp_path):
     st2["p"]["CURVE1"] = 0.997  # przeskok 95 -> 99,7% (> 98 + 1,5) - bez wejscia
     run(b2, clock2, 6)
     assert b2.cnt["overshoot"] == 1 and not b2.held()
+
+
+def test_standard_curve_rejects_other_curve_types():
+    from tools.curve_bot import standard_curve
+    assert standard_curve(decode_curve_full(base64.b64decode(acc(79)["data"][0])))
+    # krzywa innego typu (np. moneta ...ETCH): 0,02 SOL w krzywej, rezerwy niezgodne z pump.fun
+    assert not standard_curve(decode_curve_full(base64.b64decode(acc(0.02, vt=10 ** 12)["data"][0])))
