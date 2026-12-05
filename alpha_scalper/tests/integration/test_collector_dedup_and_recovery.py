@@ -162,6 +162,7 @@ async def test_stream_recorder_ingests_injected_ws_updates_checkpoint_and_stores
     helius_cfg = HeliusConfig(
         solana_ws=SecretStr("wss://mainnet.helius-rpc.com/?api-key=test-masked"),
         ws_program_subscribe_enabled=True,
+        credit_ledger_path=tmp_path / "helius_ws_credit_ledger.json",
     )
     ws_adapter = HeliusWebSocketAdapter(
         helius_cfg,

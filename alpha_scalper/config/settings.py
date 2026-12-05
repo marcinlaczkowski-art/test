@@ -160,6 +160,15 @@ class HeliusConfig(_BaseGroupSettings):
         ge=1_000,
         validation_alias="HELIUS_MAX_CREDITS_PER_HOUR",
     )
+    # Helius bills Standard WebSocket by data volume: 2 credits per 0.1 MB (helius.dev pricing, Dec 2026).
+    # Program-wide pump.fun logsSubscribe measured 4.12.2026: ~25 MB/min = ~500 credits/min = ~30k/h.
+    ws_credits_per_100kb: float = Field(default=2.0, gt=0.0, validation_alias="HELIUS_WS_CREDITS_PER_100KB")
+    # Hard daily budget for THIS collector (the pumpfun services share the same Helius account).
+    max_credits_per_day_guard: int = Field(default=20_000, ge=0, validation_alias="HELIUS_MAX_CREDITS_PER_DAY")
+    credit_ledger_path: Path = Field(
+        default=BASE_DIR / "data_store" / "spool" / "helius_ws_credit_ledger.json",
+        validation_alias="HELIUS_CREDIT_LEDGER_PATH",
+    )
 
     @property
     def rpc_key_len(self) -> int:
