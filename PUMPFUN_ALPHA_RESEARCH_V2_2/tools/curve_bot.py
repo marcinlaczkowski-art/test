@@ -367,7 +367,7 @@ class CurveBot:
             if cv.get("rate") is None:
                 self.cnt["quote_unknown"] = self.cnt.get("quote_unknown", 0) + 1
                 continue
-            if cv["real_sol"] > MAX_REAL_SOL:
+            if cv["real_sol"] > MAX_REAL_SOL and (c.get("quote") or WSOL) in SOL_QUOTES:  # inne waluty: wieksze krzywe (np. wBTC ~1,6x)
                 continue
             c["curve"], c["curve_ts"] = cv, now
             if cv["complete"] and not c["complete_ts"]:
