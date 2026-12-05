@@ -125,3 +125,36 @@ def test_dexscreener_events_once_per_amount(tmp_path):
     d = rows(tmp_path / "ml", "dex_events")
     assert sorted((r["feed"], r["total_amount"]) for r in d) == [("boost", 10.0), ("boost", 40.0), ("profile", None)]
     assert all(r["pump"] and r["cto"] in (False, None) for r in d)
+
+
+def test_forensics_primary_source_dedup_and_coverage(tmp_path):
+    """Starty z lancucha (forensics_summary.json) + PumpPortal: kazda moneta raz, kopie liczone z obu, pokrycie zrodel."""
+    clk = Clock(1_796_470_000.0)
+    t0 = clk.t
+    fz = tmp_path / "forensics_summary.json"
+    launches = [{"mint": f"M{i}pump", "ts": t0 + i, "name": "Dog Coin", "symbol": "DOG", "uri": "u", "creator": "W", "curve": f"C{i}"}
+                for i in range(4)]
+    launches.append({"mint": "OLDpump", "ts": t0, "creator": "W", "curve": "C"})  # stary zapis bez nazwy - pomijany
+    fz.write_text(json.dumps({"launches": launches[::-1]}), encoding="utf-8")
+    pp = [{"mint": "M1pump", "ts": t0 + 1.2, "name": "Dog Coin", "symbol": "DOG"},   # to samo co lancuch
+          {"mint": "PPpump", "ts": t0 + 5, "name": "Cat", "symbol": "CAT"}]         # tylko PumpPortal
+
+    def get(u):
+        if "/new_tokens" in u:
+            since = float(u.split("since=")[1])
+            return {"tokens": [t for t in pp if t["ts"] > since]}
+        return []
+
+    a = parser().parse_args(["--out", str(tmp_path / "ml"), "--summary-dir", str(tmp_path), "--img-rps", "0",
+                             "--forensics", str(fz)])
+    m = Meme(tmp_path / "ml", tmp_path, a, get=get, get_bytes=lambda u: (404, b""), rpc=lambda *x: None, clock=clk, sleep=clk.sleep)
+    clk.t = t0 + 30
+    m.step()
+    m.step()  # plik bez zmian - nic nowego
+    clk.t = t0 + 600
+    m.flush()
+    r = sorted(rows(tmp_path / "ml", "meme_tokens"), key=lambda x: x["recv_ms"])
+    assert [x["mint"] for x in r] == ["M0pump", "M1pump", "M2pump", "M3pump", "PPpump"]
+    assert [x["sym_5m"] for x in r[:4]] == [0, 1, 2, 3]
+    assert m.st["coverage_60m"] == {"all": 5, "chain": 4, "pumpportal": 2, "both": 1}
+    assert json.loads((tmp_path / "ml_meme_summary.json").read_text(encoding="utf-8"))["coverage_60m"]["chain"] == 4

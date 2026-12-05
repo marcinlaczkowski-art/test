@@ -146,7 +146,7 @@ async function load() {
     document.getElementById('meme').innerHTML = [
       kpi('Starty odebrane', fmt(E.tokens)), kpi('Obrazki (skrót)', fmt(E.img_ok)), kpi('Obrazki — brak', fmt((E.img_fail || 0) + (E.img_dropped || 0))),
       kpi('Kolejka obrazków', fmt(E.pending_img)), kpi('Gorące grupy teraz', fmt((E.hot || []).length)), kpi('Wpisy DexScreener', fmt(E.dex_new)),
-      kpi('Błędy', fmt((E.errors || 0) + (E.feed_errors || 0))), kpi('Odczyt', ago(E.updated))].join('');
+      kpi('Starty 60 min: łańcuch / PumpPortal / razem', E.coverage_60m && E.coverage_60m.all != null ? `${fmt(E.coverage_60m.chain)} / ${fmt(E.coverage_60m.pumpportal)} / ${fmt(E.coverage_60m.all)}` : '–'), kpi('Błędy', fmt((E.errors || 0) + (E.feed_errors || 0) + (E.fz_errors || 0))), kpi('Odczyt', ago(E.updated))].join('');
     document.getElementById('memeHot').innerHTML = '<tr><th>Rodzaj</th><th>Grupa</th><th>5 min</th><th>30 min</th><th>60 min</th><th>Razem (24 h)</th><th>Pierwsza kopia</th><th>Prowadzi</th><th>Postęp krzywej</th><th>Zmigrowane</th></tr>' +
       ((E.hot || []).map(h => `<tr><td>${KIND[h.kind] || esc(h.kind)}</td><td>${esc(h.label || h.key)}</td><td>${h.n_5m}</td><td><b>${h.n_30m}</b></td><td>${h.n_60m}</td><td>${h.n_total}</td>` +
         `<td>${h.first_ms ? new Date(h.first_ms).toLocaleTimeString('pl-PL') : '—'}</td>` +

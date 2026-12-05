@@ -2,7 +2,9 @@
 Memy - sygnaly popularnosci (tylko zapis danych, bez transakcji, bez kluczy):
 
   * KOPIE NA PUMP.FUN: gdy mem zaczyna krazyc, w ciagu minut powstaje wiele monet z ta sama nazwa / tickerem / obrazkiem.
-    Kazdy nowy start (usluga chainfeed: GET /new_tokens <- darmowy strumien PumpPortal subscribeNewToken) porownujemy
+    Kazdy nowy start (glowne zrodlo: usluga forensics - kazdy create pump.fun z lancucha, nazwa/ticker/uri z CreateEvent,
+    plik {summary-dir}/forensics_summary.json; zapas: usluga chainfeed GET /new_tokens <- PumpPortal subscribeNewToken;
+    jedna moneta liczona raz, pierwsze zrodlo wygrywa, pokrycie obu zrodel w podsumowaniu) porownujemy
     z wczesniejszymi startami: ten sam ticker, ta sama nazwa (po normalizacji), podobny obrazek (dHash 64 bit z miniatury
     images.pump.fun, odleglosc Hamminga <= --img-dist). Liczniki kopii w oknach 5/30/60 min liczone TYLKO z wczesniejszych
     startow (bez zagladania w przyszlosc); dla obrazka zapisujemy tez chwile, w ktorej skrot byl gotowy (img_ms).
@@ -130,7 +132,7 @@ class Counter:
     def add(self, key, t_ms):
         if key:
             self.times[key].append(t_ms)
-            self.first.setdefault(key, t_ms)
+            self.first[key] = min(self.first.get(key, t_ms), t_ms)  # zrodla moga dostarczac nie po kolei
             self.total[key] += 1
 
     def prune(self, now_ms, keep_ms=86_400_000):
@@ -161,9 +163,11 @@ class Meme:
         self.dex_seen = {}  # (feed, mint, amount/date) -> czas
         self.mint_seen = {}  # mint -> recv_ms (starty z ostatnich 24 h, do laczenia z DexScreener)
         self.since = 0.0
+        self.src = {}  # mint -> [recv_ms, maska zrodel: 1 = lancuch (forensics), 2 = PumpPortal]
+        self.fz_mtime = 0.0
         self.last = {"dex": 0.0, "curve": 0.0, "flush": clock()}
         self.st = {"started": int(clock()), "tokens": 0, "img_ok": 0, "img_fail": 0, "img_dropped": 0, "dex_new": 0,
-                   "feed_errors": 0, "rpc_calls": 0, "errors": 0}
+                   "feed_errors": 0, "fz_errors": 0, "rpc_calls": 0, "errors": 0, "coverage_60m": {}}
         self.hot = []
         self.dex_last = collections.deque(maxlen=30)
 
@@ -182,13 +186,37 @@ class Meme:
             return
         for t in j.get("tokens") or []:
             self.since = max(self.since, float(t.get("ts") or 0))
-            self.on_start(t)
+            self.on_start(t, 2)
 
-    def on_start(self, t):
+    def poll_forensics(self):
+        """Glowne zrodlo: launche uslugi forensics (z lancucha, ok. 20 s po create; ostatnie ~600 = ok. 30 min)."""
+        if not self.a.forensics:
+            return
+        p = Path(self.a.forensics)
+        try:
+            m = p.stat().st_mtime
+            if m == self.fz_mtime:
+                return
+            launches = json.loads(p.read_text(encoding="utf-8")).get("launches") or []
+            self.fz_mtime = m
+        except (OSError, ValueError):
+            self.st["fz_errors"] += 1
+            return
+        for L in sorted(launches, key=lambda x: x.get("ts") or 0):
+            if "symbol" in L or "name" in L:
+                self.on_start({"mint": L.get("mint"), "ts": L.get("ts"), "name": L.get("name"), "symbol": L.get("symbol"),
+                               "uri": L.get("uri"), "creator": L.get("creator"), "curve": L.get("curve")}, 1)
+
+    def on_start(self, t, src=0):
         mint = t.get("mint")
-        if not mint or mint in self.mint_seen:
+        if not mint:
+            return
+        if mint in self.mint_seen:
+            if mint in self.src:
+                self.src[mint][1] |= src
             return
         recv_ms = int(float(t.get("ts") or self.clock()) * 1000)
+        self.src[mint] = [recv_ms, src]
         sk, nk = norm(t.get("symbol")), norm(t.get("name"))
         cs, fs = self.sym.counts(sk, recv_ms)
         cn, fn = self.name.counts(nk, recv_ms)
@@ -258,7 +286,7 @@ class Meme:
                 row[f"img_{w}"] = sum(1 for x in q if row["recv_ms"] - span <= x < row["recv_ms"])
             q.append(row["recv_ms"])
             self.img.append((row["recv_ms"], h, row["mint"], root))
-            self.img_root_first.setdefault(root, row["recv_ms"])
+            self.img_root_first[root] = min(self.img_root_first.get(root, row["recv_ms"]), row["recv_ms"])
             row["img_root"], row["img_first_ms"] = root, self.img_root_first[root]
             self.members[f"img:{root}"][row["mint"]] = {"curve": row["curve"], "symbol": row["symbol"], "recv_ms": row["recv_ms"]}
             self.labels.setdefault(f"img:{root}", f"obrazek jak {row['symbol'] or row['mint'][:6]}")
@@ -345,6 +373,7 @@ class Meme:
 
     # ---------------------------------------------------------------- petla
     def step(self):
+        self.poll_forensics()
         self.poll_starts()
         self.images()
         self.clusters()
@@ -366,6 +395,8 @@ class Meme:
         self.sym.prune(now_ms)
         self.name.prune(now_ms)
         self.mint_seen = {m: t for m, t in self.mint_seen.items() if t >= now_ms - 86_400_000}
+        self.src = {m: v for m, v in self.src.items() if v[0] >= now_ms - 7_200_000}
+        self.st["coverage_60m"] = self.coverage(now_ms)
         self.img_root_first = {r: t for r, t in self.img_root_first.items() if t >= now_ms - 86_400_000 or r in self.img_times}
         for r in [r for r, q in self.img_times.items() if not q or q[-1] < now_ms - WINDOWS[-1][1]]:
             del self.img_times[r]
@@ -375,6 +406,12 @@ class Meme:
         if self.summary_dir:
             write_summary(self.summary_dir, "meme", {**self.st, "pending_img": len(self.pending), "hot": self.hot[:20],
                                                      "dex_last": list(self.dex_last)[:20], "disk": disk_usage(self.out)})
+
+    def coverage(self, now_ms):
+        """Starty z 60 min (pomijamy ostatnie 2 min - drugie zrodlo moze sie spozniac): ile widzial lancuch, PumpPortal, oba."""
+        v = [m for t, m in self.src.values() if now_ms - 3_600_000 <= t < now_ms - 120_000]
+        return {"all": len(v), "chain": sum(1 for m in v if m & 1), "pumpportal": sum(1 for m in v if m & 2),
+                "both": sum(1 for m in v if m == 3)}
 
     def run(self):
         while True:
@@ -403,6 +440,7 @@ def parser():
     ap.add_argument("--out", default="ml_data")
     ap.add_argument("--summary-dir", default=None)
     ap.add_argument("--feed", default="http://chainfeed:8096", help="usluga chainfeed (GET /new_tokens)")
+    ap.add_argument("--forensics", default=None, help="forensics_summary.json - glowne zrodlo startow (z lancucha)")
     ap.add_argument("--interval", type=float, default=5.0)
     ap.add_argument("--flush-s", type=float, default=600.0)
     ap.add_argument("--img-rps", type=float, default=1.0, help="miniatury images.pump.fun na s (0 = bez obrazkow)")
@@ -421,7 +459,7 @@ def parser():
 
 def main():
     a = parser().parse_args()
-    print(f"meme_collector: start, zapis do {a.out}, starty z {a.feed}, RPC {'tak' if os.environ.get('SOLANA_RPC') else 'brak'}", flush=True)
+    print(f"meme_collector: start, zapis do {a.out}, starty z {a.forensics or '-'} + {a.feed}, RPC {'tak' if os.environ.get('SOLANA_RPC') else 'brak'}", flush=True)
     Meme(a.out, a.summary_dir, a).run()
 
 
