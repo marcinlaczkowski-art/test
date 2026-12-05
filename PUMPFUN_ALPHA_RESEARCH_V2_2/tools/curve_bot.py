@@ -68,6 +68,15 @@ INIT_REAL_TOKENS = 793_100_000 * 10 ** 6  # tokeny do sprzedania na krzywej pump
 MAX_REAL_SOL = 100  # wiecej SOL niz w zwyklej krzywej pump.fun (ok. 85 przy migracji) - inny typ krzywej, pomijamy
 
 
+CURVE_K = 30 * LAMPORTS * 1_073_000_000 * 10 ** 6  # vs * vt zwyklej krzywej pump.fun (30 SOL x 1,073 mld tokenow)
+
+
+def standard_curve(cv, tol=0.05):
+    """Zwykla krzywa pump.fun (stala k jak przy starcie). Inne typy krzyw (np. monety z koncowka adresu ETCH: 0 SOL w krzywej
+    przy "98% postepu") daja falszywa cene wejscia - 4.12 dwie takie transakcje pokazaly +3 900 $ ze stawki 5 $."""
+    return bool(cv) and abs(cv["vs"] * cv["vt"] / CURVE_K - 1) <= tol
+
+
 def decode_curve_full(data):
     """Konto krzywej pump.fun -> dict(vt, vs, real_sol, complete) albo None."""
     if not data or len(data) < 49:
@@ -258,7 +267,7 @@ class CurveBot:
                 c["next_read"] = now + self.a.slow_every
         cur = self.read_curves(live) if live else {}
         for m, cv in cur.items():
-            if not cv or cv["real_sol"] > MAX_REAL_SOL:
+            if not cv or cv["real_sol"] > MAX_REAL_SOL or not standard_curve(cv):
                 continue
             c = self.coins[m]
             c["curve"], c["curve_ts"] = cv, now
