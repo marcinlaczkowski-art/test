@@ -1,0 +1,11 @@
+# Optional local TOML/ENV override example for developer workstation testing
+# Copy to config.local.env (gitignored) when running outside Docker Compose.
+COLLECTOR_MODE=MOCK
+POSTGRES_HOST=127.0.0.1
+POSTGRES_PORT=15432
+REDIS_HOST=127.0.0.1
+REDIS_PORT=16379
+SPOOL_DIR=./data_store/spool
+EXPORT_DIR=./data_store/exports
+RESEARCH_OUTPUT_DIR=./data_store/research
+LEGACY_EXPORT_INDEX_URL=https://pumpfun.agentlead.cloud/live/export/index.json

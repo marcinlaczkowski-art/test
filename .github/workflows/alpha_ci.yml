@@ -1,0 +1,154 @@
+name: Alpha Scalper CI
+
+on:
+  pull_request:
+    paths:
+      - "alpha_scalper/**"
+      - ".github/workflows/alpha_*.yml"
+  push:
+    branches: [main]
+    paths:
+      - "alpha_scalper/**"
+      - ".github/workflows/alpha_*.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: alpha-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-unit:
+    name: Lint, Typecheck, Unit & Legacy Regression Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            alpha_scalper/pyproject.toml
+            PUMPFUN_ALPHA_RESEARCH_V2_2/requirements.txt
+
+      - name: Install alpha_scalper dev dependencies and legacy test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e "./alpha_scalper[dev]"
+          pip install -r PUMPFUN_ALPHA_RESEARCH_V2_2/requirements.txt
+
+      - name: Run Ruff lint
+        run: ruff check alpha_scalper
+
+      - name: Run Mypy typecheck
+        working-directory: alpha_scalper
+        run: mypy --config-file pyproject.toml config storage data research infrastructure scripts tests main.py
+
+      - name: Run alpha_scalper unit tests
+        env:
+          TRADING_ENABLED: "false"
+          SIGNING_ENABLED: "false"
+          COLLECTOR_MODE: "MOCK"
+        run: pytest alpha_scalper/tests -q
+
+      - name: Enforce Test 12 — Legacy PUMPFUN_ALPHA_RESEARCH_V2_2 test suite
+        working-directory: PUMPFUN_ALPHA_RESEARCH_V2_2
+        run: pytest -q tests -W ignore
+
+  docker-and-timescaledb-integration:
+    name: Docker Compose, TimescaleDB & Redis Integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: alpha_scalper/pyproject.toml
+
+      - name: Generate ephemeral CI secrets (never logged)
+        run: |
+          set +x
+          PG_PW="$(openssl rand -hex 24)"
+          RD_PW="$(openssl rand -hex 24)"
+          {
+            echo "TRADING_ENABLED=false"
+            echo "SIGNING_ENABLED=false"
+            echo "COLLECTOR_MODE=MOCK"
+            echo "POSTGRES_DB=alpha_scalper_ci"
+            echo "POSTGRES_USER=alpha_ci_user"
+            echo "POSTGRES_PASSWORD=${PG_PW}"
+            echo "POSTGRES_LOCAL_PORT=15432"
+            echo "REDIS_PASSWORD=${RD_PW}"
+          } > alpha_scalper/.env
+          chmod 600 alpha_scalper/.env
+          echo "::add-mask::${PG_PW}"
+          echo "::add-mask::${RD_PW}"
+          {
+            echo "POSTGRES_HOST=127.0.0.1"
+            echo "POSTGRES_PORT=15432"
+            echo "POSTGRES_DB=alpha_scalper_ci"
+            echo "POSTGRES_USER=alpha_ci_user"
+            echo "POSTGRES_PASSWORD=${PG_PW}"
+            echo "REDIS_PASSWORD=${RD_PW}"
+          } >> "$GITHUB_ENV"
+
+      - name: Start TimescaleDB, Redis, and Collector via Docker Compose
+        run: |
+          docker compose -p alpha_scalper -f alpha_scalper/docker-compose.yml up -d --build
+
+      - name: Wait for healthy status on timescaledb, redis, and collector
+        run: |
+          for svc in timescaledb redis collector; do
+            echo "Waiting for service: $svc"
+            ok=0
+            for i in $(seq 1 45); do
+              cid="$(docker compose -p alpha_scalper -f alpha_scalper/docker-compose.yml ps -q "$svc")"
+              status="$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid" 2>/dev/null || echo "missing")"
+              if [ "$status" = "healthy" ]; then
+                echo "$svc is healthy"
+                ok=1
+                break
+              fi
+              sleep 2
+            done
+            if [ "$ok" -ne 1 ]; then
+              echo "::error::Service $svc failed to become healthy"
+              docker compose -p alpha_scalper -f alpha_scalper/docker-compose.yml ps
+              docker compose -p alpha_scalper -f alpha_scalper/docker-compose.yml logs --tail 100 --no-color "$svc"
+              exit 1
+            fi
+          done
+
+      - name: Verify migrations, TimescaleDB hypertables, and Redis connectivity
+        run: |
+          docker compose -p alpha_scalper -f alpha_scalper/docker-compose.yml exec -T collector python scripts/initialize_db.py
+          docker compose -p alpha_scalper -f alpha_scalper/docker-compose.yml exec -T collector python scripts/check_connections.py
+          docker compose -p alpha_scalper -f alpha_scalper/docker-compose.yml exec -T timescaledb \
+            psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT hypertable_name, compression_enabled FROM timescaledb_information.hypertables ORDER BY hypertable_name;"
+
+      - name: Run alpha_scalper integration tests against live TimescaleDB
+        env:
+          TEST_REAL_POSTGRES: "1"
+          TRADING_ENABLED: "false"
+          SIGNING_ENABLED: "false"
+          COLLECTOR_MODE: "MOCK"
+        run: |
+          pip install -e "./alpha_scalper[dev]"
+          pytest alpha_scalper/tests -q
+
+      - name: Tear down ephemeral Docker Compose stack and clean CI env
+        if: always()
+        run: |
+          docker compose -p alpha_scalper -f alpha_scalper/docker-compose.yml down -v --remove-orphans || true
+          rm -f alpha_scalper/.env

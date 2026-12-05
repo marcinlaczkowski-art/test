@@ -1,0 +1,127 @@
+name: Alpha Scalper Deploy (Isolated)
+
+# Manual deployment ONLY — never auto-triggered on push to main.
+# Deploys strictly to /opt/alpha_scalper using project name `alpha_scalper`.
+# NEVER touches /opt/pumpfun or runs --remove-orphans against /opt/pumpfun.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref / branch to deploy to /opt/alpha_scalper"
+        required: true
+        default: main
+        type: string
+      collector_mode:
+        description: "Stage 0 collector mode (MOCK | LIVE_COLLECT)"
+        required: true
+        default: MOCK
+        type: choice
+        options: [MOCK, LIVE_COLLECT]
+
+concurrency:
+  group: deploy-alpha-scalper
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check deploy secrets
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_USER" ] || [ -z "$VPS_SSH_KEY" ]; then
+            echo "::error::Missing VPS_HOST, VPS_USER, or VPS_SSH_KEY secret"
+            exit 1
+          fi
+
+      - name: Prepare SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts
+
+      - name: Pre-flight resource gate & isolated deploy to /opt/alpha_scalper
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          DEPLOY_REF: ${{ inputs.ref }}
+          COLLECTOR_MODE: ${{ inputs.collector_mode }}
+          REPO_URL: https://github.com/${{ github.repository }}.git
+        run: |
+          case "$DEPLOY_REF" in
+            *[!A-Za-z0-9._/-]*|"") echo "::error::Invalid git ref"; exit 1 ;;
+          esac
+          VPS_HOST_ESC="$(printf '%s' "$VPS_HOST" | sed 's/[.[\*^$()+?{|/]/\\&/g')"
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "$VPS_USER@$VPS_HOST" \
+            "DEPLOY_REF='$DEPLOY_REF' COLLECTOR_MODE='$COLLECTOR_MODE' REPO_URL='$REPO_URL' bash -se" <<'REMOTE' 2>&1 \
+            | sed -E "s/${VPS_HOST_ESC}/***VPS_HOST***/g; s/(api[-_]?key=)[^&\"' ]+/\1***/Ig; s/(x-api-key[\":= ]+)[A-Za-z0-9._-]+/\1***/Ig; s/(Bearer )[A-Za-z0-9._-]+/\1***/g; s/(token=)[^&\"' ]+/\1***/Ig; s/(password[\":= ]+)[^&\"', ]+/\1***/Ig"
+          set -euo pipefail
+
+          # 1. Hard Pre-Flight Resource Gate (protect co-located /opt/pumpfun containers)
+          AVAIL_RAM_MB="$(free -m | awk '/^Mem:/ {print $7}')"
+          FREE_DISK_MB="$(df -BM --output=avail /opt | tail -n1 | tr -dc '0-9')"
+          echo "Pre-flight check: available_ram_mb=${AVAIL_RAM_MB} (min 1536), free_disk_mb=${FREE_DISK_MB} (min 15360)"
+          if [ "${AVAIL_RAM_MB:-0}" -lt 1536 ] || [ "${FREE_DISK_MB:-0}" -lt 15360 ]; then
+            echo "BLOCKED_INSUFFICIENT_VPS_RESOURCES: ram=${AVAIL_RAM_MB}MB (<1536MB) or disk=${FREE_DISK_MB}MB (<15360MB)" >&2
+            exit 1
+          fi
+
+          # 2. Isolated /opt/alpha_scalper checkout (never touches /opt/pumpfun)
+          if [ ! -d /opt/alpha_scalper/.git ]; then
+            sudo mkdir -p /opt/alpha_scalper
+            sudo chown "$(id -u):$(id -g)" /opt/alpha_scalper
+            git clone "$REPO_URL" /opt/alpha_scalper
+          fi
+          cd /opt/alpha_scalper
+          git fetch origin "$DEPLOY_REF"
+          git checkout -q -B deploy_target FETCH_HEAD
+
+          # 3. Verify operator-managed .env exists and Stage 0 locks are False
+          ENV_FILE="/opt/alpha_scalper/alpha_scalper/.env"
+          if [ ! -f "$ENV_FILE" ]; then
+            echo "BLOCKED_MISSING_ENV: create $ENV_FILE from alpha_scalper/.env.example with strong Postgres/Redis passwords." >&2
+            exit 1
+          fi
+          if grep -Eiq '^(TRADING_ENABLED|SIGNING_ENABLED)\s*=\s*(true|1|yes)' "$ENV_FILE"; then
+            echo "STAGE_0_HARD_LOCK_VIOLATION: TRADING_ENABLED and SIGNING_ENABLED must remain false." >&2
+            exit 1
+          fi
+
+          # 4. Isolated Docker Compose up (strictly -p alpha_scalper)
+          export COLLECTOR_MODE
+          docker compose -p alpha_scalper -f alpha_scalper/docker-compose.yml up -d --build
+
+          # 5. Wait for healthy status and initialize schema idempotently
+          for svc in timescaledb redis collector; do
+            ok=0
+            for i in $(seq 1 45); do
+              cid="$(docker compose -p alpha_scalper -f alpha_scalper/docker-compose.yml ps -q "$svc")"
+              status="$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid" 2>/dev/null || echo "missing")"
+              if [ "$status" = "healthy" ]; then
+                ok=1
+                break
+              fi
+              sleep 2
+            done
+            if [ "$ok" -ne 1 ]; then
+              echo "Service $svc failed healthcheck" >&2
+              docker compose -p alpha_scalper -f alpha_scalper/docker-compose.yml ps
+              exit 1
+            fi
+          done
+
+          docker compose -p alpha_scalper -f alpha_scalper/docker-compose.yml exec -T collector python scripts/initialize_db.py
+          docker compose -p alpha_scalper -f alpha_scalper/docker-compose.yml exec -T collector python scripts/check_connections.py
+          docker compose -p alpha_scalper -f alpha_scalper/docker-compose.yml ps
+          REMOTE
