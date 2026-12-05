@@ -71,6 +71,21 @@ MAX_REAL_SOL = 100  # wiecej SOL niz w zwyklej krzywej pump.fun (ok. 85 przy mig
 CURVE_K = 30 * LAMPORTS * 1_073_000_000 * 10 ** 6  # vs * vt zwyklej krzywej pump.fun (30 SOL x 1,073 mld tokenow)
 
 
+TOKEN_GAP = 279_900_000 * 10 ** 6  # vt - rt krzywej pump.fun (1,073 mld wirtualnych - 793,1 mln do sprzedania) - niezalezne od waluty
+SOL_QUOTES = {"11111111111111111111111111111111", WSOL}
+USD_QUOTES = {"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": "USDC", "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB": "USDT"}  # 6 miejsc
+LAUNCHLAB = "raydium_launchpad"  # Raydium LaunchLab (bonk, stonkfun, raydium) - postep z listy pump.fun, ceny z Jupitera
+
+
+def pump_curve(cv, tol=0.001):
+    """Krzywa programu pump.fun z dowolna waluta (SOL, USDC, wBTC, inna moneta): vt - rt stale jak w pump.fun."""
+    return bool(cv) and cv.get("rt") is not None and abs((cv["vt"] - cv["rt"]) / TOKEN_GAP - 1) <= tol
+
+
+def quote_label(q):
+    return "SOL" if not q or q in SOL_QUOTES else USD_QUOTES.get(q) or (q[:4] + "…")
+
+
 def standard_curve(cv, tol=0.05):
     """Zwykla krzywa pump.fun (stala k jak przy starcie). Inne typy krzyw (np. monety z koncowka adresu ETCH: 0 SOL w krzywej
     przy "98% postepu") daja falszywa cene wejscia - 4.12 dwie takie transakcje pokazaly +3 900 $ ze stawki 5 $."""
@@ -82,7 +97,7 @@ def decode_curve_full(data):
     if not data or len(data) < 49:
         return None
     vt, vs, rt, rs = (int.from_bytes(data[o:o + 8], "little") for o in (8, 16, 24, 32))
-    return {"vt": vt, "vs": vs, "real_sol": rs / LAMPORTS, "complete": bool(data[48]),
+    return {"vt": vt, "vs": vs, "rt": rt, "rs": rs, "real_sol": rs / LAMPORTS, "complete": bool(data[48]),
             "progress": max(0.0, min(1.0, 1 - rt / INIT_REAL_TOKENS))}
 
 
@@ -128,6 +143,9 @@ class CurveBot:
         self.cnt = {"crossings": 0, "seen_above": 0, "overshoot": 0, "cancelled_migrated": 0, "starts_tracked": 0}
         self.curve_addr = {}
         self.dropped = {}  # mint -> czas usuniecia (martwe/stare - nie dodajemy ponownie z listy startow)
+        self.all_quotes = getattr(a, "all_quotes", False)  # krzywe pump.fun w innej walucie niz SOL (USDC, wBTC, inne monety)
+        self.launchlab = getattr(a, "launchlab", False)  # monety Raydium LaunchLab z list pump.fun
+        self.qrate_est = {}  # waluta krzywej -> ostatnie oszacowania kursu (lamporty SOL za najmniejsza jednostke waluty)
 
     def init_strats(self):
         for k in self.strats:
@@ -154,7 +172,7 @@ class CurveBot:
     def sol_usd(self):
         return self.ex.sol_usd() or 72.0
 
-    def market_lamports(self, mint, tok):
+    def market_lamports(self, mint, tok, dec=DEC):
         """Wartosc tokenow wg mediany cen ostatnich transakcji (lamporty) albo None - kontrola wyceny Jupitera."""
         j = self.get(f"{PF}/trades/{SOL_CHAIN}/{mint}?limit=20")
         px = []
@@ -169,13 +187,13 @@ class CurveBot:
         if len(px) < 3:
             return None
         px.sort()
-        return int(px[len(px) // 2] * tok / 10 ** DEC * LAMPORTS)
+        return int(px[len(px) // 2] * tok / 10 ** dec * LAMPORTS)
 
     def checked(self, p, out):
         """Wycena Jupitera obcieta, gdy jest niewiarygodnie wysoka wzgledem cen transakcji (np. 335x przy realnym spadku)."""
         if out is None or out <= p["live"]["sol_in"] * (1 + QUOTE_CHECK):
             return out
-        mk = self.market_lamports(p["mint"], p["live"]["tokens_left"])
+        mk = self.market_lamports(p["mint"], p["live"]["tokens_left"], p["live"].get("dec", DEC))
         if mk is not None and out > QUOTE_MAX_X * mk:
             self.cnt["quote_capped"] = self.cnt.get("quote_capped", 0) + 1
             return mk
@@ -217,9 +235,18 @@ class CurveBot:
             j = self.get(f"{PF}/coins/boards/{b}")
             self.src["board"] += 1
             for c in (j or {}).get("coins") or [] if isinstance(j, dict) else []:
-                if c.get("program") != "pump" or c.get("complete") or not c.get("mint"):
+                prog = c.get("program")
+                if not c.get("mint") or not str(c.get("chain_id", "")).startswith("solana"):
+                    continue
+                if prog == LAUNCHLAB and self.launchlab:
+                    self.board_launchlab(c, now)
+                    continue
+                if prog != "pump" or c.get("complete"):
                     continue
                 if (c.get("progress_bps") or 0) < MIN_PROGRESS:
+                    continue
+                q = c.get("quote_mint")
+                if q and q not in SOL_QUOTES and not self.all_quotes:
                     continue
                 created = (c.get("created_timestamp") or 0) / 1000
                 if not created or now - created > self.a.max_coin_age_min * 60:
@@ -227,7 +254,46 @@ class CurveBot:
                 c0 = self.coin(c["mint"], created, now)
                 c0.update(symbol=(c.get("symbol") or "").strip() or c0["symbol"], holders=c.get("holder_count"), top10=c.get("top10_share_bps"),
                           dev=c.get("dev_share_bps"), sniper=c.get("sniper_share_bps"), bundler=c.get("bundler_share_bps"), mc=c.get("usd_market_cap"),
-                          board_ts=now)
+                          board_ts=now, quote=q or c0.get("quote"), board_px=c.get("price_usd"))
+
+    def board_launchlab(self, c, now):
+        """Raydium LaunchLab: poziom = postep z listy pump.fun (co --board-every s), migracja = complete / 100%."""
+        created = (c.get("created_timestamp") or 0) / 1000
+        if not created or now - created > self.a.max_coin_age_min * 60 or c["mint"] in self.dropped:
+            return
+        c0 = self.coin(c["mint"], created, now)
+        c0.update(kind=LAUNCHLAB, symbol=(c.get("symbol") or "").strip() or c0["symbol"], holders=c.get("holder_count"),
+                  top10=c.get("top10_share_bps"), dev=c.get("dev_share_bps"), sniper=c.get("sniper_share_bps"),
+                  bundler=c.get("bundler_share_bps"), mc=c.get("usd_market_cap"), board_ts=now, quote=c.get("quote_mint"),
+                  platform=c.get("platform") or c.get("launchpad"), dec=c.get("base_decimals") or DEC)
+        prog = (c.get("progress_bps") or 0) / 100
+        if c.get("complete") or prog >= 100:
+            c0["complete_ts"] = c0["complete_ts"] or now
+            return
+        if self.pct and prog:
+            self.cross(c["mint"], c0, prog, None, now)
+
+    # --- kurs waluty krzywej (lamporty SOL za najmniejsza jednostke waluty)
+    def qrate(self, q):
+        if not q or q in SOL_QUOTES:
+            return 1.0
+        if q in USD_QUOTES:
+            return 1e3 / self.sol_usd()  # 1 jednostka = 1e-6 USD
+        est = sorted(self.qrate_est.get(q) or [])
+        return est[len(est) // 2] if est else None
+
+    def learn_rate(self, c, cv, now):
+        """Kurs innej waluty z ceny USD monety na liscie pump.fun i ceny z rezerw krzywej (odczyt w ciagu 10 s od listy)."""
+        q = c.get("quote")
+        if not q or q in SOL_QUOTES or q in USD_QUOTES or not c.get("board_px") or now - c.get("board_ts", 0) > 10 or not cv["vs"]:
+            return
+        try:
+            usd_tok_raw = float(c["board_px"]) / 10 ** DEC
+        except (TypeError, ValueError):
+            return
+        r = usd_tok_raw / (cv["vs"] / cv["vt"]) / self.sol_usd() * LAMPORTS
+        if r > 0:
+            self.qrate_est[q] = ((self.qrate_est.get(q) or []) + [r])[-15:]
 
     def addr(self, mint):
         if mint not in self.curve_addr:
@@ -237,15 +303,30 @@ class CurveBot:
     def read_curves(self, mints):
         """mint -> stan krzywej (getMultipleAccounts po 100)."""
         out = {}
-        mints = list(mints)
+        mints = [m for m in mints if (self.coins.get(m) or {}).get("kind") != LAUNCHLAB]
         for i in range(0, len(mints), 100):
             part = mints[i:i + 100]
             r, _ = self.rpc("getMultipleAccounts", [[self.addr(m) for m in part], {"encoding": "base64", "commitment": "confirmed"}])
             self.src["rpc"] += 1
             for m, acc in zip(part, (r or {}).get("value") or [] if isinstance(r, dict) else []):
                 if acc and acc.get("data"):
-                    out[m] = decode_curve_full(base64.b64decode(acc["data"][0]))
+                    cv = decode_curve_full(base64.b64decode(acc["data"][0]))
+                    c = self.coins.get(m) or {}
+                    if cv and c.get("quote") is None and standard_curve(cv):
+                        c["quote"] = WSOL
+                    r = self.qrate(c.get("quote")) if cv else None
+                    if cv:
+                        cv["quote"], cv["rate"] = c.get("quote"), r
+                        if r:
+                            cv["real_sol"] = cv["rs"] * r / LAMPORTS  # SOL (rownowartosc) w krzywej
+                    out[m] = cv
         return out
+
+    def buy_tokens(self, cv, lam):
+        return curve_buy(cv, lam / (cv.get("rate") or 1.0), self.a.curve_fee_bps)
+
+    def sell_lamports(self, cv, tok):
+        return int(curve_sell(cv, tok, self.a.curve_fee_bps) * (cv.get("rate") or 1.0))
 
     def level(self, cv):
         """Poziom krzywej porownywany z progiem: % postepu (curve98) albo SOL w krzywej."""
@@ -259,7 +340,7 @@ class CurveBot:
         held = self.held()
         live = []
         for m, c in self.coins.items():
-            if c["complete_ts"] and m not in held:
+            if c["complete_ts"] and m not in held or c.get("kind") == LAUNCHLAB:
                 continue
             fast = m in held or now - c["board_ts"] < 120 or (c["last_real"] or 0) >= self.a.fast_from
             if fast or now >= c["next_read"]:
@@ -267,34 +348,22 @@ class CurveBot:
                 c["next_read"] = now + self.a.slow_every
         cur = self.read_curves(live) if live else {}
         for m, cv in cur.items():
-            if not cv or cv["real_sol"] > MAX_REAL_SOL or not standard_curve(cv):
-                continue
             c = self.coins[m]
+            if cv:
+                self.learn_rate(c, cv, now)
+            if not cv or not (standard_curve(cv) or (self.all_quotes and pump_curve(cv) and c.get("quote"))):
+                continue
+            if cv.get("rate") is None:
+                self.cnt["quote_unknown"] = self.cnt.get("quote_unknown", 0) + 1
+                continue
+            if cv["real_sol"] > MAX_REAL_SOL:
+                continue
             c["curve"], c["curve_ts"] = cv, now
             if cv["complete"] and not c["complete_ts"]:
                 c["complete_ts"] = now
             if cv["complete"]:
                 continue
-            prev, lvl = c.get("last_lvl"), self.level(cv)
-            over = (getattr(self.a, "max_overshoot_pct", 1.5) if self.pct else self.a.max_overshoot)
-            for x in sorted({x for x, _e in self.strats.values()}):
-                if x in c["crossed"] or x in c["seen_above"] or lvl < x:
-                    continue
-                if prev is None or prev >= x:
-                    c["seen_above"].add(x)
-                    self.cnt["seen_above"] += 1
-                elif lvl > x + over:
-                    c["seen_above"].add(x)
-                    self.cnt["overshoot"] += 1
-                else:
-                    c["crossed"].add(x)
-                    self.cnt["crossings"] += 1
-            for k, (x, _e) in self.strats.items():
-                if x in c["crossed"] and not c.get(f"q_{k}"):
-                    c[f"q_{k}"] = True
-                    self.queue.append({"due": now + self.a.latency_s, "kind": "buy", "key": k, "mint": m, "decided": now,
-                                       "real_sol": cv["real_sol"], "lvl": lvl})
-            c["last_real"], c["last_lvl"] = cv["real_sol"], lvl
+            self.cross(m, c, self.level(cv), cv["real_sol"], now)
         # wyrzucamy (gdy nie trzymane): zmigrowane > 15 min temu, za stare, martwe (> 20 min i < 5 SOL w krzywej)
         for m, c in list(self.coins.items()):
             if m in held:
@@ -308,14 +377,77 @@ class CurveBot:
         if len(self.dropped) > 20000:
             self.dropped = {m: t for m, t in self.dropped.items() if now - t < self.a.max_coin_age_min * 60}
 
+    def cross(self, m, c, lvl, real_sol, now):
+        """Przejscie progu -> kolejka kupna (po --latency-s)."""
+        prev = c.get("last_lvl")
+        over = (getattr(self.a, "max_overshoot_pct", 1.5) if self.pct else self.a.max_overshoot)
+        for x in sorted({x for x, _e in self.strats.values()}):
+            if x in c["crossed"] or x in c["seen_above"] or lvl < x:
+                continue
+            if prev is None or prev >= x:
+                c["seen_above"].add(x)
+                self.cnt["seen_above"] += 1
+            elif lvl > x + over:
+                c["seen_above"].add(x)
+                self.cnt["overshoot"] += 1
+            else:
+                c["crossed"].add(x)
+                self.cnt["crossings"] += 1
+        for k, (x, _e) in self.strats.items():
+            if x in c["crossed"] and not c.get(f"q_{k}"):
+                c[f"q_{k}"] = True
+                self.queue.append({"due": now + self.a.latency_s, "kind": "buy", "key": k, "mint": m, "decided": now,
+                                   "real_sol": real_sol or 0.0, "lvl": lvl})
+        c["last_real"], c["last_lvl"] = (real_sol if real_sol is not None else c.get("last_real")), lvl
+
+    def group(self, c):
+        if c.get("kind") == LAUNCHLAB:
+            return f"LaunchLab ({c.get('platform') or 'raydium'})"
+        q = c.get("quote")
+        return "pump" if not q or q in SOL_QUOTES else f"pump/{quote_label(q)}"
+
+    def do_buy_launchlab(self, q, c, now):
+        """Raydium LaunchLab: kupno wg wyceny Jupitera (WSOL -> moneta)."""
+        s = self.st["strategies"][q["key"]]
+        if c.get("complete_ts"):
+            self.cnt["cancelled_migrated"] += 1
+            return
+        su = self.sol_usd()
+        lam = int(self.a.stake / su * LAMPORTS)
+        qt = self.ex.quote(WSOL, c["mint"], lam)
+        self.src["quote"] += 1
+        tokens = int(qt["outAmount"]) if qt else 0
+        if tokens <= 0:
+            self.cnt["no_route"] = self.cnt.get("no_route", 0) + 1
+            return
+        dec = c.get("dec") or DEC
+        spent = lam + self.a.fee_lamports
+        fill = spent / LAMPORTS * su / (tokens / 10 ** dec)
+        x, _e = self.strats[q["key"]]
+        age = (now - c["created"]) / 60
+        s["open"].append({"mint": c["mint"], "chain": SOL_CHAIN, "symbol": c["symbol"], "entry_ts": int(now), "entry": fill,
+                          "stake": spent / LAMPORTS * su, "last": fill, "last_ts": int(now), "max": fill, "min": fill, "unreal": 0.0,
+                          "peak_val": 0.0, "why": f"{self.group(c)}: postęp {q['lvl']:.1f}% (próg {x}%, z listy pump.fun), moneta {age:.0f} min"
+                          + (f", posiadaczy {c['holders']}" if c.get("holders") else ""),
+                          "feat": {"real_sol": None, "progress": round(q["lvl"], 2), "age_min": round(age, 1), "holders": c.get("holders"),
+                                   "top10_bps": c.get("top10"), "dev_bps": c.get("dev"), "sniper_bps": c.get("sniper"),
+                                   "bundler_bps": c.get("bundler"), "mc": c.get("mc"), "quote": quote_label(c.get("quote"))},
+                          "live": {"mode": "NA SUCHO", "group": self.group(c), "sol_usd_entry": su, "sol_in": spent, "tokens": tokens,
+                                   "tokens_left": tokens, "dec": dec, "sol_out": 0, "refund": 0, "fill_entry": fill, "pnl_usd": None,
+                                   "fills": [{"ts": int(now), "side": "kupno", "sol": spent, "tokens": tokens, "venue": "Jupiter"}]}})
+
     def do_buy(self, q, now):
         c = self.coins.get(q["mint"])
         if not c:
             return
+        if c.get("kind") == LAUNCHLAB:
+            return self.do_buy_launchlab(q, c, now)
         cv = self.read_curves([q["mint"]]).get(q["mint"])
         s = self.st["strategies"][q["key"]]
         if not cv or cv["complete"]:
             self.cnt["cancelled_migrated"] += 1
+            return
+        if not cv.get("rate"):
             return
         if self.off_curve(q["mint"]):
             self.cnt["off_curve"] = self.cnt.get("off_curve", 0) + 1
@@ -324,7 +456,7 @@ class CurveBot:
             return
         su = self.sol_usd()
         lam = int(self.a.stake / su * LAMPORTS)
-        tokens = curve_buy(cv, lam, self.a.curve_fee_bps)
+        tokens = self.buy_tokens(cv, lam)
         if tokens <= 0:
             return
         spent = lam + self.a.fee_lamports
@@ -340,8 +472,8 @@ class CurveBot:
              "feat": {"real_sol": round(cv["real_sol"], 2), "progress": round(cv["progress"] * 100, 2), "real_sol_decided": round(q["real_sol"], 2), "age_min": round(age, 1),
                       "score": c.get("score"), "dev_pct": c.get("dev_pct"), "bundle_pct": c.get("bundle_pct"), "holders": c.get("holders"),
                       "top10_bps": c.get("top10"), "dev_bps": c.get("dev"), "sniper_bps": c.get("sniper"), "bundler_bps": c.get("bundler"),
-                      "mc": c.get("mc")},
-             "live": {"mode": "NA SUCHO", "group": "pump", "sol_usd_entry": su, "sol_in": spent, "tokens": tokens, "tokens_left": tokens,
+                      "mc": c.get("mc"), "quote": quote_label(cv.get("quote"))},
+             "live": {"mode": "NA SUCHO", "group": self.group(c), "sol_usd_entry": su, "sol_in": spent, "tokens": tokens, "tokens_left": tokens,
                       "dec": DEC, "sol_out": 0, "refund": 0, "fill_entry": fill, "pnl_usd": None,
                       "fills": [{"ts": int(now), "side": "kupno", "sol": spent, "tokens": tokens, "real_sol": round(cv["real_sol"], 2)}]}}
         s["open"].append(p)
@@ -353,7 +485,7 @@ class CurveBot:
         cv = c.get("curve")
         tok = p["live"]["tokens_left"]
         if cv and not cv["complete"]:
-            return max(0, curve_sell(cv, tok, self.a.curve_fee_bps) - self.a.fee_lamports)
+            return max(0, self.sell_lamports(cv, tok) - self.a.fee_lamports)
         if now - p.get("q_ts", 0) < self.a.quote_every_s and "q_val" in p:
             return p["q_val"]
         qt = self.ex.quote(p["mint"], WSOL, tok)
@@ -382,7 +514,7 @@ class CurveBot:
                     continue
                 r = (p["live"]["sol_out"] + v) / p["live"]["sol_in"] - 1  # cala pozycja (z czescia juz sprzedana)
                 p["unreal"], p["last_ts"] = r, int(now)
-                tok = p["live"]["tokens_left"] / 10 ** DEC
+                tok = p["live"]["tokens_left"] / 10 ** p["live"].get("dec", DEC)
                 if tok:
                     p["last"] = v / LAMPORTS * su / tok
                     p["max"], p["min"] = max(p["max"], p["last"]), min(p["min"], p["last"])
@@ -432,9 +564,10 @@ class CurveBot:
         frac = q.get("frac")
         tok = lv["tokens_left"] if not frac else min(lv["tokens_left"], int(lv["tokens"] * frac))
         on_curve = bool(cur and not cur["complete"])
-        if on_curve:
-            got = max(0, curve_sell(cur, tok, self.a.curve_fee_bps) - self.a.fee_lamports)
+        if on_curve and cur.get("rate"):
+            got = max(0, self.sell_lamports(cur, tok) - self.a.fee_lamports)
         else:
+            on_curve = False
             qt = self.ex.quote(p["mint"], WSOL, tok)
             self.src["quote"] += 1
             if not qt and (q["tries"] < 20 or (getattr(self.ex, "transient", False) and q["tries"] < 100)):  # brak trasy po migracji / limit - ponawiamy
@@ -445,7 +578,7 @@ class CurveBot:
         lv["tokens_left"] -= tok
         lv["sol_out"] += got
         lv["fills"].append({"ts": int(now), "side": "sprzedaż", "sol": got, "tokens": tok, "reason": q["reason"],
-                            "venue": "krzywa" if on_curve else "PumpSwap"})
+                            "venue": "krzywa" if on_curve else ("Jupiter" if c.get("kind") == LAUNCHLAB else "PumpSwap")})
         p.pop("q_val", None)
         if frac and lv["tokens_left"] > 0:  # czesc sprzedana - reszta dalej w pozycji
             p["half_done"], p["closing"] = True, None
@@ -461,7 +594,7 @@ class CurveBot:
         lv["result"] = round(lv["pnl_sol"] / lv["sol_in"], 4)
         s["open"].remove(p)
         f = lv["fills"][-1]
-        exit_px = f["sol"] / LAMPORTS * su / (f["tokens"] / 10 ** DEC) if f["tokens"] else 0
+        exit_px = f["sol"] / LAMPORTS * su / (f["tokens"] / 10 ** lv.get("dec", DEC)) if f["tokens"] else 0
         c = self.coins.get(p["mint"]) or {}
         s["closed"] = ([{**p, "exit_ts": int(now), "exit": exit_px, "result": lv["result"], "reason": reason,
                          "migrated": bool(c.get("complete_ts"))}] + s["closed"])[:1000]
@@ -510,6 +643,8 @@ class CurveBot:
         return {"updated_at_ms": int(now * 1000), "mode": "NA SUCHO", "started": self.st["started"], "bot": self.NAME,
                 "title": f"Bot KRZYWA {self.pct:g}% — wejście tuż przed migracją" if self.pct else "Bot KRZYWA — wejście blisko migracji",
                 "entry_rule": (f"krzywa pump.fun przekracza {self.pct:g}% postępu" if self.pct else "krzywa pump.fun przekracza próg SOL (30/45/60/70)")
+                + (" (wszystkie waluty krzywej: SOL, USDC, wBTC, inne monety)" if self.all_quotes else "")
+                + (" + Raydium LaunchLab z list pump.fun (postęp z listy, ceny Jupitera)" if self.launchlab else "")
                 + " • wyjście +50%/−30%/30 min, ruchomy cel albo przez migrację",
                 "watch": watch, "res": "krzywa", "tracked": len(self.coins), "interval_s": self.a.interval, "price_sources": dict(self.src),
                 "counts": dict(self.cnt),
@@ -571,6 +706,8 @@ def parser():
     ap.add_argument("--name", default="curvesim", help="nazwa bota (pliki {name}_state/summary.json)")
     ap.add_argument("--progress-entry", type=float, default=0.0,
                     help="wariant: wejscie przy tylu %% postepu krzywej (np. 98) zamiast progow SOL 30/45/60/70")
+    ap.add_argument("--all-quotes", action="store_true", help="tez krzywe pump.fun w innej walucie niz SOL (USDC, wBTC, inne monety)")
+    ap.add_argument("--launchlab", action="store_true", help="tez monety Raydium LaunchLab z list pump.fun (postep z listy, ceny Jupitera)")
     ap.add_argument("--max-overshoot-pct", type=float, default=1.5, help="przy --progress-entry: wejscie tylko, gdy przejscie widziane najwyzej tyle pkt %% powyzej")
     ap.add_argument("--interval", type=float, default=2.0)
     ap.add_argument("--board-every", type=float, default=4.0)
