@@ -1,0 +1,1722 @@
+{
+ "checked_at": 1796479319,
+ "rpc": "https://solana-rpc.publicnode.com",
+ "tx_per_wallet": 120,
+ "results": [
+  {
+   "wallet": "ApRnQN2HkbCn7W2WWiT2FEKvuKJp9LugRyAE1a9Hdz1",
+   "sigs": 546,
+   "ok_sigs": 268,
+   "err_share": 0.509,
+   "last_ts": 1796474794,
+   "span_days": 5.03,
+   "tx_per_day": 53.3,
+   "tx_read": 120,
+   "pump_share": 0.82,
+   "window_h": 102.8,
+   "positions": 6,
+   "closed": 3,
+   "realized_sol": -13.479,
+   "win_rate": 0.0,
+   "median_hold_s": 3316,
+   "best_sol": -2.545,
+   "worst_sol": -8.347,
+   "spent_sol": 29.108,
+   "label": "S",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #1 (zakladka dzienna), +335.40 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "BAr5csYtpWoNpwhUjixX7ZPHXkUciFZzjBp9uNxZXJPh",
+   "sigs": 5000,
+   "ok_sigs": 4,
+   "err_share": 0.999,
+   "last_ts": 1796479226,
+   "span_days": 0.04,
+   "tx_per_day": 96.0,
+   "tx_read": 4,
+   "pump_share": 0.75,
+   "window_h": 0.2,
+   "positions": 2,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "Jack Duval",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #2 (zakladka dzienna), +127.43 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "5hAgYC8TJCcEZV7LTXAzkTrm7YL29YXyQQJPCNrG84zM",
+   "sigs": 5000,
+   "ok_sigs": 0,
+   "err_share": 1.0,
+   "last_ts": null,
+   "tx_read": 0,
+   "pump_share": null,
+   "positions": 0,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "Schoen",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #3 (zakladka dzienna), +108.81 SOL"
+    }
+   ],
+   "verdict": "brak udanych transakcji"
+  },
+  {
+   "wallet": "AuPp4YTMTyqxYXQnHc5KUc6pUuCSsHQpBJhgnD45yqrf",
+   "sigs": 5000,
+   "ok_sigs": 6,
+   "err_share": 0.999,
+   "last_ts": 1796463985,
+   "span_days": 4.22,
+   "tx_per_day": 1.4,
+   "tx_read": 6,
+   "pump_share": 0.0,
+   "window_h": 101.3,
+   "positions": 0,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "Dani",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #4 (zakladka dzienna), +106.11 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "5M8ACGKEXG1ojKDTMH3sMqhTihTgHYMSsZc6W8i7QW3Y",
+   "sigs": 2,
+   "ok_sigs": 2,
+   "err_share": 0.0,
+   "last_ts": 1796054318,
+   "span_days": 0.16,
+   "tx_per_day": 12.2,
+   "tx_read": 2,
+   "pump_share": 0.0,
+   "window_h": 3.9,
+   "positions": 2,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "Unipcs",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #5 (zakladka dzienna), +97.48 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "88e2kBDJoN7eQCBj2sxT15etUZ3jPNzD4ijCs1TNySWJ",
+   "sigs": 2,
+   "ok_sigs": 2,
+   "err_share": 0.0,
+   "last_ts": 1796054318,
+   "span_days": 0.16,
+   "tx_per_day": 12.2,
+   "tx_read": 2,
+   "pump_share": 0.0,
+   "window_h": 3.9,
+   "positions": 2,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "yeekidd",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #6 (zakladka dzienna), +88.59 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "4vw54BmAogeRV3vPKWyFet5yf8DTLcREzdSzx4rw9Ud9",
+   "sigs": 5000,
+   "ok_sigs": 1,
+   "err_share": 1.0,
+   "last_ts": 1796479325,
+   "tx_read": 1,
+   "pump_share": 0.0,
+   "window_h": 0.0,
+   "positions": 0,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "decu",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #7 (zakladka dzienna), +72.88 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "71PCu3E4JP5RDBoY6wJteqzxkKNXLyE1byg5BTAL9UtQ",
+   "sigs": 5000,
+   "ok_sigs": 4,
+   "err_share": 0.999,
+   "last_ts": 1796476619,
+   "span_days": 0.05,
+   "tx_per_day": 74.5,
+   "tx_read": 4,
+   "pump_share": 1.0,
+   "window_h": 1.3,
+   "positions": 1,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "Ramset",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #8 (zakladka dzienna), +66.46 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "FqojC24nUn3x6oMQC2ypBHmtH7rFAnKS6DvwsJoCMaiv",
+   "sigs": 221,
+   "ok_sigs": 217,
+   "err_share": 0.018,
+   "last_ts": 1796477332,
+   "span_days": 5.05,
+   "tx_per_day": 43.0,
+   "tx_read": 120,
+   "pump_share": 0.15,
+   "window_h": 113.4,
+   "positions": 2,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "CoCo",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #9 (zakladka dzienna), +65.20 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "A4KxLRntS2V6giboMyfDtwoysmsKPaz8Juw6CwHYxVXn",
+   "sigs": 393,
+   "ok_sigs": 174,
+   "err_share": 0.557,
+   "last_ts": 1796478499,
+   "span_days": 5.04,
+   "tx_per_day": 34.5,
+   "tx_read": 120,
+   "pump_share": 0.87,
+   "window_h": 7.7,
+   "positions": 11,
+   "closed": 6,
+   "realized_sol": 6.502,
+   "win_rate": 0.5,
+   "median_hold_s": 60,
+   "best_sol": 6.567,
+   "worst_sol": -1.355,
+   "spent_sol": 18.159,
+   "label": "leviilol",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #10 (zakladka dzienna), +64.96 SOL"
+    }
+   ],
+   "verdict": "potwierdzony zysk w oknie"
+  },
+  {
+   "wallet": "BnfiHRDpHQ5yQevvwnzTmxtaB1Ek276fV5oTY9bi71EA",
+   "sigs": 432,
+   "ok_sigs": 210,
+   "err_share": 0.514,
+   "last_ts": 1796471423,
+   "span_days": 4.98,
+   "tx_per_day": 42.2,
+   "tx_read": 120,
+   "pump_share": 0.76,
+   "window_h": 113.3,
+   "positions": 30,
+   "closed": 25,
+   "realized_sol": -20.877,
+   "win_rate": 0.2,
+   "median_hold_s": 41,
+   "best_sol": 0.466,
+   "worst_sol": -3.501,
+   "spent_sol": 111.829,
+   "label": "MAMBA",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #11 (zakladka dzienna), +41.95 SOL"
+    }
+   ],
+   "verdict": "brak zysku w oknie"
+  },
+  {
+   "wallet": "78N177fzNJpp8pG49xDv1efYcTMSzo9tPTKEA9mAVkh2",
+   "sigs": 999,
+   "ok_sigs": 349,
+   "err_share": 0.651,
+   "last_ts": 1796479290,
+   "span_days": 5.11,
+   "tx_per_day": 68.3,
+   "tx_read": 120,
+   "pump_share": 0.67,
+   "window_h": 101.1,
+   "positions": 15,
+   "closed": 9,
+   "realized_sol": 13.045,
+   "win_rate": 0.444,
+   "median_hold_s": 170,
+   "best_sol": 5.865,
+   "worst_sol": -0.995,
+   "spent_sol": 29.485,
+   "label": "Sheep",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #12 (zakladka dzienna), +40.49 SOL"
+    },
+    {
+     "url": "https://madeonsol.com/kol-tracker",
+     "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    }
+   ],
+   "verdict": "potwierdzony zysk w oknie"
+  },
+  {
+   "wallet": "CXnf4Tt7qFz3KZNwn3Yve5MKaRyxGoAy2eDX3QT8e99m",
+   "sigs": 410,
+   "ok_sigs": 407,
+   "err_share": 0.007,
+   "last_ts": 1796479163,
+   "span_days": 5.02,
+   "tx_per_day": 81.1,
+   "tx_read": 120,
+   "pump_share": 0.88,
+   "window_h": 107.5,
+   "positions": 9,
+   "closed": 1,
+   "realized_sol": -0.115,
+   "win_rate": 0.0,
+   "median_hold_s": 6,
+   "best_sol": -0.115,
+   "worst_sol": -0.115,
+   "spent_sol": 3.002,
+   "label": "trav",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #13 (zakladka dzienna), +36.40 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "7QBQLNXfCHNhuCsvzBWH3kMMh6NAiKyZSfb1NYjfVXNi",
+   "sigs": 1000,
+   "ok_sigs": 995,
+   "err_share": 0.005,
+   "last_ts": 1796479375,
+   "span_days": 4.81,
+   "tx_per_day": 207.1,
+   "tx_read": 120,
+   "pump_share": 0.99,
+   "window_h": 1.4,
+   "positions": 12,
+   "closed": 11,
+   "realized_sol": 38.382,
+   "win_rate": 1.0,
+   "median_hold_s": 75,
+   "best_sol": 5.222,
+   "worst_sol": 1.915,
+   "spent_sol": 15.59,
+   "label": "Emmyk",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #14 (zakladka dzienna), +35.04 SOL"
+    }
+   ],
+   "verdict": "potwierdzony zysk w oknie"
+  },
+  {
+   "wallet": "387FRwow6MKDhSwuMULhKjqeXuxoBY4BbbaSntdk9LaH",
+   "sigs": 1000,
+   "ok_sigs": 733,
+   "err_share": 0.267,
+   "last_ts": 1796479390,
+   "span_days": 4.63,
+   "tx_per_day": 158.2,
+   "tx_read": 120,
+   "pump_share": 0.93,
+   "window_h": 1.7,
+   "positions": 15,
+   "closed": 14,
+   "realized_sol": 10.433,
+   "win_rate": 0.857,
+   "median_hold_s": 222,
+   "best_sol": 3.805,
+   "worst_sol": -0.124,
+   "spent_sol": 17.766,
+   "label": "Shawty",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #15 (zakladka dzienna), +33.84 SOL"
+    }
+   ],
+   "verdict": "potwierdzony zysk w oknie"
+  },
+  {
+   "wallet": "G4q7d1fckiQ4uXxtQpEfgddzBVrXs28yr7VEP2xdRi4p",
+   "sigs": 338,
+   "ok_sigs": 295,
+   "err_share": 0.127,
+   "last_ts": 1796478734,
+   "span_days": 5.02,
+   "tx_per_day": 58.8,
+   "tx_read": 120,
+   "pump_share": 0.93,
+   "window_h": 100.5,
+   "positions": 2,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "Creator Finance",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #16 (zakladka dzienna), +33.31 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "FAicXNV5FVqtfbpn4Zccs71XcfGeyxBSGbqLDyDJZjke",
+   "sigs": 5000,
+   "ok_sigs": 0,
+   "err_share": 1.0,
+   "last_ts": null,
+   "tx_read": 0,
+   "pump_share": null,
+   "positions": 0,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "radiance",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #17 (zakladka dzienna), +31.27 SOL"
+    }
+   ],
+   "verdict": "brak udanych transakcji"
+  },
+  {
+   "wallet": "AEeJUPCiGR3yCoukTh1G58o4LYsUEyzrXtfmfMc2kJMX",
+   "sigs": 1000,
+   "ok_sigs": 957,
+   "err_share": 0.043,
+   "last_ts": 1796479504,
+   "span_days": 4.62,
+   "tx_per_day": 206.9,
+   "tx_read": 120,
+   "pump_share": 0.75,
+   "window_h": 2.2,
+   "positions": 1,
+   "closed": 1,
+   "realized_sol": 3.656,
+   "win_rate": 1.0,
+   "median_hold_s": 4633,
+   "best_sol": 3.656,
+   "worst_sol": 3.656,
+   "spent_sol": 142.005,
+   "label": "Damian Prosalendis",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #18 (zakladka dzienna), +30.11 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "BtMBMPkoNbnLF9Xn552guQq528KKXcsNBNNBre3oaQtr",
+   "sigs": 661,
+   "ok_sigs": 505,
+   "err_share": 0.236,
+   "last_ts": 1796479146,
+   "span_days": 5.07,
+   "tx_per_day": 99.6,
+   "tx_read": 120,
+   "pump_share": 0.38,
+   "window_h": 7.6,
+   "positions": 14,
+   "closed": 11,
+   "realized_sol": -36.64,
+   "win_rate": 0.545,
+   "median_hold_s": 68,
+   "best_sol": 2.631,
+   "worst_sol": -43.906,
+   "spent_sol": 107.191,
+   "label": "Letterbomb",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #19 (zakladka dzienna), +29.43 SOL"
+    }
+   ],
+   "verdict": "brak zysku w oknie"
+  },
+  {
+   "wallet": "2net6etAtTe3Rbq2gKECmQwnzcKVXRaLcHy2Zy1iCiWz",
+   "sigs": 203,
+   "ok_sigs": 154,
+   "err_share": 0.241,
+   "last_ts": 1796474081,
+   "span_days": 5.03,
+   "tx_per_day": 30.6,
+   "tx_read": 120,
+   "pump_share": 0.66,
+   "window_h": 111.6,
+   "positions": 18,
+   "closed": 16,
+   "realized_sol": -14.83,
+   "win_rate": 0.438,
+   "median_hold_s": 629,
+   "best_sol": 9.447,
+   "worst_sol": -17.729,
+   "spent_sol": 88.86,
+   "label": "rambo",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #20 (zakladka dzienna), +29.04 SOL"
+    }
+   ],
+   "verdict": "brak zysku w oknie"
+  },
+  {
+   "wallet": "EqiFgyNw6kgrmYstWyrP8VjKhka7XEmKTZzHSmwpr1Zb",
+   "sigs": 1000,
+   "ok_sigs": 280,
+   "err_share": 0.72,
+   "last_ts": 1796479197,
+   "span_days": 4.56,
+   "tx_per_day": 61.4,
+   "tx_read": 120,
+   "pump_share": 0.57,
+   "window_h": 98.4,
+   "positions": 14,
+   "closed": 11,
+   "realized_sol": -40.665,
+   "win_rate": 0.636,
+   "median_hold_s": 81,
+   "best_sol": 3.757,
+   "worst_sol": -42.258,
+   "spent_sol": 86.092,
+   "label": "ban",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #21 (zakladka dzienna), +22.62 SOL"
+    }
+   ],
+   "verdict": "brak zysku w oknie"
+  },
+  {
+   "wallet": "EeXvxkcGqMDZeTaVeawzxm9mbzZwqDUMmfG3bF7uzumH",
+   "sigs": 349,
+   "ok_sigs": 346,
+   "err_share": 0.009,
+   "last_ts": 1796472570,
+   "span_days": 5.02,
+   "tx_per_day": 68.9,
+   "tx_read": 120,
+   "pump_share": 0.82,
+   "window_h": 105.5,
+   "positions": 16,
+   "closed": 15,
+   "realized_sol": -1.52,
+   "win_rate": 0.467,
+   "median_hold_s": 57,
+   "best_sol": 2.218,
+   "worst_sol": -1.116,
+   "spent_sol": 31.072,
+   "label": "milito",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #22 (zakladka dzienna), +20.42 SOL"
+    }
+   ],
+   "verdict": "brak zysku w oknie"
+  },
+  {
+   "wallet": "7Js5gmq57y9jG2sseKrAeJt3vbncSWSFFHDEsyJDnyVm",
+   "sigs": 883,
+   "ok_sigs": 870,
+   "err_share": 0.015,
+   "last_ts": 1796479560,
+   "span_days": 5.11,
+   "tx_per_day": 170.2,
+   "tx_read": 120,
+   "pump_share": 0.96,
+   "window_h": 7.2,
+   "positions": 10,
+   "closed": 8,
+   "realized_sol": 2.661,
+   "win_rate": 0.625,
+   "median_hold_s": 907,
+   "best_sol": 1.609,
+   "worst_sol": -0.17,
+   "spent_sol": 40.823,
+   "label": "Yami",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #23 (zakladka dzienna), +20.42 SOL"
+    },
+    {
+     "url": "https://madeonsol.com/kol-tracker",
+     "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    }
+   ],
+   "verdict": "potwierdzony zysk w oknie"
+  },
+  {
+   "wallet": "DieowDJ137xDRyCDn3YZYfAe4qzeGmdQJvryyqdWhtuc",
+   "sigs": 543,
+   "ok_sigs": 360,
+   "err_share": 0.337,
+   "last_ts": 1796478240,
+   "span_days": 5.07,
+   "tx_per_day": 71.0,
+   "tx_read": 120,
+   "pump_share": 0.78,
+   "window_h": 109.5,
+   "positions": 12,
+   "closed": 5,
+   "realized_sol": 27.725,
+   "win_rate": 0.8,
+   "median_hold_s": 518,
+   "best_sol": 14.425,
+   "worst_sol": -0.896,
+   "spent_sol": 21.221,
+   "label": "appie",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #24 (zakladka dzienna), +17.41 SOL"
+    }
+   ],
+   "verdict": "potwierdzony zysk w oknie"
+  },
+  {
+   "wallet": "Cxe1d5zFifK4a4UZoHQaCK7sfqd84XjcKy1qtjnz3bge",
+   "sigs": 1,
+   "ok_sigs": 1,
+   "err_share": 0.0,
+   "last_ts": 1796478434,
+   "tx_read": 1,
+   "pump_share": 1.0,
+   "window_h": 0.0,
+   "positions": 1,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "DJ.En",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #25 (zakladka dzienna), +15.42 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "G5nxEXuFMfV74DSnsrSatqCW32F34XUnBeq3PfDS7w5E",
+   "sigs": 17,
+   "ok_sigs": 17,
+   "err_share": 0.0,
+   "last_ts": 1796479344,
+   "span_days": 5.09,
+   "tx_per_day": 3.3,
+   "tx_read": 17,
+   "pump_share": 1.0,
+   "window_h": 122.1,
+   "positions": 0,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "Profit",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #26 (zakladka dzienna), +15.34 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "Dv32u9mvSXGVNshf7xM7afuMoPRifQxzuzEjfmfMysZY",
+   "sigs": 23,
+   "ok_sigs": 19,
+   "err_share": 0.174,
+   "last_ts": 1796473557,
+   "span_days": 4.97,
+   "tx_per_day": 3.8,
+   "tx_read": 19,
+   "pump_share": 0.21,
+   "window_h": 119.3,
+   "positions": 3,
+   "closed": 2,
+   "realized_sol": -1.211,
+   "win_rate": 0.0,
+   "median_hold_s": 1397,
+   "best_sol": -0.208,
+   "worst_sol": -1.004,
+   "spent_sol": 2.509,
+   "label": "deecayz",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #27 (zakladka dzienna), +15.02 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "ardinRsN1mNYVeoJWTBsWeYeXvuR9UUDGMsCDKpb6AT",
+   "sigs": 5000,
+   "ok_sigs": 1,
+   "err_share": 1.0,
+   "last_ts": 1796479649,
+   "tx_read": 1,
+   "pump_share": 0.0,
+   "window_h": 0.0,
+   "positions": 0,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "trunoest",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #28 (zakladka dzienna), +14.72 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "8AtQ4ka3dgtrH1z4Uq3Tm4YdMN3cK5RRj1eKuGNnvenm",
+   "sigs": 868,
+   "ok_sigs": 494,
+   "err_share": 0.431,
+   "last_ts": 1796464430,
+   "span_days": 4.76,
+   "tx_per_day": 103.9,
+   "tx_read": 120,
+   "pump_share": 0.88,
+   "window_h": 4.0,
+   "positions": 20,
+   "closed": 17,
+   "realized_sol": -7.479,
+   "win_rate": 0.176,
+   "median_hold_s": 114,
+   "best_sol": 4.578,
+   "worst_sol": -2.904,
+   "spent_sol": 52.551,
+   "label": "peacefuldestroy",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #29 (zakladka dzienna), +14.39 SOL"
+    }
+   ],
+   "verdict": "brak zysku w oknie"
+  },
+  {
+   "wallet": "4sAUSQFdvWRBxR8UoLBYbw8CcXuwXWxnN8pXa4mtm5nU",
+   "sigs": 5000,
+   "ok_sigs": 13,
+   "err_share": 0.997,
+   "last_ts": 1796479635,
+   "span_days": 4.08,
+   "tx_per_day": 3.2,
+   "tx_read": 13,
+   "pump_share": 0.62,
+   "window_h": 98.0,
+   "positions": 1,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "Scharo",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #30 (zakladka dzienna), +14.12 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "CAPn1yH4oSywsxGU456jfgTrSSUidf9jgeAnHceNUJdw",
+   "sigs": 431,
+   "ok_sigs": 329,
+   "err_share": 0.237,
+   "last_ts": 1796473182,
+   "span_days": 5.01,
+   "tx_per_day": 65.6,
+   "tx_read": 120,
+   "pump_share": 0.83,
+   "window_h": 99.1,
+   "positions": 9,
+   "closed": 3,
+   "realized_sol": -19.698,
+   "win_rate": 0.0,
+   "median_hold_s": 980,
+   "best_sol": -3.762,
+   "worst_sol": -9.492,
+   "spent_sol": 82.652,
+   "label": "cap",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #31 (zakladka dzienna), +13.78 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "H31vEBxSJk1nQdUN11qZgZyhScyShhscKhvhZZU3dQoU",
+   "sigs": 5000,
+   "ok_sigs": 4,
+   "err_share": 0.999,
+   "last_ts": 1796479623,
+   "span_days": 0.04,
+   "tx_per_day": 96.0,
+   "tx_read": 4,
+   "pump_share": 0.5,
+   "window_h": 0.0,
+   "positions": 0,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "Megga",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #32 (zakladka dzienna), +13.73 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "RaSSH7hMwLKtMT96xZyY4JwHRCCNYvvNeBh6AaFMqdA",
+   "sigs": 45,
+   "ok_sigs": 43,
+   "err_share": 0.044,
+   "last_ts": 1796479257,
+   "span_days": 4.66,
+   "tx_per_day": 9.2,
+   "tx_read": 43,
+   "pump_share": 0.86,
+   "window_h": 111.9,
+   "positions": 5,
+   "closed": 1,
+   "realized_sol": 0.134,
+   "win_rate": 1.0,
+   "median_hold_s": 15459,
+   "best_sol": 0.134,
+   "worst_sol": 0.134,
+   "spent_sol": 0.91,
+   "label": "Rasta",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #33 (zakladka dzienna), +13.31 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "DTdHa4auX68jFtXv9wkzMYCahg295AnRuwvm6moW6meZ",
+   "sigs": 168,
+   "ok_sigs": 99,
+   "err_share": 0.411,
+   "last_ts": 1796111046,
+   "span_days": 0.76,
+   "tx_per_day": 130.0,
+   "tx_read": 99,
+   "pump_share": 0.75,
+   "window_h": 18.3,
+   "positions": 13,
+   "closed": 8,
+   "realized_sol": -7.178,
+   "win_rate": 0.375,
+   "median_hold_s": 212,
+   "best_sol": 0.739,
+   "worst_sol": -4.421,
+   "spent_sol": 40.817,
+   "label": "sadizmed",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #34 (zakladka dzienna), +12.76 SOL"
+    }
+   ],
+   "verdict": "brak zysku w oknie"
+  },
+  {
+   "wallet": "8nqtxpFpuXwfXG4pBLsDkkuMMPK9FjSkBMCn542HiM3v",
+   "sigs": 346,
+   "ok_sigs": 222,
+   "err_share": 0.358,
+   "last_ts": 1796477878,
+   "span_days": 5.05,
+   "tx_per_day": 44.0,
+   "tx_read": 120,
+   "pump_share": 0.84,
+   "window_h": 117.6,
+   "positions": 16,
+   "closed": 11,
+   "realized_sol": 43.428,
+   "win_rate": 0.545,
+   "median_hold_s": 87,
+   "best_sol": 25.0,
+   "worst_sol": -1.092,
+   "spent_sol": 21.39,
+   "label": "dov 7",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #35 (zakladka dzienna), +12.26 SOL"
+    }
+   ],
+   "verdict": "potwierdzony zysk w oknie"
+  },
+  {
+   "wallet": "BTf4A2exGK9BCVDNzy65b9dUzXgMqB4weVkvTMFQsadd",
+   "sigs": 1000,
+   "ok_sigs": 677,
+   "err_share": 0.323,
+   "last_ts": 1796479666,
+   "span_days": 4.94,
+   "tx_per_day": 137.1,
+   "tx_read": 120,
+   "pump_share": 0.82,
+   "window_h": 6.3,
+   "positions": 33,
+   "closed": 32,
+   "realized_sol": 18.375,
+   "win_rate": 0.5,
+   "median_hold_s": 14,
+   "best_sol": 17.005,
+   "worst_sol": -1.435,
+   "spent_sol": 49.021,
+   "label": "Kev",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #36 (zakladka dzienna), +11.70 SOL"
+    }
+   ],
+   "verdict": "potwierdzony zysk w oknie"
+  },
+  {
+   "wallet": "Cv5GgkpXvtXcsrMcKCJvx46BpMjiM61mpPU1j8RbbbVL",
+   "sigs": 131,
+   "ok_sigs": 90,
+   "err_share": 0.313,
+   "last_ts": 1796479766,
+   "span_days": 5.07,
+   "tx_per_day": 17.7,
+   "tx_read": 90,
+   "pump_share": 0.91,
+   "window_h": 121.8,
+   "positions": 12,
+   "closed": 11,
+   "realized_sol": 0.771,
+   "win_rate": 0.455,
+   "median_hold_s": 68,
+   "best_sol": 0.791,
+   "worst_sol": -0.515,
+   "spent_sol": 18.067,
+   "label": "R4",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #37 (zakladka dzienna), +10.63 SOL"
+    }
+   ],
+   "verdict": "potwierdzony zysk w oknie"
+  },
+  {
+   "wallet": "5T229oePmJGE5Cefys8jE9Jq8C7qfGNNWy3RVA7SmwEP",
+   "sigs": 396,
+   "ok_sigs": 386,
+   "err_share": 0.025,
+   "last_ts": 1796479702,
+   "span_days": 5.03,
+   "tx_per_day": 76.8,
+   "tx_read": 120,
+   "pump_share": 0.84,
+   "window_h": 110.2,
+   "positions": 35,
+   "closed": 25,
+   "realized_sol": 14.09,
+   "win_rate": 0.24,
+   "median_hold_s": 192,
+   "best_sol": 21.046,
+   "worst_sol": -1.803,
+   "spent_sol": 78.805,
+   "label": "Tuults",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #38 (zakladka dzienna), +10.06 SOL"
+    }
+   ],
+   "verdict": "brak zysku w oknie"
+  },
+  {
+   "wallet": "9iaawVBEsFG35PSwd4PahwT8fYNQe9XYuRdWm872dUqY",
+   "sigs": 67,
+   "ok_sigs": 64,
+   "err_share": 0.045,
+   "last_ts": 1796475489,
+   "span_days": 4.94,
+   "tx_per_day": 13.0,
+   "tx_read": 64,
+   "pump_share": 0.67,
+   "window_h": 118.6,
+   "positions": 20,
+   "closed": 8,
+   "realized_sol": -11.652,
+   "win_rate": 0.0,
+   "median_hold_s": 133,
+   "best_sol": -0.821,
+   "worst_sol": -3.206,
+   "spent_sol": 26.934,
+   "label": "Meechie",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #39 (zakladka dzienna), +9.93 SOL"
+    }
+   ],
+   "verdict": "brak zysku w oknie"
+  },
+  {
+   "wallet": "G6fUXjMKPJzCY1rveAE6Qm7wy5U3vZgKDJmN1VPAdiZC",
+   "sigs": 86,
+   "ok_sigs": 82,
+   "err_share": 0.047,
+   "last_ts": 1796460459,
+   "span_days": 4.53,
+   "tx_per_day": 18.1,
+   "tx_read": 82,
+   "pump_share": 0.72,
+   "window_h": 108.7,
+   "positions": 16,
+   "closed": 16,
+   "realized_sol": -81.893,
+   "win_rate": 0.375,
+   "median_hold_s": 40,
+   "best_sol": 4.944,
+   "worst_sol": -80.0,
+   "spent_sol": 179.079,
+   "label": "clukz",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #40 (zakladka dzienna), +9.13 SOL"
+    }
+   ],
+   "verdict": "brak zysku w oknie"
+  },
+  {
+   "wallet": "5o3kAZLwEzNF1kfVv8JSEqv6sSB88pZbHxF1oYTxgXzG",
+   "sigs": 142,
+   "ok_sigs": 140,
+   "err_share": 0.014,
+   "last_ts": 1796479812,
+   "span_days": 5.08,
+   "tx_per_day": 27.6,
+   "tx_read": 120,
+   "pump_share": 0.65,
+   "window_h": 117.2,
+   "positions": 2,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "neo.",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #41 (zakladka dzienna), +8.34 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "9tRff7L6Mx3ZDNBoGPffdjD3c9JNzLc3nxzadYH4TnAp",
+   "sigs": 188,
+   "ok_sigs": 78,
+   "err_share": 0.585,
+   "last_ts": 1796476107,
+   "span_days": 4.85,
+   "tx_per_day": 16.1,
+   "tx_read": 78,
+   "pump_share": 0.74,
+   "window_h": 116.5,
+   "positions": 26,
+   "closed": 19,
+   "realized_sol": -1.224,
+   "win_rate": 0.211,
+   "median_hold_s": 59,
+   "best_sol": 0.463,
+   "worst_sol": -0.425,
+   "spent_sol": 13.939,
+   "label": "Woozy",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #42 (zakladka dzienna), +7.94 SOL"
+    }
+   ],
+   "verdict": "brak zysku w oknie"
+  },
+  {
+   "wallet": "99xnE2zEFi8YhmKDaikc1EvH6ELTQJppnqUwMzmpLXrs",
+   "sigs": 5000,
+   "ok_sigs": 0,
+   "err_share": 1.0,
+   "last_ts": null,
+   "tx_read": 0,
+   "pump_share": null,
+   "positions": 0,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "Coler",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #43 (zakladka dzienna), +7.74 SOL"
+    }
+   ],
+   "verdict": "brak udanych transakcji"
+  },
+  {
+   "wallet": "FqamE7xrahg7FEWoByrx1o8SeyHt44rpmE6ZQfT7zrve",
+   "sigs": 1000,
+   "ok_sigs": 686,
+   "err_share": 0.314,
+   "last_ts": 1796479810,
+   "span_days": 4.92,
+   "tx_per_day": 139.4,
+   "tx_read": 120,
+   "pump_share": 0.77,
+   "window_h": 3.4,
+   "positions": 29,
+   "closed": 27,
+   "realized_sol": -2.877,
+   "win_rate": 0.296,
+   "median_hold_s": 68,
+   "best_sol": 2.388,
+   "worst_sol": -1.57,
+   "spent_sol": 86.634,
+   "label": "EustazZ",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #44 (zakladka dzienna), +6.74 SOL"
+    }
+   ],
+   "verdict": "brak zysku w oknie"
+  },
+  {
+   "wallet": "2T5NgDDidkvhJQg8AHDi74uCFwgp25pYFMRZXBaCUNBH",
+   "sigs": 292,
+   "ok_sigs": 211,
+   "err_share": 0.277,
+   "last_ts": 1796465869,
+   "span_days": 4.94,
+   "tx_per_day": 42.7,
+   "tx_read": 120,
+   "pump_share": 0.96,
+   "window_h": 105.7,
+   "positions": 24,
+   "closed": 18,
+   "realized_sol": 0.075,
+   "win_rate": 0.778,
+   "median_hold_s": 983,
+   "best_sol": 1.273,
+   "worst_sol": -3.207,
+   "spent_sol": 49.126,
+   "label": "Idontpaytaxes",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #45 (zakladka dzienna), +6.59 SOL"
+    }
+   ],
+   "verdict": "potwierdzony zysk w oknie"
+  },
+  {
+   "wallet": "Gn9jrmzjYPfAFsXpauik2FkkPZ9bSReAffKiMQR1qeZb",
+   "sigs": 1000,
+   "ok_sigs": 615,
+   "err_share": 0.385,
+   "last_ts": 1796477474,
+   "span_days": 4.81,
+   "tx_per_day": 127.9,
+   "tx_read": 120,
+   "pump_share": 0.74,
+   "window_h": 3.0,
+   "positions": 20,
+   "closed": 19,
+   "realized_sol": 5.584,
+   "win_rate": 0.474,
+   "median_hold_s": 305,
+   "best_sol": 1.913,
+   "worst_sol": -0.708,
+   "spent_sol": 32.026,
+   "label": "Hien",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #46 (zakladka dzienna), +6.19 SOL"
+    }
+   ],
+   "verdict": "potwierdzony zysk w oknie"
+  },
+  {
+   "wallet": "8MaVa9kdt3NW4Q5HyNAm1X5LbR8PQRVDc1W8NMVK88D5",
+   "sigs": 1000,
+   "ok_sigs": 214,
+   "err_share": 0.786,
+   "last_ts": 1796479341,
+   "span_days": 0.34,
+   "tx_per_day": 636.5,
+   "tx_read": 120,
+   "pump_share": 0.59,
+   "window_h": 5.7,
+   "positions": 1,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "Daumen",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #47 (zakladka dzienna), +5.42 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "363sqMFaxZgvCoGzxKjXe1BqMGYkSVoCwmghZUndXuaT",
+   "sigs": 173,
+   "ok_sigs": 92,
+   "err_share": 0.468,
+   "last_ts": 1796454454,
+   "span_days": 4.64,
+   "tx_per_day": 19.8,
+   "tx_read": 92,
+   "pump_share": 0.96,
+   "window_h": 111.2,
+   "positions": 20,
+   "closed": 19,
+   "realized_sol": -18.784,
+   "win_rate": 0.105,
+   "median_hold_s": 326,
+   "best_sol": 0.685,
+   "worst_sol": -7.834,
+   "spent_sol": 62.82,
+   "label": "nad",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #48 (zakladka dzienna), +4.95 SOL"
+    }
+   ],
+   "verdict": "brak zysku w oknie"
+  },
+  {
+   "wallet": "2k7Mnf2K3GhpB7hEVN1CFFeV4oNzzuCS5Q6SmcfAoLHd",
+   "sigs": 31,
+   "ok_sigs": 14,
+   "err_share": 0.548,
+   "last_ts": 1796479600,
+   "span_days": 4.87,
+   "tx_per_day": 2.9,
+   "tx_read": 14,
+   "pump_share": 0.64,
+   "window_h": 116.8,
+   "positions": 3,
+   "closed": 2,
+   "realized_sol": -0.796,
+   "win_rate": 0.0,
+   "median_hold_s": 5733,
+   "best_sol": -0.201,
+   "worst_sol": -0.595,
+   "spent_sol": 5.604,
+   "label": "Setsu",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #49 (zakladka dzienna), +4.83 SOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "gangJEP5geDHjPVRhDS5dTF5e6GtRvtNogMEEVs91RV",
+   "sigs": 1000,
+   "ok_sigs": 995,
+   "err_share": 0.005,
+   "last_ts": 1796479875,
+   "span_days": 0.08,
+   "tx_per_day": 12270.6,
+   "tx_read": 120,
+   "pump_share": 0.68,
+   "window_h": 1.4,
+   "positions": 16,
+   "closed": 14,
+   "realized_sol": -2.081,
+   "win_rate": 0.286,
+   "median_hold_s": 12,
+   "best_sol": 1.199,
+   "worst_sol": -1.182,
+   "spent_sol": 21.417,
+   "label": "Qavec",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #50 (zakladka dzienna), +4.01 SOL"
+    }
+   ],
+   "verdict": "bot (bardzo wysokie tempo)"
+  },
+  {
+   "wallet": "9St6ETbe3CFitw6UNSd8kg7kZ6STXy71wEGiERqQj89U",
+   "sigs": 113,
+   "ok_sigs": 113,
+   "err_share": 0.0,
+   "last_ts": 1796479538,
+   "span_days": 5.11,
+   "tx_per_day": 22.1,
+   "tx_read": 111,
+   "pump_share": 0.9,
+   "window_h": 122.5,
+   "positions": 5,
+   "closed": 3,
+   "realized_sol": 2.071,
+   "win_rate": 0.333,
+   "median_hold_s": 1319,
+   "best_sol": 3.981,
+   "worst_sol": -1.85,
+   "spent_sol": 12.069,
+   "label": "Trench Guerilla",
+   "sources": [
+    {
+     "url": "https://madeonsol.com/kol-tracker",
+     "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    },
+    {
+     "url": "https://kolscan.io",
+     "note": "kolscan - kanal transakcji KOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "4EsY8HQB4Ak65diFrSHjwWhKSGC8sKmnzyusM993gk2w",
+   "sigs": 146,
+   "ok_sigs": 143,
+   "err_share": 0.021,
+   "last_ts": 1796479054,
+   "span_days": 4.59,
+   "tx_per_day": 31.2,
+   "tx_read": 120,
+   "pump_share": 0.72,
+   "window_h": 109.6,
+   "positions": 18,
+   "closed": 16,
+   "realized_sol": -2.545,
+   "win_rate": 0.5,
+   "median_hold_s": 946,
+   "best_sol": 1.304,
+   "worst_sol": -3.408,
+   "spent_sol": 13.674,
+   "label": "prosciutto",
+   "sources": [
+    {
+     "url": "https://madeonsol.com/kol-tracker",
+     "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    },
+    {
+     "url": "https://kolscan.io",
+     "note": "kolscan - kanal transakcji KOL"
+    }
+   ],
+   "verdict": "brak zysku w oknie"
+  },
+  {
+   "wallet": "6aXFYXbFob1ZKAEDCcqZnX2vooA3TgEqDoy5dAQbeWoV",
+   "sigs": 1000,
+   "ok_sigs": 182,
+   "err_share": 0.818,
+   "last_ts": 1796479716,
+   "span_days": 4.3,
+   "tx_per_day": 42.3,
+   "tx_read": 120,
+   "pump_share": 0.93,
+   "window_h": 4.4,
+   "positions": 27,
+   "closed": 25,
+   "realized_sol": 0.776,
+   "win_rate": 0.36,
+   "median_hold_s": 48,
+   "best_sol": 8.447,
+   "worst_sol": -3.663,
+   "spent_sol": 59.926,
+   "label": "Flames",
+   "sources": [
+    {
+     "url": "https://madeonsol.com/kol-tracker",
+     "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    },
+    {
+     "url": "https://kolscan.io",
+     "note": "kolscan - kanal transakcji KOL"
+    }
+   ],
+   "verdict": "brak zysku w oknie"
+  },
+  {
+   "wallet": "2JptG7VJTuohCNrEE2iVT43UtjTNqRTVMsgNs8xeotbC",
+   "sigs": 1000,
+   "ok_sigs": 617,
+   "err_share": 0.383,
+   "last_ts": 1796480046,
+   "span_days": 4.97,
+   "tx_per_day": 124.1,
+   "tx_read": 120,
+   "pump_share": 0.92,
+   "window_h": 0.6,
+   "positions": 31,
+   "closed": 28,
+   "realized_sol": 4.494,
+   "win_rate": 0.321,
+   "median_hold_s": 12,
+   "best_sol": 3.607,
+   "worst_sol": -0.866,
+   "spent_sol": 45.73,
+   "label": "Hako",
+   "sources": [
+    {
+     "url": "https://madeonsol.com/kol-tracker",
+     "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    },
+    {
+     "url": "https://kolscan.io",
+     "note": "kolscan - kanal transakcji KOL"
+    }
+   ],
+   "verdict": "brak zysku w oknie"
+  },
+  {
+   "wallet": "3cG7d6GmX47HKSX5nWRX9MJpruCojbzUkak92gSXGtG5",
+   "sigs": 30,
+   "ok_sigs": 29,
+   "err_share": 0.033,
+   "last_ts": 1796480012,
+   "span_days": 4.72,
+   "tx_per_day": 6.1,
+   "tx_read": 29,
+   "pump_share": 0.62,
+   "window_h": 113.4,
+   "positions": 5,
+   "closed": 4,
+   "realized_sol": -7.565,
+   "win_rate": 0.25,
+   "median_hold_s": 565,
+   "best_sol": 0.128,
+   "worst_sol": -6.108,
+   "spent_sol": 24.153,
+   "label": "Rektober",
+   "sources": [
+    {
+     "url": "https://madeonsol.com/kol-tracker",
+     "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    },
+    {
+     "url": "https://kolscan.io",
+     "note": "kolscan - kanal transakcji KOL"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "3JD7zrZVXfGozgaSrnn3GzAcGsHCM5ATazX8EqwJqZWY",
+   "sigs": 515,
+   "ok_sigs": 472,
+   "err_share": 0.083,
+   "last_ts": 1796480011,
+   "span_days": 5.0,
+   "tx_per_day": 94.4,
+   "tx_read": 120,
+   "pump_share": 0.71,
+   "window_h": 108.4,
+   "positions": 34,
+   "closed": 33,
+   "realized_sol": -8.187,
+   "win_rate": 0.212,
+   "median_hold_s": 38,
+   "best_sol": 3.631,
+   "worst_sol": -3.435,
+   "spent_sol": 97.148,
+   "label": "Propp",
+   "sources": [
+    {
+     "url": "https://madeonsol.com/kol-tracker",
+     "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    }
+   ],
+   "verdict": "brak zysku w oknie"
+  },
+  {
+   "wallet": "4ZdCpHJrSn4E9GmfP8jjfsAExHGja2TEn4JmXfEeNtyT",
+   "sigs": 8,
+   "ok_sigs": 8,
+   "err_share": 0.0,
+   "last_ts": 1796479705,
+   "span_days": 4.82,
+   "tx_per_day": 1.7,
+   "tx_read": 8,
+   "pump_share": 0.75,
+   "window_h": 115.8,
+   "positions": 1,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "Robo",
+   "sources": [
+    {
+     "url": "https://madeonsol.com/kol-tracker",
+     "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "DjiJKVgtS3MrR9VasbQWMMZUpB4zsbipeKUJR1YLw91r",
+   "sigs": 628,
+   "ok_sigs": 612,
+   "err_share": 0.025,
+   "last_ts": 1796479287,
+   "span_days": 5.1,
+   "tx_per_day": 120.0,
+   "tx_read": 120,
+   "pump_share": 0.68,
+   "window_h": 2.6,
+   "positions": 34,
+   "closed": 20,
+   "realized_sol": -5.081,
+   "win_rate": 0.45,
+   "median_hold_s": 47,
+   "best_sol": 1.356,
+   "worst_sol": -1.659,
+   "spent_sol": 51.28,
+   "label": "Maken",
+   "sources": [
+    {
+     "url": "https://madeonsol.com/kol-tracker",
+     "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    }
+   ],
+   "verdict": "brak zysku w oknie"
+  },
+  {
+   "wallet": "4ESzFZUWUdr2GsgHBVeQKuzAmBWS5sRSaXw6PZH2EAau",
+   "sigs": 645,
+   "ok_sigs": 338,
+   "err_share": 0.476,
+   "last_ts": 1796480045,
+   "span_days": 4.68,
+   "tx_per_day": 72.3,
+   "tx_read": 120,
+   "pump_share": 0.34,
+   "window_h": 3.7,
+   "positions": 3,
+   "closed": 2,
+   "realized_sol": -0.325,
+   "win_rate": 0.5,
+   "median_hold_s": 463,
+   "best_sol": 0.226,
+   "worst_sol": -0.552,
+   "spent_sol": 2.486,
+   "label": "dash",
+   "sources": [
+    {
+     "url": "https://madeonsol.com/kol-tracker",
+     "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    }
+   ],
+   "verdict": "za malo zamknietych pozycji w oknie"
+  },
+  {
+   "wallet": "GXAtmWucJEQxuL8PtpP13atoFi78eM6c9Cuw9fK9W4na",
+   "sigs": 0,
+   "ok_sigs": 0,
+   "err_share": null,
+   "last_ts": null,
+   "tx_read": 0,
+   "pump_share": null,
+   "positions": 0,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "BitFancy przyklad",
+   "sources": [
+    {
+     "url": "https://github.com/BitFancy/Copy-Trading-Bot",
+     "note": "README: 'Target Wallet' w przykladzie bota kopiujacego"
+    }
+   ],
+   "verdict": "brak udanych transakcji"
+  },
+  {
+   "wallet": "7LxiSx7mx7T8h97o6dsJkBvWb21PC6sFFpELvoH5HLFQ",
+   "sigs": 0,
+   "ok_sigs": 0,
+   "err_share": null,
+   "last_ts": null,
+   "tx_read": 0,
+   "pump_share": null,
+   "positions": 0,
+   "closed": 0,
+   "realized_sol": 0,
+   "win_rate": null,
+   "median_hold_s": null,
+   "best_sol": null,
+   "worst_sol": null,
+   "spent_sol": 0,
+   "label": "keidev data.json",
+   "sources": [
+    {
+     "url": "https://raw.githubusercontent.com/keidev-sol/Pumpfun-Copy-Trading-Bot/main/data.json",
+     "note": "jedyny wpis w data.json bota kopiujacego (cel nieopisany)"
+    }
+   ],
+   "verdict": "brak udanych transakcji"
+  }
+ ]
+}

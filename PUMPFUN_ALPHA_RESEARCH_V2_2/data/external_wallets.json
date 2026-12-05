@@ -1,0 +1,644 @@
+{
+ "found_at": "2026-12-05",
+ "note": "Portfele polecane publicznie (rankingi KOL, boty kopiujace). Adresy z linkow stron; wyniki ze stron nie sa weryfikacja.",
+ "wallets": [
+  {
+   "address": "ApRnQN2HkbCn7W2WWiT2FEKvuKJp9LugRyAE1a9Hdz1",
+   "label": "S",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #1 (zakladka dzienna), +335.40 SOL"
+    }
+   ]
+  },
+  {
+   "address": "BAr5csYtpWoNpwhUjixX7ZPHXkUciFZzjBp9uNxZXJPh",
+   "label": "Jack Duval",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #2 (zakladka dzienna), +127.43 SOL"
+    }
+   ]
+  },
+  {
+   "address": "5hAgYC8TJCcEZV7LTXAzkTrm7YL29YXyQQJPCNrG84zM",
+   "label": "Schoen",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #3 (zakladka dzienna), +108.81 SOL"
+    }
+   ]
+  },
+  {
+   "address": "AuPp4YTMTyqxYXQnHc5KUc6pUuCSsHQpBJhgnD45yqrf",
+   "label": "Dani",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #4 (zakladka dzienna), +106.11 SOL"
+    }
+   ]
+  },
+  {
+   "address": "5M8ACGKEXG1ojKDTMH3sMqhTihTgHYMSsZc6W8i7QW3Y",
+   "label": "Unipcs",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #5 (zakladka dzienna), +97.48 SOL"
+    }
+   ]
+  },
+  {
+   "address": "88e2kBDJoN7eQCBj2sxT15etUZ3jPNzD4ijCs1TNySWJ",
+   "label": "yeekidd",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #6 (zakladka dzienna), +88.59 SOL"
+    }
+   ]
+  },
+  {
+   "address": "4vw54BmAogeRV3vPKWyFet5yf8DTLcREzdSzx4rw9Ud9",
+   "label": "decu",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #7 (zakladka dzienna), +72.88 SOL"
+    }
+   ]
+  },
+  {
+   "address": "71PCu3E4JP5RDBoY6wJteqzxkKNXLyE1byg5BTAL9UtQ",
+   "label": "Ramset",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #8 (zakladka dzienna), +66.46 SOL"
+    }
+   ]
+  },
+  {
+   "address": "FqojC24nUn3x6oMQC2ypBHmtH7rFAnKS6DvwsJoCMaiv",
+   "label": "CoCo",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #9 (zakladka dzienna), +65.20 SOL"
+    }
+   ]
+  },
+  {
+   "address": "A4KxLRntS2V6giboMyfDtwoysmsKPaz8Juw6CwHYxVXn",
+   "label": "leviilol",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #10 (zakladka dzienna), +64.96 SOL"
+    }
+   ]
+  },
+  {
+   "address": "BnfiHRDpHQ5yQevvwnzTmxtaB1Ek276fV5oTY9bi71EA",
+   "label": "MAMBA",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #11 (zakladka dzienna), +41.95 SOL"
+    }
+   ]
+  },
+  {
+   "address": "78N177fzNJpp8pG49xDv1efYcTMSzo9tPTKEA9mAVkh2",
+   "label": "Sheep",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #12 (zakladka dzienna), +40.49 SOL"
+    },
+    {
+     "url": "https://madeonsol.com/kol-tracker",
+     "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    }
+   ]
+  },
+  {
+   "address": "CXnf4Tt7qFz3KZNwn3Yve5MKaRyxGoAy2eDX3QT8e99m",
+   "label": "trav",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #13 (zakladka dzienna), +36.40 SOL"
+    }
+   ]
+  },
+  {
+   "address": "7QBQLNXfCHNhuCsvzBWH3kMMh6NAiKyZSfb1NYjfVXNi",
+   "label": "Emmyk",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #14 (zakladka dzienna), +35.04 SOL"
+    }
+   ]
+  },
+  {
+   "address": "387FRwow6MKDhSwuMULhKjqeXuxoBY4BbbaSntdk9LaH",
+   "label": "Shawty",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #15 (zakladka dzienna), +33.84 SOL"
+    }
+   ]
+  },
+  {
+   "address": "G4q7d1fckiQ4uXxtQpEfgddzBVrXs28yr7VEP2xdRi4p",
+   "label": "Creator Finance",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #16 (zakladka dzienna), +33.31 SOL"
+    }
+   ]
+  },
+  {
+   "address": "FAicXNV5FVqtfbpn4Zccs71XcfGeyxBSGbqLDyDJZjke",
+   "label": "radiance",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #17 (zakladka dzienna), +31.27 SOL"
+    }
+   ]
+  },
+  {
+   "address": "AEeJUPCiGR3yCoukTh1G58o4LYsUEyzrXtfmfMc2kJMX",
+   "label": "Damian Prosalendis",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #18 (zakladka dzienna), +30.11 SOL"
+    }
+   ]
+  },
+  {
+   "address": "BtMBMPkoNbnLF9Xn552guQq528KKXcsNBNNBre3oaQtr",
+   "label": "Letterbomb",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #19 (zakladka dzienna), +29.43 SOL"
+    }
+   ]
+  },
+  {
+   "address": "2net6etAtTe3Rbq2gKECmQwnzcKVXRaLcHy2Zy1iCiWz",
+   "label": "rambo",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #20 (zakladka dzienna), +29.04 SOL"
+    }
+   ]
+  },
+  {
+   "address": "EqiFgyNw6kgrmYstWyrP8VjKhka7XEmKTZzHSmwpr1Zb",
+   "label": "ban",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #21 (zakladka dzienna), +22.62 SOL"
+    }
+   ]
+  },
+  {
+   "address": "EeXvxkcGqMDZeTaVeawzxm9mbzZwqDUMmfG3bF7uzumH",
+   "label": "milito",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #22 (zakladka dzienna), +20.42 SOL"
+    }
+   ]
+  },
+  {
+   "address": "7Js5gmq57y9jG2sseKrAeJt3vbncSWSFFHDEsyJDnyVm",
+   "label": "Yami",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #23 (zakladka dzienna), +20.42 SOL"
+    },
+    {
+     "url": "https://madeonsol.com/kol-tracker",
+     "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    }
+   ]
+  },
+  {
+   "address": "DieowDJ137xDRyCDn3YZYfAe4qzeGmdQJvryyqdWhtuc",
+   "label": "appie",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #24 (zakladka dzienna), +17.41 SOL"
+    }
+   ]
+  },
+  {
+   "address": "Cxe1d5zFifK4a4UZoHQaCK7sfqd84XjcKy1qtjnz3bge",
+   "label": "DJ.En",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #25 (zakladka dzienna), +15.42 SOL"
+    }
+   ]
+  },
+  {
+   "address": "G5nxEXuFMfV74DSnsrSatqCW32F34XUnBeq3PfDS7w5E",
+   "label": "Profit",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #26 (zakladka dzienna), +15.34 SOL"
+    }
+   ]
+  },
+  {
+   "address": "Dv32u9mvSXGVNshf7xM7afuMoPRifQxzuzEjfmfMysZY",
+   "label": "deecayz",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #27 (zakladka dzienna), +15.02 SOL"
+    }
+   ]
+  },
+  {
+   "address": "ardinRsN1mNYVeoJWTBsWeYeXvuR9UUDGMsCDKpb6AT",
+   "label": "trunoest",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #28 (zakladka dzienna), +14.72 SOL"
+    }
+   ]
+  },
+  {
+   "address": "8AtQ4ka3dgtrH1z4Uq3Tm4YdMN3cK5RRj1eKuGNnvenm",
+   "label": "peacefuldestroy",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #29 (zakladka dzienna), +14.39 SOL"
+    }
+   ]
+  },
+  {
+   "address": "4sAUSQFdvWRBxR8UoLBYbw8CcXuwXWxnN8pXa4mtm5nU",
+   "label": "Scharo",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #30 (zakladka dzienna), +14.12 SOL"
+    }
+   ]
+  },
+  {
+   "address": "CAPn1yH4oSywsxGU456jfgTrSSUidf9jgeAnHceNUJdw",
+   "label": "cap",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #31 (zakladka dzienna), +13.78 SOL"
+    }
+   ]
+  },
+  {
+   "address": "H31vEBxSJk1nQdUN11qZgZyhScyShhscKhvhZZU3dQoU",
+   "label": "Megga",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #32 (zakladka dzienna), +13.73 SOL"
+    }
+   ]
+  },
+  {
+   "address": "RaSSH7hMwLKtMT96xZyY4JwHRCCNYvvNeBh6AaFMqdA",
+   "label": "Rasta",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #33 (zakladka dzienna), +13.31 SOL"
+    }
+   ]
+  },
+  {
+   "address": "DTdHa4auX68jFtXv9wkzMYCahg295AnRuwvm6moW6meZ",
+   "label": "sadizmed",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #34 (zakladka dzienna), +12.76 SOL"
+    }
+   ]
+  },
+  {
+   "address": "8nqtxpFpuXwfXG4pBLsDkkuMMPK9FjSkBMCn542HiM3v",
+   "label": "dov 7",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #35 (zakladka dzienna), +12.26 SOL"
+    }
+   ]
+  },
+  {
+   "address": "BTf4A2exGK9BCVDNzy65b9dUzXgMqB4weVkvTMFQsadd",
+   "label": "Kev",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #36 (zakladka dzienna), +11.70 SOL"
+    }
+   ]
+  },
+  {
+   "address": "Cv5GgkpXvtXcsrMcKCJvx46BpMjiM61mpPU1j8RbbbVL",
+   "label": "R4",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #37 (zakladka dzienna), +10.63 SOL"
+    }
+   ]
+  },
+  {
+   "address": "5T229oePmJGE5Cefys8jE9Jq8C7qfGNNWy3RVA7SmwEP",
+   "label": "Tuults",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #38 (zakladka dzienna), +10.06 SOL"
+    }
+   ]
+  },
+  {
+   "address": "9iaawVBEsFG35PSwd4PahwT8fYNQe9XYuRdWm872dUqY",
+   "label": "Meechie",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #39 (zakladka dzienna), +9.93 SOL"
+    }
+   ]
+  },
+  {
+   "address": "G6fUXjMKPJzCY1rveAE6Qm7wy5U3vZgKDJmN1VPAdiZC",
+   "label": "clukz",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #40 (zakladka dzienna), +9.13 SOL"
+    }
+   ]
+  },
+  {
+   "address": "5o3kAZLwEzNF1kfVv8JSEqv6sSB88pZbHxF1oYTxgXzG",
+   "label": "neo.",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #41 (zakladka dzienna), +8.34 SOL"
+    }
+   ]
+  },
+  {
+   "address": "9tRff7L6Mx3ZDNBoGPffdjD3c9JNzLc3nxzadYH4TnAp",
+   "label": "Woozy",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #42 (zakladka dzienna), +7.94 SOL"
+    }
+   ]
+  },
+  {
+   "address": "99xnE2zEFi8YhmKDaikc1EvH6ELTQJppnqUwMzmpLXrs",
+   "label": "Coler",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #43 (zakladka dzienna), +7.74 SOL"
+    }
+   ]
+  },
+  {
+   "address": "FqamE7xrahg7FEWoByrx1o8SeyHt44rpmE6ZQfT7zrve",
+   "label": "EustazZ",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #44 (zakladka dzienna), +6.74 SOL"
+    }
+   ]
+  },
+  {
+   "address": "2T5NgDDidkvhJQg8AHDi74uCFwgp25pYFMRZXBaCUNBH",
+   "label": "Idontpaytaxes",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #45 (zakladka dzienna), +6.59 SOL"
+    }
+   ]
+  },
+  {
+   "address": "Gn9jrmzjYPfAFsXpauik2FkkPZ9bSReAffKiMQR1qeZb",
+   "label": "Hien",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #46 (zakladka dzienna), +6.19 SOL"
+    }
+   ]
+  },
+  {
+   "address": "8MaVa9kdt3NW4Q5HyNAm1X5LbR8PQRVDc1W8NMVK88D5",
+   "label": "Daumen",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #47 (zakladka dzienna), +5.42 SOL"
+    }
+   ]
+  },
+  {
+   "address": "363sqMFaxZgvCoGzxKjXe1BqMGYkSVoCwmghZUndXuaT",
+   "label": "nad",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #48 (zakladka dzienna), +4.95 SOL"
+    }
+   ]
+  },
+  {
+   "address": "2k7Mnf2K3GhpB7hEVN1CFFeV4oNzzuCS5Q6SmcfAoLHd",
+   "label": "Setsu",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #49 (zakladka dzienna), +4.83 SOL"
+    }
+   ]
+  },
+  {
+   "address": "gangJEP5geDHjPVRhDS5dTF5e6GtRvtNogMEEVs91RV",
+   "label": "Qavec",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan ranking #50 (zakladka dzienna), +4.01 SOL"
+    }
+   ]
+  },
+  {
+   "address": "9St6ETbe3CFitw6UNSd8kg7kZ6STXy71wEGiERqQj89U",
+   "label": "Trench Guerilla",
+   "sources": [
+    {
+     "url": "https://madeonsol.com/kol-tracker",
+     "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    },
+    {
+     "url": "https://kolscan.io",
+     "note": "kolscan - kanal transakcji KOL"
+    }
+   ]
+  },
+  {
+   "address": "4EsY8HQB4Ak65diFrSHjwWhKSGC8sKmnzyusM993gk2w",
+   "label": "prosciutto",
+   "sources": [
+    {
+     "url": "https://madeonsol.com/kol-tracker",
+     "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    },
+    {
+     "url": "https://kolscan.io",
+     "note": "kolscan - kanal transakcji KOL"
+    }
+   ]
+  },
+  {
+   "address": "6aXFYXbFob1ZKAEDCcqZnX2vooA3TgEqDoy5dAQbeWoV",
+   "label": "Flames",
+   "sources": [
+    {
+     "url": "https://madeonsol.com/kol-tracker",
+     "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    },
+    {
+     "url": "https://kolscan.io",
+     "note": "kolscan - kanal transakcji KOL"
+    }
+   ]
+  },
+  {
+   "address": "2JptG7VJTuohCNrEE2iVT43UtjTNqRTVMsgNs8xeotbC",
+   "label": "Hako",
+   "sources": [
+    {
+     "url": "https://madeonsol.com/kol-tracker",
+     "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    },
+    {
+     "url": "https://kolscan.io",
+     "note": "kolscan - kanal transakcji KOL"
+    }
+   ]
+  },
+  {
+   "address": "3cG7d6GmX47HKSX5nWRX9MJpruCojbzUkak92gSXGtG5",
+   "label": "Rektober",
+   "sources": [
+    {
+     "url": "https://madeonsol.com/kol-tracker",
+     "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    },
+    {
+     "url": "https://kolscan.io",
+     "note": "kolscan - kanal transakcji KOL"
+    }
+   ]
+  },
+  {
+   "address": "3JD7zrZVXfGozgaSrnn3GzAcGsHCM5ATazX8EqwJqZWY",
+   "label": "Propp",
+   "sources": [
+    {
+     "url": "https://madeonsol.com/kol-tracker",
+     "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    }
+   ]
+  },
+  {
+   "address": "4ZdCpHJrSn4E9GmfP8jjfsAExHGja2TEn4JmXfEeNtyT",
+   "label": "Robo",
+   "sources": [
+    {
+     "url": "https://madeonsol.com/kol-tracker",
+     "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    }
+   ]
+  },
+  {
+   "address": "DjiJKVgtS3MrR9VasbQWMMZUpB4zsbipeKUJR1YLw91r",
+   "label": "Maken",
+   "sources": [
+    {
+     "url": "https://madeonsol.com/kol-tracker",
+     "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    }
+   ]
+  },
+  {
+   "address": "4ESzFZUWUdr2GsgHBVeQKuzAmBWS5sRSaXw6PZH2EAau",
+   "label": "dash",
+   "sources": [
+    {
+     "url": "https://madeonsol.com/kol-tracker",
+     "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    }
+   ]
+  },
+  {
+   "address": "GXAtmWucJEQxuL8PtpP13atoFi78eM6c9Cuw9fK9W4na",
+   "label": "BitFancy przyklad",
+   "sources": [
+    {
+     "url": "https://github.com/BitFancy/Copy-Trading-Bot",
+     "note": "README: 'Target Wallet' w przykladzie bota kopiujacego"
+    }
+   ]
+  },
+  {
+   "address": "7LxiSx7mx7T8h97o6dsJkBvWb21PC6sFFpELvoH5HLFQ",
+   "label": "keidev data.json",
+   "sources": [
+    {
+     "url": "https://raw.githubusercontent.com/keidev-sol/Pumpfun-Copy-Trading-Bot/main/data.json",
+     "note": "jedyny wpis w data.json bota kopiujacego (cel nieopisany)"
+    }
+   ]
+  }
+ ]
+}

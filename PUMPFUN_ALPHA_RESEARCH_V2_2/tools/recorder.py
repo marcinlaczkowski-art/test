@@ -197,7 +197,7 @@ class Recorder:
         r = build(self.root, self.dir / "smart_wallets.json", sa)
         summ = {"updated_at_ms": int(now * 1000), "rule": r["rule"], "stats": r["stats"], "validation": r["validation"],
                 "birdeye": r["birdeye"], "n_smart": len(r["smart"]), "smart": r["smart"][:30],
-                "birdeye_smart_traders": r["birdeye_smart_traders"][:30]}
+                "birdeye_smart_traders": r["birdeye_smart_traders"][:30], "external": r["external"]}
         p = self.dir / "ml_smart_summary.json"
         p.with_suffix(".tmp").write_text(json.dumps(summ), encoding="utf-8")
         os.replace(p.with_suffix(".tmp"), p)
