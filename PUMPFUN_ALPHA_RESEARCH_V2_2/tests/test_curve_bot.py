@@ -356,6 +356,22 @@ def test_other_quote_rate_from_board_price(tmp_path):
     assert 1.0 < p["entry"] / (px_q * 2e-6 * 1e6) < 1.03
 
 
+
+def test_big_quote_curve_above_100_sol_equivalent(tmp_path):
+    """Krzywa w wBTC warta ~1,6x krzywej SOL (np. Satoshi Coin 5.12: ok. 110 SOL przy 94%) - nie odrzucamy jej limitem 100 SOL."""
+    q = "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh"
+    coin = {"mint": MINT, "chain_id": "solana:x", "program": "pump", "quote_mint": q, "progress_bps": 9700,
+            "created_timestamp": (T0 - 600) * 1000, "symbol": "SAT"}
+    curves = {}
+    b, clock, ex = make_all(tmp_path, [coin], curves)
+    curves[b.addr(MINT)], px_q = acc_q(0.97, 1_500_000_000)
+    coin["price_usd"] = px_q * 1e6 * 3.2e-6
+    run(b, clock, 4)
+    curves[b.addr(MINT)], px_q = acc_q(0.983, 1_500_000_000)
+    run(b, clock, 6)
+    p = b.st["strategies"]["Q98"]["open"][0]
+    assert p["live"]["fills"][0]["real_sol"] > 100
+
 def test_launchlab_from_board_progress_and_jupiter(tmp_path):
     coin = {"mint": "LLab111111111111111111111111111111111bonk", "chain_id": "solana:x", "program": "raydium_launchpad",
             "platform": "bonk", "quote_mint": "So11111111111111111111111111111111111111112", "progress_bps": 9700,
