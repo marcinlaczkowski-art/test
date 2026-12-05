@@ -44,7 +44,8 @@ SOL_CHAIN = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
 EXITS = {"P": "+50% albo −30% albo 30 min", "T": "ruchomy cel od +20% (−25% od szczytu), −30%, 30 min",
          "M": "trzymanie przez migrację: sprzedaż 120 s po migracji, −30%, 30 min",
          "B": "sprzedaż w ciemno po 30 s (bez celu i stop-lossa)",
-         "H": "połowa przy +50% (wcześniej −30% = całość), reszta: ruchomy cel −30% od szczytu, najpóźniej 2 h"}
+         "H": "połowa przy +50% (wcześniej −30% = całość), reszta: ruchomy cel −30% od szczytu, najpóźniej 2 h",
+         "Z": "sprzedaż po migracji (spalenie LP) przy pierwszym zysku; −30%; bez migracji 30 min; po migracji najpóźniej 30 min"}
 STRATS = {"K30": (30, "P"), "K45": (45, "P"), "K60": (60, "P"), "K70": (70, "P"),
           "K45T": (45, "T"), "K60T": (60, "T"), "K45M": (45, "M"), "K60M": (60, "M"),
           "K30B": (30, "B"), "K45B": (45, "B"), "K60B": (60, "B"), "K70B": (70, "B"),
@@ -101,10 +102,10 @@ def decode_curve_full(data):
             "progress": max(0.0, min(1.0, 1 - rt / INIT_REAL_TOKENS))}
 
 
-def progress_strats(pct):
-    """Warianty bota KRZYWA 98%: wejscie przy postepie krzywej >= pct% (te same wyjscia co K..)."""
+def progress_strats(pct, exits="PTMBH"):
+    """Warianty bota KRZYWA 98%/99%: wejscie przy postepie krzywej >= pct% (te same wyjscia co K.., Z - zysk po migracji)."""
     x = int(pct) if float(pct).is_integer() else pct
-    return {f"Q{x}{e if e != 'P' else ''}": (pct, e) for e in ("P", "T", "M", "B", "H")}
+    return {f"Q{x}{e if e != 'P' else ''}": (pct, e) for e in exits}
 
 
 def curve_buy(cv, lam, fee_bps):
@@ -126,7 +127,7 @@ class CurveBot:
         self.dir, self.a, self.clock = d, a, clock
         self.NAME = getattr(a, "name", None) or self.NAME
         self.pct = getattr(a, "progress_entry", 0) or 0  # >0: prog w % postepu krzywej zamiast SOL (bot curve98)
-        self.strats = progress_strats(self.pct) if self.pct else STRATS
+        self.strats = progress_strats(self.pct, getattr(a, "exits", None) or "PTMBH") if self.pct else STRATS
         self.unit = "%" if self.pct else " SOL"
         self.get = get or CachedGet()
         self.ex = executor or Executor.from_args(a, {})
@@ -521,6 +522,16 @@ class CurveBot:
                 p["peak_val"] = max(p["peak_val"], r)
                 if e == "B":
                     continue  # bez celu i stop-lossa
+                if e == "Z":  # czekamy na migracje (pula PumpSwap, LP spalone) i sprzedajemy przy pierwszym zysku
+                    if r <= SL:
+                        self.sell(s, p, "strata −30%", now)
+                    elif mig and r > 0:
+                        self.sell(s, p, f"zysk po migracji ({r:+.0%})", now)
+                    elif mig and now - mig >= MAX_HOLD:
+                        self.sell(s, p, "30 min po migracji bez zysku", now)
+                    elif not mig and held_s >= MAX_HOLD:
+                        self.sell(s, p, "brak migracji w 30 min", now)
+                    continue
                 if e == "H":
                     if not p.get("half_done"):
                         if r <= SL:
@@ -706,6 +717,7 @@ def parser():
     ap.add_argument("--name", default="curvesim", help="nazwa bota (pliki {name}_state/summary.json)")
     ap.add_argument("--progress-entry", type=float, default=0.0,
                     help="wariant: wejscie przy tylu %% postepu krzywej (np. 98) zamiast progow SOL 30/45/60/70")
+    ap.add_argument("--exits", default="PTMBH", help="przy --progress-entry: warianty wyjscia (P T M B H Z)")
     ap.add_argument("--all-quotes", action="store_true", help="tez krzywe pump.fun w innej walucie niz SOL (USDC, wBTC, inne monety)")
     ap.add_argument("--launchlab", action="store_true", help="tez monety Raydium LaunchLab z list pump.fun (postep z listy, ceny Jupitera)")
     ap.add_argument("--max-overshoot-pct", type=float, default=1.5, help="przy --progress-entry: wejscie tylko, gdy przejscie widziane najwyzej tyle pkt %% powyzej")

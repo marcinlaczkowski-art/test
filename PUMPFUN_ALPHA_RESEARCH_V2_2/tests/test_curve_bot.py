@@ -371,3 +371,35 @@ def test_launchlab_from_board_progress_and_jupiter(tmp_path):
     run(b, clock, 40)
     c = b.st["strategies"]["Q98B"]["closed"][0]
     assert c["reason"] == "w ciemno po 30 s" and c["live"]["fills"][-1]["venue"] == "Jupiter"
+
+
+def test_z_exit_first_profit_after_migration(tmp_path):
+    from tools.curve_bot import progress_strats
+    assert list(progress_strats(99, "ZMB")) == ["Q99Z", "Q99M", "Q99B"]
+    clock, ex = Clock(), Ex()
+    (tmp_path / "forensics_summary.json").write_text(json.dumps({"launches": [{"mint": MINT, "ts": T0 - 60, "curve": "CURVE1"}]}))
+    state = {"real": 84.0, "complete": False}
+    INIT_T = 793_100_000 * 10 ** 6
+
+    def rpc(method, params):
+        sold = int(INIT_T * state["real"] / 85.0)
+        vt = VT0 - sold
+        vs = 30 * L * VT0 // vt
+        data = bytes(8) + vt.to_bytes(8, "little") + vs.to_bytes(8, "little") + (INIT_T - sold).to_bytes(8, "little") \
+            + (vs - 30 * L).to_bytes(8, "little") + bytes(8) + bytes([1 if state["complete"] else 0]) + bytes(157)
+        return {"value": [{"data": [base64.b64encode(data).decode(), "base64"]} for _ in params[0]]}, None
+    a = parser().parse_args(["--dir", str(tmp_path), "--name", "curve99", "--progress-entry", "99", "--exits", "ZMB"])
+    b = CurveBot(tmp_path, a, get=lambda u: {"coins": []}, executor=ex, clock=clock, rpc=rpc)
+    state["real"] = 83.9  # ~98,7%
+    run(b, clock, 6)
+    state["real"] = 84.25  # ~99,1% -> kupno
+    run(b, clock, 6)
+    z = b.st["strategies"]["Q99Z"]
+    assert len(z["open"]) == 1
+    state["complete"] = True  # migracja; wycena Jupitera na razie ponizej wejscia - czekamy
+    ex.out = int(z["open"][0]["live"]["sol_in"] * 0.9)
+    run(b, clock, 10)
+    assert z["open"] and not z["closed"]
+    ex.out = int(z["open"][0]["live"]["sol_in"] * 1.2)  # pierwszy zysk -> sprzedaz
+    run(b, clock, 8)
+    assert z["closed"] and z["closed"][0]["reason"].startswith("zysk po migracji")
