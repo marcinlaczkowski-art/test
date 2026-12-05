@@ -1,0 +1,31 @@
+# PUMPFUN_ML - konfiguracja domyslna (dane, etykiety, modele, backtest). Wszystko symulacja - bez kluczy portfela.
+data:
+  root: ml_data            # lokalna kopia /opt/pumpfun-data/ml (trades/, tokens/, popular/, candles/, social_meta/)
+  time_mode: slot          # slot (0,4 s, dokladna kolejnosc) | recv (czas odbioru) | chain (czas bloku, 1 s)
+  window_s: 60             # obserwacja od startu monety (30-60 s)
+  max_len: 256             # maks. transakcji w sekwencji (dopelnienie + maska)
+  split: [0.7, 0.15, 0.15] # chronologicznie po czasie startu
+labels:
+  horizon_s: 120           # cel z zadania: wzrost MC w kolejne 2 min
+  growth_threshold: 0.20   # +20% MC
+  max_drawdown: null       # np. 0.3 = etykieta 0, gdy po drodze spadek > 30%
+  peaks_h: [1, 6, 24]      # szczyt MC jako wielokrotnosc (wylapywanie 20-200x)
+  big_winner_x: 10         # "okazja" = peak_x24h >= 10 albo wejscie na liste Popularne
+models:
+  cfc: {units: 64, mixed_memory: true}
+  ltc: {units: 64, wiring: AutoNCP, output: 1}
+  jepa: {dim: 128, ema: 0.996, mask_ratio: 0.5, vicreg: {sim: 25.0, var: 25.0, cov: 1.0}}
+lfm:
+  enabled: false
+  base_url: http://localhost:11434/v1   # Ollama / llama.cpp / vLLM (API zgodne z OpenAI)
+  model: lfm2
+backtest:
+  latency_ms: [200, 1000]
+  fee_pct: 1.0
+  priority_fee_sol: 0.0005
+  jito_tip_sol: 0.0005
+  stake_sol: 0.1
+  take_profit_pct: 100
+  stop_loss_pct: 30
+  max_hold_s: 600
+seed: 42

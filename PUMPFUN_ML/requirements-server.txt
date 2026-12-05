@@ -1,0 +1,2 @@
+# Kolektory na VPS (tylko zapis Parquet) - instalowane w obrazie Dockerfile.paper
+pyarrow>=17

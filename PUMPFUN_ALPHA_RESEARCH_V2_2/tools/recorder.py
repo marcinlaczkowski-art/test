@@ -58,7 +58,8 @@ class Recorder:
     def tape(self, mint, since_s, max_pages):
         out, cur = [], None
         for _ in range(max_pages):
-            j = self.get(f"{PF}/trades/{SOL_CHAIN}/{mint}?limit=100" + (f"&cursor={cur}" if cur else ""))
+            # _nofeed: pelna historia z pump.fun (posrednik nie podmienia jej na ostatnie transakcje z uslugi wezla - bez stronicowania)
+            j = self.get(f"{PF}/trades/{SOL_CHAIN}/{mint}?limit=100&_nofeed=1" + (f"&cursor={cur}" if cur else ""))
             tr = (j or {}).get("trades") if isinstance(j, dict) else None
             if not tr:
                 break
@@ -121,9 +122,15 @@ class Recorder:
             self.idx["pending"].remove(x)
             mint = x["key"][2:]
             since = x["ts"] + self.a.delay_s - 300 if x["kind"] == "migration_late" else x["ts"] - 300
-            tr = self.tape(mint, since, self.a.max_pages)
-            sub = {"migration": "migrations", "migration_late": "migrations_late"}.get(x["kind"], "launch_tapes")
-            self.write_gz(self.root / sub / day(x["ts"]) / f"{mint}.json.gz", {"meta": x["meta"], "recorded_at": int(now), "trades": tr})
+            try:
+                tr = self.tape(mint, since, self.a.max_pages)
+                sub = {"migration": "migrations", "migration_late": "migrations_late"}.get(x["kind"], "launch_tapes")
+                self.write_gz(self.root / sub / day(x["ts"]) / f"{mint}.json.gz", {"meta": x["meta"], "recorded_at": int(now), "trades": tr})
+            except Exception as e:  # noqa: BLE001 - jedna moneta nie blokuje reszty (ponowienie najwyzej raz)
+                log(f"blad tasmy {mint[:8]}..: {type(e).__name__}: {e}")
+                if not x.get("retry"):
+                    self.idx["pending"].append({**x, "retry": 1, "due": now + 300})
+            self.save()
 
     def prune(self):
         now = self.clock()
@@ -134,6 +141,9 @@ class Recorder:
             for dd in root.iterdir() if root.exists() else []:
                 if dd.is_dir() and dd.name < cutoff:
                     shutil.rmtree(dd, ignore_errors=True)
+        for p in (self.root / "launches").glob("*.jsonl") if (self.root / "launches").exists() else []:
+            if p.stem < cutoff:
+                p.unlink(missing_ok=True)
 
     def save(self):
         self.idx_path.with_suffix(".tmp").write_text(json.dumps(self.idx), encoding="utf-8")
@@ -146,17 +156,19 @@ class Recorder:
         if now - self.idx.get("seed_ts", 0) < self.a.seed_every_s:
             return
         self.idx["seed_ts"] = now
+        self.save()  # zapis przed budowa: gdyby proces padl (pamiec), nie powtarzamy budowy przy kazdym restarcie
         from tools.build_wallet_seed import add_forensics, build
         files = [str(p) for p in (self.root / "migrations").rglob("*.json.gz")]
         seed, det, dumps = build(files)
         launches = {}
-        for p in (self.root / "launches").glob("*.jsonl"):
-            for line in p.read_text(encoding="utf-8").splitlines():
-                try:
-                    x = json.loads(line)
-                    launches[x["mint"]] = x
-                except (ValueError, KeyError):
-                    continue
+        for p in sorted((self.root / "launches").glob("*.jsonl"))[-getattr(self.a, "seed_days", 7):]:
+            with p.open(encoding="utf-8") as f:  # strumieniowo - plik dnia moze miec setki tys. wierszy
+                for line in f:
+                    try:
+                        x = json.loads(line)
+                        launches[x["mint"]] = x
+                    except (ValueError, KeyError):
+                        continue
         add_forensics(seed, det, launches.values())
         for name, obj in (("wallet_memory_seed_live.json", seed), ("dump_wallets.json", {"generated": seed["generated"], "dumps": dumps, "wallets": det})):
             p = self.dir / name
@@ -194,6 +206,7 @@ def parser():
     ap.add_argument("--max-pages", type=int, default=150, help="maks. stron po 100 transakcji na monete")
     ap.add_argument("--per-cycle", type=int, default=20, help="maks. monet zapisywanych w jednym cyklu")
     ap.add_argument("--keep-days", type=int, default=30)
+    ap.add_argument("--seed-days", type=int, default=7, help="z ilu ostatnich dni startow budowac czarna liste")
     ap.add_argument("--seed-every-s", type=float, default=6 * 3600.0, help="co ile s przebudowa czarnej listy z nagranych danych")
     return ap
 

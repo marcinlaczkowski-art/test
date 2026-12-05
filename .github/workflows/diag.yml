@@ -10,7 +10,7 @@ on:
         required: true
         default: status
         type: choice
-        options: [status, logs, pfproxy, chainfeed, helius_probe, datainv, reset]
+        options: [status, logs, pfproxy, chainfeed, helius_probe, datainv, mlprobe, reset]
       service:
         description: "service for logs (e.g. v3sim2, realpaper)"
         required: false
@@ -75,6 +75,10 @@ jobs:
               echo "== launches: przyklad"; tail -1 "$(ls "$R"/launches/*.jsonl | tail -1)" | cut -c1-600
               echo "== launch_tapes: przyklad"; f=$(ls "$R"/launch_tapes/*/*.json.gz 2>/dev/null | tail -1); [ -n "$f" ] && zcat "$f" | python3 -c "import json,sys;j=json.load(sys.stdin);t=j.get('trades') or [];print({k:(v if k!='trades' else len(v)) for k,v in j.items()});print(t[-1] if t else '');print(t[0] if t else '')" | cut -c1-1500
               echo "== export"; ls -la /opt/pumpfun-data/paper/export 2>/dev/null | tail -5 ;;
+            mlprobe)  # 60 s pomiaru strumienia programu pump.fun z wezla (bez zapisu, bez klucza na ekranie)
+              docker exec pumpfun-v3sim2-1 python PUMPFUN_ML/src/data/live_collector.py --probe-s 60 2>&1 | tail -5
+              docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' | sort | head -30
+              free -m | head -2 ;;
             helius_probe)
               docker exec -i pumpfun-v3sim2-1 python - < ops/diag/helius_probe.py ;;
           esac
