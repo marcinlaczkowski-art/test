@@ -45,7 +45,10 @@ EXITS = {"P": "+50% albo −30% albo 30 min", "T": "ruchomy cel od +20% (−25% 
          "M": "trzymanie przez migrację: sprzedaż 120 s po migracji, −30%, 30 min",
          "B": "sprzedaż w ciemno po 30 s (bez celu i stop-lossa)",
          "H": "połowa przy +50% (wcześniej −30% = całość), reszta: ruchomy cel −30% od szczytu, najpóźniej 2 h",
-         "Z": "sprzedaż po migracji (spalenie LP) przy pierwszym zysku; −30%; bez migracji 30 min; po migracji najpóźniej 30 min"}
+         "Z": "sprzedaż po migracji (spalenie LP) przy pierwszym zysku; −30%; bez migracji 30 min; po migracji najpóźniej 30 min",
+         "L": "sprzedaż przy migracji (płynność zdjęta z krzywej), bez stop-lossa; bez migracji najpóźniej 60 min",
+         "N": "po migracji sprzedaż przy pierwszym zysku, bez stop-lossa; po migracji najpóźniej 30 min; bez migracji 60 min"}
+NO_MIG_MAX = 3600  # warianty bez stop-lossa: bez migracji najpozniej tyle s
 STRATS = {"K30": (30, "P"), "K45": (45, "P"), "K60": (60, "P"), "K70": (70, "P"),
           "K45T": (45, "T"), "K60T": (60, "T"), "K45M": (45, "M"), "K60M": (60, "M"),
           "K30B": (30, "B"), "K45B": (45, "B"), "K60B": (60, "B"), "K70B": (70, "B"),
@@ -522,6 +525,20 @@ class CurveBot:
                 p["peak_val"] = max(p["peak_val"], r)
                 if e == "B":
                     continue  # bez celu i stop-lossa
+                if e == "L":  # bez stop-lossa: sprzedaz w chwili migracji (krzywa zamknieta, plynnosc przeniesiona do PumpSwap)
+                    if mig:
+                        self.sell(s, p, f"migracja — płynność zdjęta z krzywej ({r:+.0%})", now)
+                    elif held_s >= NO_MIG_MAX:
+                        self.sell(s, p, "brak migracji w 60 min", now)
+                    continue
+                if e == "N":  # bez stop-lossa: po migracji pierwszy zysk
+                    if mig and r > 0:
+                        self.sell(s, p, f"zysk po migracji ({r:+.0%})", now)
+                    elif mig and now - mig >= MAX_HOLD:
+                        self.sell(s, p, "30 min po migracji bez zysku", now)
+                    elif not mig and held_s >= NO_MIG_MAX:
+                        self.sell(s, p, "brak migracji w 60 min", now)
+                    continue
                 if e == "Z":  # czekamy na migracje (pula PumpSwap, LP spalone) i sprzedajemy przy pierwszym zysku
                     if r <= SL:
                         self.sell(s, p, "strata −30%", now)

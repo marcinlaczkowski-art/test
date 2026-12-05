@@ -403,3 +403,40 @@ def test_z_exit_first_profit_after_migration(tmp_path):
     ex.out = int(z["open"][0]["live"]["sol_in"] * 1.2)  # pierwszy zysk -> sprzedaz
     run(b, clock, 8)
     assert z["closed"] and z["closed"][0]["reason"].startswith("zysk po migracji")
+
+
+def test_curve94_no_stop_loss_sell_at_migration(tmp_path):
+    from tools.curve_bot import progress_strats
+    assert list(progress_strats(94, "LN")) == ["Q94L", "Q94N"]
+    clock, ex = Clock(), Ex()
+    (tmp_path / "forensics_summary.json").write_text(json.dumps({"launches": [{"mint": MINT, "ts": T0 - 60, "curve": "CURVE1"}]}))
+    state = {"real": 84.0, "complete": False}
+    INIT_T = 793_100_000 * 10 ** 6
+
+    def rpc(method, params):
+        sold = int(INIT_T * state["real"] / 85.0)
+        vt = VT0 - sold
+        vs = 30 * L * VT0 // vt
+        data = bytes(8) + vt.to_bytes(8, "little") + vs.to_bytes(8, "little") + (INIT_T - sold).to_bytes(8, "little") \
+            + (vs - 30 * L).to_bytes(8, "little") + bytes(8) + bytes([1 if state["complete"] else 0]) + bytes(157)
+        return {"value": [{"data": [base64.b64encode(data).decode(), "base64"]} for _ in params[0]]}, None
+    a = parser().parse_args(["--dir", str(tmp_path), "--name", "curve94", "--progress-entry", "94", "--exits", "LN"])
+    b = CurveBot(tmp_path, a, get=lambda u: {"coins": []}, executor=ex, clock=clock, rpc=rpc)
+    state["real"] = 79.5  # ~93,5%
+    run(b, clock, 6)
+    state["real"] = 80.2  # ~94,4% -> kupno
+    run(b, clock, 6)
+    z, lq = b.st["strategies"]["Q94N"], b.st["strategies"]["Q94L"]
+    assert len(z["open"]) == 1 and len(lq["open"]) == 1
+    state["real"] = 30.0  # wahniecie -65% na krzywej - bez stop-lossa nic nie sprzedajemy
+    run(b, clock, 10)
+    assert z["open"] and lq["open"] and not z["closed"] and not lq["closed"]
+    state["real"] = 84.0
+    state["complete"] = True  # migracja; wycena Jupitera na razie ponizej wejscia - czekamy
+    ex.out = int(z["open"][0]["live"]["sol_in"] * 0.9)
+    run(b, clock, 10)
+    assert z["open"] and not z["closed"]
+    assert lq["closed"] and lq["closed"][0]["reason"].startswith("migracja")  # L: sprzedaz przy migracji nawet ze strata
+    ex.out = int(z["open"][0]["live"]["sol_in"] * 1.2)  # pierwszy zysk -> sprzedaz
+    run(b, clock, 8)
+    assert z["closed"] and z["closed"][0]["reason"].startswith("zysk po migracji")
