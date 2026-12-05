@@ -65,8 +65,7 @@ jobs:
           # Rebuilds/restarts only services whose image/config changed; the data volume is never touched.
           docker compose up -d --build --remove-orphans
           # Services moved to profile "archive" (stopped bots) are stopped and removed; their results stay in /opt/pumpfun-data.
-          ARCH=$(comm -13 <(docker compose config --services | sort) <(docker compose --profile archive config --services | sort) | tr '
-' ' ')
+          ARCH=$(comm -13 <(docker compose config --services | sort) <(docker compose --profile archive config --services | sort) | xargs)
           if [ -n "$ARCH" ]; then echo "archived (stopped): $ARCH"; docker compose --profile archive rm -sf $ARCH; fi
           # nginx.conf is a single-file bind mount: after git replaces the file the running container keeps the old one.
           if ! docker compose exec -T web cat /etc/nginx/conf.d/default.conf | cmp -s - deploy/nginx.conf; then
