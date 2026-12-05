@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PUMPFUN — Archiwalne boty</title>
+<style>
+  :root { --bg:#090d16; --panel:#111827; --border:#1f2937; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#10b981; --warn:#f59e0b; --bad:#ef4444; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text); padding:16px; line-height:1.45; }
+  header { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:12px; margin-bottom:12px; }
+  h1 { font-size:1.25rem; } h3 { font-size:.9rem; margin:14px 0 6px; color:#cbd5e1; }
+  a { color:#58a6ff; }
+  nav { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+  nav a { background:var(--panel); color:var(--muted); border:1px solid var(--border); padding:7px 12px; border-radius:6px; font-weight:600; font-size:.82rem; text-decoration:none; }
+  nav a.active { color:var(--accent); border-color:var(--accent); background:#1e293b; }
+  .sub { font-size:.8rem; color:var(--muted); margin-bottom:10px; }
+  th.em, td.em { background: rgba(56,189,248,.10); border-left: 2px solid var(--accent); font-weight: 700; }
+  th.em { text-decoration: underline; text-underline-offset: 3px; color: var(--text); }
+  td.em { font-size: 1.02rem; }
+  .ctl { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; }
+  .ctl label { display:flex; flex-direction:column; font-size:.78rem; color:var(--muted); gap:3px; }
+  .ctl input, .ctl select { font:inherit; font-size:.9rem; padding:5px 7px; border-radius:6px; border:1px solid var(--border); background:transparent; color:inherit; max-width:100%; }
+  .ctl select option { color:#000; }
+  .ctl input[type=number] { width:110px; }
+  .ctl button { font:inherit; padding:7px 14px; border-radius:6px; border:1px solid var(--border); background:transparent; color:inherit; cursor:pointer; }
+  .ctl button.okb { border-color:var(--ok); color:var(--ok); font-weight:700; } .ctl button.badb { border-color:var(--bad); color:var(--bad); font-weight:700; }
+  .badge { display:inline-block; font-size:.72rem; font-weight:700; border:1px solid var(--warn); color:var(--warn); border-radius:4px; padding:1px 7px; margin-left:6px; vertical-align:middle; }
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:14px; margin-bottom:14px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin-bottom:10px; }
+  .kpi { border:1px solid var(--border); border-radius:6px; padding:8px 10px; }
+  .kpi .k { font-size:.7rem; color:var(--muted); text-transform:uppercase; } .kpi .v { font-size:1.05rem; font-weight:700; margin-top:2px; }
+  .wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:.78rem; }
+  th, td { padding:6px 8px; border-bottom:1px solid var(--border); text-align:left; white-space:nowrap; }
+  th { background:#0f172a; color:#cbd5e1; }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+  .tabs button { background:#0f172a; color:var(--muted); border:1px solid var(--border); padding:6px 12px; border-radius:6px; font-weight:600; font-size:.8rem; cursor:pointer; }
+  .tabs button.active { color:var(--accent); border-color:var(--accent); }
+  tr.sel td { background:#1e293b; }
+  .pos { color:var(--ok); } .neg { color:var(--bad); } .mut { color:var(--muted); } .warn { color:var(--warn); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Archiwalne boty <span class="badge">ZATRZYMANE</span></h1>
+    <div class="sub">5.12.2026 wszystkie boty handlujące (symulacje i bot LIVE) zostały zatrzymane — powstaje nowa koncepcja.
+      Na serwerze działa tylko zbieranie danych (radar, analiza startów, taśmy transakcji, ceny, decyzje, dane do modelu ML).
+      Wyniki poniżej to stan z chwili zatrzymania; pozycje otwarte wycenione wg ostatniego odczytu.</div>
+  </div>
+  <div class="sub" id="clock"></div>
+</header>
+<nav>
+  <a class="active" href="/">Radar wzrostów</a>
+  <a id="nav-archive" class="active" href="archive.html">Archiwalne boty</a>
+  <a href="forensics.html#paper">Ręczny papier</a>
+  <a href="forensics.html#launch">Ustawione launche</a>
+  <a href="forensics.html#cases">Przypadki</a>
+  <a href="forensics.html#stats">Statystyki rynku</a>
+  <a href="ml.html">Projekt ML</a>
+  <a href="index.html">Badania V2.2</a>
+</nav>
+<div class="panel">
+  <div class="wrap"><table id="t"><tr><th>Bot</th><th>Ostatnia aktualizacja</th><th>Strategii</th><th>Zamknięte</th><th>Wynik zamkniętych</th><th>Otwarte przy zatrzymaniu</th><th class="em">Wynik łącznie</th><th>Najlepsza strategia</th></tr></table></div>
+  <div class="sub" style="margin-top:8px">Kliknij nazwę bota, aby zobaczyć szczegóły i wszystkie transakcje. To nie jest porada inwestycyjna.</div>
+</div>
+<script>
+const BOTS = [
+  ['livepart', 'Bot LIVE ($5)'],
+  ['realpaper', 'Symulacja realna (wyłączona)'],
+  ['realpaper2', 'Symulacja realna 2 (wyłączona)'],
+  ['realpaper3', 'Symulacja realna 3 (wyłączona)'],
+  ['realpump', 'Symulacja realna — tylko pump.fun'],
+  ['reallate', 'Symulacja realna — wejście 10–30 min (wyłączona)'],
+  ['real2min', 'Symulacja realna — sprzedaż po 2 min (wyłączona)'],
+  ['realhub', 'Symulacja realna — wspólna lista (wyłączona)'],
+  ['v3sim', 'Bot V3 (wyłączony)'],
+  ['v3sim2', 'Bot V3 bez czarnej listy'],
+  ['v3sim50', 'Bot V3-50 (wyłączony)'],
+  ['maturebot', 'Bot DOJRZAŁE (wyłączony)'],
+  ['maturewave', 'Bot DOJRZAŁE — fale (wyłączony)'],
+  ['maturedip', 'Bot DOJRZAŁE — dołki'],
+  ['maturedip2', 'Bot DOJRZAŁE — dołki na wszystkich'],
+  ['matureosc', 'Bot DOJRZAŁE — falowanie'],
+  ['curvesim', 'Bot KRZYWA (wyłączony)'],
+  ['curve98', 'Bot KRZYWA 98%'],
+  ['curve99', 'Bot KRZYWA 99% — zysk po migracji'],
+  ['curve94', 'Bot KRZYWA 94% — bez stop-lossa']
+];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const usd = v => v == null ? '–' : `<span class="${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}">${v < 0 ? '−' : ''}$${Math.abs(v).toFixed(2)}</span>`;
+document.getElementById('clock').textContent = new Date().toLocaleString('pl-PL');
+(async () => {
+  const t = document.getElementById('t');
+  for (const [b, title] of BOTS) {
+    let d = null;
+    try { const r = await fetch(`/live/${b}_summary.json`, {cache: 'no-store'}); if (r.ok) d = await r.json(); } catch (e) {}
+    const S = (d && d.strategies) || [];
+    let closed = 0, real = 0, open = 0, eq = 0, best = null;
+    for (const s of S) {
+      const st = s.stats || {};
+      closed += st.closed || 0; real += st.realized_usd || 0; open += st.open || 0; eq += st.equity_usd || 0;
+      if (st.equity_usd != null && (!best || st.equity_usd > best.v)) best = {n: s.name || s.key, v: st.equity_usd};
+    }
+    const upd = d && d.updated_at_ms ? new Date(d.updated_at_ms).toLocaleString('pl-PL') : '–';
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><a href="bot.html?bot=${esc(b)}">${esc(title)}</a></td><td class="mut">${upd}</td><td>${S.length || '–'}</td><td>${d ? closed : '–'}</td>`
+      + `<td>${d ? usd(real) : '–'}</td><td>${d ? open : '–'}</td><td class="em">${d ? usd(eq) : '–'}</td>`
+      + `<td>${best ? esc(best.n) + ' ' + usd(best.v) : '–'}</td>`;
+    t.appendChild(tr);
+  }
+})();
+</script>
+</body>
+</html>

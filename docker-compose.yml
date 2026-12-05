@@ -105,6 +105,7 @@ services:
   # Emergency stop for new buys: touch /opt/pumpfun-data/paper/livepart_STOP (open positions are still sold).
   # Strategy, stake, limits and START/STOP are chosen on the page (service liveconfig, password LIVE_CONFIG_PASSWORD in .env).
   livepart:
+    profiles: ["archive"]  # 5.12.2026: boty zatrzymane (archiwum), dziala tylko zbieranie danych
     build:
       context: .
       dockerfile: Dockerfile.paper
@@ -129,6 +130,7 @@ services:
   # Copy of realpaper that buys only pump.fun coins (no Meteora / other launchpads): liquidity-outflow rugs on Meteora
   # cost realpaper -$5.5k on 1357 positions by 4.12 - comparison.
   realpump:
+    profiles: ["archive"]  # 5.12.2026: boty zatrzymane (archiwum), dziala tylko zbieranie danych
     build:
       context: .
       dockerfile: Dockerfile.paper
@@ -148,6 +150,7 @@ services:
 
   # Bot V3 without the blacklist filter (same variants, own wallet memory) - to measure what the blacklist costs or saves.
   v3sim2:
+    profiles: ["archive"]  # 5.12.2026: boty zatrzymane (archiwum), dziala tylko zbieranie danych
     build:
       context: .
       dockerfile: Dockerfile.paper
@@ -169,6 +172,7 @@ services:
   # Mature-coin bot "dips": a breakout is not bought - the coin goes on a 3 h watchlist and is bought at a swing low from the
   # movement map (tools/swing.py, 1-min candles, swings >= 7%). Same boards, exits and costs as maturebot (comparison).
   maturedip:
+    profiles: ["archive"]  # 5.12.2026: boty zatrzymane (archiwum), dziala tylko zbieranie danych
     build:
       context: .
       dockerfile: Dockerfile.paper
@@ -186,6 +190,7 @@ services:
 
   # Copy of maturedip WITHOUT the quiet-breakout condition: every mature board coin is judged by the movement map (dip + 1 min uptrend).
   maturedip2:
+    profiles: ["archive"]  # 5.12.2026: boty zatrzymane (archiwum), dziala tylko zbieranie danych
     build:
       context: .
       dockerfile: Dockerfile.paper
@@ -203,6 +208,7 @@ services:
 
   # Mature coins that keep oscillating (>= 6 swings >= 7% in 3 h): buy in the lower quarter of the 3 h range, sell at a target / range break / 2 h.
   matureosc:
+    profiles: ["archive"]  # 5.12.2026: boty zatrzymane (archiwum), dziala tylko zbieranie danych
     build:
       context: .
       dockerfile: Dockerfile.paper
@@ -220,6 +226,7 @@ services:
 
   # Curve bot variant: entry at 98% of the pump.fun bonding curve (LP of the PumpSwap pool is always burned at migration).
   curve98:
+    profiles: ["archive"]  # 5.12.2026: boty zatrzymane (archiwum), dziala tylko zbieranie danych
     build:
       context: .
       dockerfile: Dockerfile.paper
@@ -238,6 +245,7 @@ services:
       options: { max-size: "10m", max-file: "3" }
 
   curve99:
+    profiles: ["archive"]  # 5.12.2026: boty zatrzymane (archiwum), dziala tylko zbieranie danych
     build:
       context: .
       dockerfile: Dockerfile.paper
@@ -256,6 +264,7 @@ services:
       options: { max-size: "10m", max-file: "3" }
 
   curve94:
+    profiles: ["archive"]  # 5.12.2026: boty zatrzymane (archiwum), dziala tylko zbieranie danych
     build:
       context: .
       dockerfile: Dockerfile.paper
