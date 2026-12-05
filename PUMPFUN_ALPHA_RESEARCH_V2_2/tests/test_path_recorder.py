@@ -182,3 +182,27 @@ def test_rate_limit_slows_down_and_v3_retries_sell(tmp_path):
     q = {"due": clk.t, "kind": "sell", "strat": s, "pos": p, "mint": "Xpump", "amount": 100, "reason": "test", "emergency": False}
     b.do_sell(q, clk.t)
     assert p in s["open"] and b.queue and b.queue[0]["tries"] == 1  # limit - ponowienie, nie sprzedaz za 0
+
+
+def test_recorder_nofeed_and_failing_tape_does_not_block(tmp_path):
+    from tools.recorder import Recorder, parser as rparser
+    clk = Clock(T0)
+    calls = []
+
+    def get(url):
+        if "/boards/graduated" in url:
+            return {"coins": [{"mint": m, "chain_id": "solana:x", "graduated_timestamp": T0 * 1000, "symbol": m} for m in ("Mbad", "Mok")]}
+        calls.append(url)
+        if "Mbad" in url:
+            raise RuntimeError("boom")
+        return {"trades": [{"blockTimeMs": (clk.t - 10) * 1000, "side": "buy", "trader": {"address": "W"}, "txId": "t"}], "cursor": None}
+    a = rparser().parse_args(["--dir", str(tmp_path), "--late-delay-s", "0"])
+    r = Recorder(tmp_path, a, get=get, clock=clk)
+    r.step()
+    clk.t = T0 + 3700
+    r.step()
+    assert all("_nofeed=1" in u for u in calls)
+    assert list((tmp_path / "research" / "migrations").rglob("Mok.json.gz"))
+    assert [x["key"] for x in r.idx["pending"]] == ["m:Mbad"] and r.idx["pending"][0]["retry"] == 1
+    # stan zapisany mimo bledu - po restarcie nic nie ginie
+    assert Recorder(tmp_path, a, get=get, clock=clk).idx["seen"].keys() >= {"m:Mbad", "m:Mok"}

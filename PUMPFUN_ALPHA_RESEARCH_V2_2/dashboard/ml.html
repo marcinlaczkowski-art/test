@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PUMPFUN — Projekt ML</title>
+<style>
+  :root { --bg:#090d16; --panel:#111827; --border:#1f2937; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#10b981; --warn:#f59e0b; --bad:#ef4444; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text); padding:16px; line-height:1.45; }
+  header { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:12px; margin-bottom:12px; }
+  h1 { font-size:1.25rem; } h3 { font-size:.9rem; margin:14px 0 6px; color:#cbd5e1; }
+  a { color:#58a6ff; }
+  nav { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+  nav a { background:var(--panel); color:var(--muted); border:1px solid var(--border); padding:7px 12px; border-radius:6px; font-weight:600; font-size:.82rem; text-decoration:none; }
+  nav a.active { color:var(--accent); border-color:var(--accent); background:#1e293b; }
+  .sub { font-size:.8rem; color:var(--muted); margin-bottom:10px; }
+  th.em, td.em { background: rgba(56,189,248,.10); border-left: 2px solid var(--accent); font-weight: 700; }
+  th.em { text-decoration: underline; text-underline-offset: 3px; color: var(--text); }
+  td.em { font-size: 1.02rem; }
+  .ctl { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; }
+  .ctl label { display:flex; flex-direction:column; font-size:.78rem; color:var(--muted); gap:3px; }
+  .ctl input, .ctl select { font:inherit; font-size:.9rem; padding:5px 7px; border-radius:6px; border:1px solid var(--border); background:transparent; color:inherit; max-width:100%; }
+  .ctl select option { color:#000; }
+  .ctl input[type=number] { width:110px; }
+  .ctl button { font:inherit; padding:7px 14px; border-radius:6px; border:1px solid var(--border); background:transparent; color:inherit; cursor:pointer; }
+  .ctl button.okb { border-color:var(--ok); color:var(--ok); font-weight:700; } .ctl button.badb { border-color:var(--bad); color:var(--bad); font-weight:700; }
+  .badge { display:inline-block; font-size:.72rem; font-weight:700; border:1px solid var(--warn); color:var(--warn); border-radius:4px; padding:1px 7px; margin-left:6px; vertical-align:middle; }
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:14px; margin-bottom:14px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin-bottom:10px; }
+  .kpi { border:1px solid var(--border); border-radius:6px; padding:8px 10px; }
+  .kpi .k { font-size:.7rem; color:var(--muted); text-transform:uppercase; } .kpi .v { font-size:1.05rem; font-weight:700; margin-top:2px; }
+  .wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:.78rem; }
+  th, td { padding:6px 8px; border-bottom:1px solid var(--border); text-align:left; white-space:nowrap; }
+  th { background:#0f172a; color:#cbd5e1; }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+  .tabs button { background:#0f172a; color:var(--muted); border:1px solid var(--border); padding:6px 12px; border-radius:6px; font-weight:600; font-size:.8rem; cursor:pointer; }
+  .tabs button.active { color:var(--accent); border-color:var(--accent); }
+  tr.sel td { background:#1e293b; }
+  .pos { color:var(--ok); } .neg { color:var(--bad); } .mut { color:var(--muted); } .warn { color:var(--warn); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Projekt ML — model wczesnych wybić <span class="badge">BADANIA — bez transakcji</span></h1>
+    <div class="sub">Cel: po 30–60 s od startu monety ocenić, czy wybije (jak monety z listy Popularne: 22x, 110x, 198x),
+      oraz rozpoznawać falowanie monet dojrzałych. Etap 1: zbieranie danych. Kod: PUMPFUN_ML/ w repozytorium.</div>
+  </div>
+  <div class="sub" id="clock"></div>
+</header>
+<nav>
+  <a href="/">Radar wzrostów</a>
+  <a id="nav-livepart" href="bot.html?bot=livepart">Bot LIVE ($5)</a>
+  <a id="nav-realpaper" href="bot.html?bot=realpaper">Symulacja realna (wyłączona)</a>
+  <a id="nav-realpaper2" href="bot.html?bot=realpaper2">Symulacja realna 2 (wyłączona)</a>
+  <a id="nav-realpaper3" href="bot.html?bot=realpaper3">Symulacja realna 3 (wyłączona)</a>
+  <a id="nav-realpump" href="bot.html?bot=realpump">Symulacja realna — tylko pump.fun</a>
+  <a id="nav-reallate" href="bot.html?bot=reallate">Symulacja realna — wejście 10–30 min (wyłączona)</a>
+  <a id="nav-real2min" href="bot.html?bot=real2min">Symulacja realna — sprzedaż po 2 min (wyłączona)</a>
+  <a id="nav-realhub" href="bot.html?bot=realhub">Symulacja realna — wspólna lista (wyłączona)</a>
+  <a id="nav-v3sim" href="bot.html?bot=v3sim">Bot V3 (wyłączony)</a>
+  <a id="nav-v3sim2" href="bot.html?bot=v3sim2">Bot V3 bez czarnej listy</a>
+  <a id="nav-v3sim50" href="bot.html?bot=v3sim50">Bot V3-50 (wyłączony)</a>
+  <a id="nav-curvesim" href="bot.html?bot=curvesim">Bot KRZYWA (wyłączony)</a>
+  <a id="nav-curve98" href="bot.html?bot=curve98">Bot KRZYWA 98%</a>
+  <a id="nav-maturebot" href="bot.html?bot=maturebot">Bot DOJRZAŁE (wyłączony)</a>
+  <a id="nav-maturewave" href="bot.html?bot=maturewave">Bot DOJRZAŁE — fale (wyłączony)</a>
+  <a id="nav-maturedip" href="bot.html?bot=maturedip">Bot DOJRZAŁE — dołki</a>
+  <a id="nav-maturedip2" href="bot.html?bot=maturedip2">Bot DOJRZAŁE — dołki na wszystkich</a>
+  <a id="nav-matureosc" href="bot.html?bot=matureosc">Bot DOJRZAŁE — falowanie</a>
+  <a href="forensics.html#paper">Ręczny papier</a>
+  <a href="forensics.html#launch">Ustawione launche</a>
+  <a href="forensics.html#cases">Przypadki</a>
+  <a href="forensics.html#stats">Statystyki rynku</a>
+  <a class="active" href="ml.html">Projekt ML</a>
+  <a href="index.html">Badania V2.2</a>
+</nav>
+
+<div class="panel">
+  <h3 style="margin-top:0">Plan</h3>
+  <div class="wrap"><table>
+    <tr><th>Etap</th><th>Zakres</th><th>Stan</th></tr>
+    <tr><td>1 — dane</td><td>każda transakcja i start na krzywej pump.fun (Δt ze slotów), listy Popularne / ruchy / zmigrowane, świece 1 min, metadane IPFS</td><td id="st1">—</td></tr>
+    <tr><td>2 — CfC / LTC</td><td>sieci płynne (ncps), pierwsze 30–60 s monety → wzrost MC w 2 min, szczyt 1/6/24 h</td><td class="mut">po zebraniu danych (min. 7 dni)</td></tr>
+    <tr><td>3 — State-JEPA</td><td>uczenie bez etykiet na wszystkich monetach, sonda: zdrowy start / ustawiony / zrzut</td><td class="mut">później</td></tr>
+    <tr><td>4 — LFM / social</td><td>lokalny model językowy: narracja, czerwone flagi, weto</td><td class="mut">później</td></tr>
+    <tr><td>Backtest</td><td>opóźnienie 200–1000 ms, poślizg z krzywej, 1% opłaty + priority/Jito, porównanie wariantów</td><td class="mut">później</td></tr>
+  </table></div>
+</div>
+
+<div class="panel">
+  <h3 style="margin-top:0">Transakcje z węzła (mlcollect)</h3>
+  <div class="kpis" id="live"></div>
+  <div class="sub" id="liveNote"></div>
+</div>
+
+<div class="panel">
+  <h3 style="margin-top:0">Listy pump.fun i świece (mlmarket) — etykiety „wybicia”</h3>
+  <div class="kpis" id="market"></div>
+  <h3>Ostatnie nowe monety na liście Popularne</h3>
+  <div class="wrap"><table id="pop"></table></div>
+</div>
+
+<div class="panel">
+  <h3 style="margin-top:0">Metadane i social (mlsocial)</h3>
+  <div class="kpis" id="social"></div>
+</div>
+
+<div class="panel">
+  <h3 style="margin-top:0">Zebrane pliki (Parquet, /opt/pumpfun-data/ml)</h3>
+  <div class="wrap"><table id="disk"></table></div>
+</div>
+
+<script>
+const fmt = (v, d = 0) => v == null ? '—' : Number(v).toLocaleString('pl-PL', { maximumFractionDigits: d });
+const ago = ts => ts ? Math.round(Date.now() / 1000 - ts) + ' s temu' : '—';
+const kpi = (k, v) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+async function get(name) {
+  try { const r = await fetch(`/live/ml_${name}_summary.json`, { cache: 'no-store' }); return r.ok ? await r.json() : null; }
+  catch (e) { return null; }
+}
+async function load() {
+  const [L, M, S] = await Promise.all([get('live'), get('market'), get('social')]);
+  document.getElementById('clock').textContent = new Date().toLocaleString('pl-PL');
+  const on = x => x && Date.now() / 1000 - x.updated < 900;
+  document.getElementById('st1').innerHTML = [['transakcje', L], ['listy', M], ['metadane', S]]
+    .map(([n, x]) => `${n}: ${on(x) ? '<span class="pos">działa</span>' : x ? '<span class="warn">brak odczytu</span>' : '<span class="mut">nie uruchomione</span>'}`).join(' · ');
+  if (L) {
+    document.getElementById('live').innerHTML = [
+      kpi('Transakcje / min', fmt(L.trades_per_min)), kpi('Starty / min', fmt(L.creates_per_min, 1)),
+      kpi('Aktywne monety (1 h)', fmt(L.active_mints_1h)), kpi('Transakcje razem', fmt(L.trades)), kpi('Starty razem', fmt(L.creates)),
+      kpi('Strumień MB / min', fmt(L.mb_per_min, 2)), kpi('Ponowne połączenia', fmt(L.reconnects)), kpi('Ostatni zapis', ago(L.last_flush))].join('');
+    document.getElementById('liveNote').textContent = 'Źródła: ' + Object.entries(L.sources || {}).map(([k, v]) => `${k} — ${v}`).join(', ');
+  } else {
+    document.getElementById('live').innerHTML = '<div class="mut">Nie uruchomione — najpierw pomiar strumienia (obciążenie serwera i węzła).</div>';
+  }
+  if (M) {
+    document.getElementById('market').innerHTML = [
+      kpi('Śledzone monety (24 h)', fmt(M.coins_tracked)), kpi('Nowe na Popularne (30 dni)', fmt(M.popular_30d)),
+      kpi('Zrzuty list', fmt(M.board_snaps)), kpi('Świece (wiersze)', fmt(M.candle_rows)), kpi('Błędy', fmt(M.errors)),
+      kpi('Odczyt', ago(M.updated))].join('');
+    document.getElementById('pop').innerHTML = '<tr><th>Kiedy</th><th>Moneta</th></tr>' + (M.popular_last || []).map(p =>
+      `<tr><td>${new Date(p.ts * 1000).toLocaleString('pl-PL')}</td><td><a href="https://pump.fun/coin/${esc(p.mint)}" target="_blank" rel="noopener">${esc(p.mint)}</a></td></tr>`).join('');
+  }
+  if (S) {
+    document.getElementById('social').innerHTML = [
+      kpi('Metadane OK', fmt(S.meta_ok)), kpi('Metadane — błąd', fmt(S.meta_fail)), kpi('Pominięte (zaległe)', fmt(S.skipped_old)),
+      kpi('Kolejka', fmt(S.queue)), kpi('Adaptery social', (S.adapters || []).join(', ') || 'brak kluczy')].join('');
+  } else {
+    document.getElementById('social').innerHTML = '<div class="mut">Nie uruchomione (startuje razem z transakcjami z węzła).</div>';
+  }
+  const disk = Object.assign({}, (L || {}).disk, (M || {}).disk);
+  document.getElementById('disk').innerHTML = '<tr><th>Tabela</th><th>Dni</th><th>Pliki</th><th>MB</th></tr>' +
+    Object.entries(disk).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.days}</td><td>${fmt(v.files)}</td><td>${fmt(v.mb, 1)}</td></tr>`).join('');
+}
+load(); setInterval(load, 30000);
+</script>
+</body>
+</html>

@@ -270,7 +270,7 @@ services:
       - PF_BASE=http://pfproxy:8095
     volumes:
       - /opt/pumpfun-data:/data
-    mem_limit: 128m
+    mem_limit: 384m  # 128m: zabijany przy budowie czarnej listy (restart co ~70 s od 4.12, bez taśm)
     cpus: 0.2
     logging:
       driver: json-file
@@ -312,6 +312,66 @@ services:
     volumes:
       - /opt/pumpfun-data:/data
     mem_limit: 128m
+    cpus: 0.2
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # PUMPFUN_ML (projekt modelu wczesnych wybic, /ml.html) - zbieranie danych do nauki, tylko odczyt, wyjscie /opt/pumpfun-data/ml.
+  # mlmarket: listy pump.fun (Popularne / ruchy / zmigrowane) co 2 min + swiece 1 min monet z list (etykiety, monety dojrzale).
+  mlmarket:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ML/src/data/market_collector.py", "--out", "/data/ml", "--summary-dir", "/data/paper"]
+    restart: unless-stopped
+    environment:
+      - PF_BASE=http://pfproxy:8095
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 192m
+    cpus: 0.2
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # mlcollect: kazda transakcja i start na krzywej pump.fun (Helius logsSubscribe na programie). Profil "ml" - wlaczany dopiero po
+  # pomiarze strumienia (diag: mlprobe), bo caly program to duzy strumien danych z wezla.
+  mlcollect:
+    profiles: ["ml"]
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ML/src/data/live_collector.py", "--out", "/data/ml", "--summary-dir", "/data/paper", "--pumpportal"]
+    restart: unless-stopped
+    environment:
+      - SOLANA_WS=${SOLANA_WS:-}
+      - SOLANA_RPC=${SOLANA_RPC:-}
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 384m
+    cpus: 0.5
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # mlsocial: metadane nowych monet z IPFS (opis, X, Telegram, strona); adaptery X/Reddit/Telegram tylko z kluczami w .env.
+  mlsocial:
+    profiles: ["ml"]
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ML/src/data/social_collector.py", "--out", "/data/ml", "--summary-dir", "/data/paper"]
+    restart: unless-stopped
+    environment:
+      - X_BEARER_TOKEN=${X_BEARER_TOKEN:-}
+      - REDDIT_CLIENT_ID=${REDDIT_CLIENT_ID:-}
+      - REDDIT_CLIENT_SECRET=${REDDIT_CLIENT_SECRET:-}
+      - TELEGRAM_API_ID=${TELEGRAM_API_ID:-}
+      - TELEGRAM_API_HASH=${TELEGRAM_API_HASH:-}
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 192m
     cpus: 0.2
     logging:
       driver: json-file

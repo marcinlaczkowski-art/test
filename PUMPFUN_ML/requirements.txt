@@ -1,0 +1,9 @@
+# Trening i badania (komputer z GPU, Python 3.11+). PyTorch z CUDA: https://pytorch.org/get-started/locally/ (np. cu128 dla RTX 50xx)
+torch>=2.7
+ncps>=1.0
+polars>=1.0
+pyarrow>=17
+pyyaml>=6
+numpy>=2.0
+aiohttp>=3.9
+pytest>=8.0
