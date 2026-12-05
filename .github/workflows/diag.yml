@@ -10,7 +10,7 @@ on:
         required: true
         default: status
         type: choice
-        options: [status, logs, pfproxy, chainfeed, helius_probe, reset]
+        options: [status, logs, pfproxy, chainfeed, helius_probe, datainv, reset]
       service:
         description: "service for logs (e.g. v3sim2, realpaper)"
         required: false
