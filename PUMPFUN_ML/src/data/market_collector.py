@@ -148,7 +148,7 @@ class Market:
                     break
                 rows += candle_rows(m, cs, int(now))
                 oldest = min(int(c.get("openTimeMs") or 0) for c in cs)
-                if oldest / 1000 <= start or len(cs) < self.a.page:
+                if oldest / 1000 <= start or oldest >= to_ms:  # API moze zwracac mniej niz limit - stronicujemy do startu
                     break
                 to_ms = oldest - 1
             for r in rows:
