@@ -10,7 +10,7 @@ on:
         required: true
         default: status
         type: choice
-        options: [status, logs, pfproxy, chainfeed, helius_probe, datainv, mlprobe, reset]
+        options: [status, logs, pfproxy, chainfeed, helius_probe, datainv, mlprobe, mlprobe_pub, reset]
       service:
         description: "service for logs (e.g. v3sim2, realpaper)"
         required: false
@@ -79,6 +79,11 @@ jobs:
               docker exec pumpfun-v3sim2-1 python PUMPFUN_ML/src/data/live_collector.py --probe-s 60 2>&1 | tail -5
               docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' | sort | head -30
               free -m | head -2 ;;
+            mlprobe_pub)  # ten sam pomiar na darmowych publicznych wezlach (bez kredytow Helius)
+              for U in wss://api.mainnet-beta.solana.com wss://solana-rpc.publicnode.com; do
+                echo "== $U"
+                docker exec -e SOLANA_WS="$U" pumpfun-v3sim2-1 timeout 120 python PUMPFUN_ML/src/data/live_collector.py --probe-s 60 2>&1 | tail -3
+              done ;;
             helius_probe)
               docker exec -i pumpfun-v3sim2-1 python - < ops/diag/helius_probe.py ;;
           esac
