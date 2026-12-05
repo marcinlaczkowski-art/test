@@ -82,7 +82,7 @@ jobs:
             mlprobe_pub)  # ten sam pomiar na darmowych publicznych wezlach (bez kredytow Helius)
               for U in wss://api.mainnet-beta.solana.com wss://solana-rpc.publicnode.com; do
                 echo "== $U"
-                docker exec -e SOLANA_WS="$U" pumpfun-v3sim2-1 timeout 120 python PUMPFUN_ML/src/data/live_collector.py --probe-s 60 2>&1 | tail -3
+                docker exec pumpfun-v3sim2-1 env SOLANA_WS="$U" SOLANA_RPC= python PUMPFUN_ML/src/data/live_collector.py --probe-s 60 </dev/null 2>&1 | tail -3 || echo "kod: $?"
               done ;;
             helius_probe)
               docker exec -i pumpfun-v3sim2-1 python - < ops/diag/helius_probe.py ;;
