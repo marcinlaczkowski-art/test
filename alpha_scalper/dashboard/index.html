@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ALPHA SCALPER V2.1 — ETAP 0 (TYLKO ODCZYT / BRAK HANDLU)</title>
+<style>
+  :root {
+    --bg:#090d16; --panel:#111827; --border:#1f2937; --text:#e2e8f0;
+    --muted:#94a3b8; --accent:#38bdf8; --ok:#10b981; --warn:#f59e0b; --bad:#ef4444;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text); padding:16px; line-height:1.45; }
+  header { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:12px; margin-bottom:12px; }
+  h1 { font-size:1.25rem; } h2 { font-size:1rem; margin-bottom:6px; color:#e2e8f0; } h3 { font-size:.9rem; margin:12px 0 6px; color:#cbd5e1; }
+  .sub { font-size:.8rem; color:var(--muted); margin-bottom:8px; }
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:14px; margin-bottom:14px; }
+  .health { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; font-size:.75rem; }
+  .health span { border:1px solid var(--border); border-radius:12px; padding:2px 9px; }
+  .h-ok { color:var(--ok); border-color:var(--ok)!important; }
+  .h-warn { color:var(--warn); border-color:var(--warn)!important; }
+  .h-bad { color:var(--bad); border-color:var(--bad)!important; }
+  .h-info { color:var(--accent); border-color:var(--accent)!important; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(165px,1fr)); gap:8px; margin-bottom:10px; }
+  .kpi { border:1px solid var(--border); border-radius:6px; padding:8px 10px; background:#0f172a; }
+  .kpi .k { font-size:.7rem; color:var(--muted); text-transform:uppercase; }
+  .kpi .v { font-size:1.05rem; font-weight:700; margin-top:2px; }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:12px; }
+  .filters { display:flex; gap:10px; flex-wrap:wrap; align-items:center; font-size:.8rem; margin-bottom:10px; }
+  .fbtn { background:#0f172a; color:var(--muted); border:1px solid var(--border); border-radius:5px; padding:4px 10px; cursor:pointer; font-size:.78rem; font-weight:600; }
+  .fbtn.active { color:var(--accent); border-color:var(--accent); }
+  select, input[type=file] { background:#0f172a; color:var(--text); border:1px solid var(--border); border-radius:5px; padding:4px 8px; font-size:.78rem; }
+  .wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:.78rem; }
+  th, td { padding:6px 8px; border-bottom:1px solid var(--border); text-align:left; white-space:nowrap; }
+  th { background:#0f172a; color:#cbd5e1; position:sticky; top:0; }
+  .pos { color:var(--ok); } .neg { color:var(--bad); } .mut { color:var(--muted); } .warn { color:var(--warn); }
+  .badge { display:inline-block; font-size:.7rem; font-weight:700; border-radius:4px; padding:2px 7px; border:1px solid var(--border); }
+  .b-curve { color:var(--accent); border-color:var(--accent); }
+  .b-amm { color:#c084fc; border-color:#c084fc; }
+  .b-ns { color:var(--warn); border-color:var(--warn); }
+  .banner { border:1px solid var(--warn); background:rgba(245,158,11,.08); color:var(--warn); border-radius:6px; padding:8px 12px; font-size:.8rem; margin-bottom:12px; display:none; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>ALPHA SCALPER V2.1 — ETAP 0 (TYLKO ODCZYT / BRAK HANDLU)</h1>
+    <div class="sub">Panel diagnostyczno-badawczy: pokrycie rynku, integralność znaczników czasu, ścisła separacja Bonding Curve vs PumpSwap AMM oraz walidacja kohort i hipotez bez look-ahead.</div>
+  </div>
+  <div style="text-align:right">
+    <div class="sub" id="clock"></div>
+    <label class="sub">Wczytaj lokalny JSON: <input type="file" id="jsonFile" accept=".json"></label>
+  </div>
+</header>
+
+<div id="modeBanner" class="banner"></div>
+
+<div class="panel">
+  <h2>1. Status Etapu 0 i Pokrycie Kolektora</h2>
+  <div class="health" id="healthBadges">
+    <span class="h-ok">TRADING_ENABLED=FALSE</span>
+    <span class="h-ok">SIGNING_ENABLED=FALSE</span>
+    <span class="h-ok">DIRECT_PUMPFUN_API=ZABLOKOWANE</span>
+    <span class="h-info">OCZEKIWANIE NA DANE BADAWCZE</span>
+  </div>
+  <div class="kpis" id="coverageKpis"></div>
+</div>
+
+<div class="grid2">
+  <div class="panel">
+    <h2>2. Integralność Znaczników Czasu (Zero Look-Ahead)</h2>
+    <div class="sub">LIVE wymaga <code>availability_ts</code>; BACKFILL używa wyłącznie <code>ts_chain</code> z jawnym ostrzeżeniem (nigdy syntetyczny <code>availability_ts</code>). Wyniki zawsze startują po <code>t_entry = t0 + opóźnienie</code>.</div>
+    <div class="kpis" id="timestampKpis"></div>
+  </div>
+  <div class="panel">
+    <h2>3. Separacja Reżimów: Bonding Curve vs PumpSwap AMM</h2>
+    <div class="sub">Krzywa (<code>PUMP_BONDING_CURVE</code>, pasma &lt;20%, 20–25%, 25–85%, 85–100%, niestandardowa) i AMM (<code>PUMPSWAP_AMM</code>) nigdy nie są łączone w jedną serię cenową.</div>
+    <div class="kpis" id="regimeKpis"></div>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>4. Podsumowanie 9 Kohort Badawczych (Mark-to-Market vs Zwrot Wykonalny Netto)</h2>
+  <div class="filters">
+    <span>Reżim:</span>
+    <button class="fbtn active" data-regime="">wszystkie</button>
+    <button class="fbtn" data-regime="PUMP_BONDING_CURVE">Bonding Curve</button>
+    <button class="fbtn" data-regime="PUMPSWAP_AMM">PumpSwap AMM</button>
+    <label>Horyzont:
+      <select id="horizonSel">
+        <option value="">wszystkie</option>
+        <option value="1">1 min</option>
+        <option value="5">5 min</option>
+        <option value="15" selected>15 min</option>
+        <option value="30">30 min</option>
+        <option value="60">60 min</option>
+      </select>
+    </label>
+  </div>
+  <div class="wrap"><table id="cohortTable"></table></div>
+</div>
+
+<div class="panel">
+  <h2>5. Testy 7 Hipotez Wzorców (Zero ML, Bootstrap Klastrów Tokenów 95% CI)</h2>
+  <div class="sub">Każda hipoteza wymaga przewagi 95% CI nad losową bazą odniesienia (random-entry baseline), dodatnich zwrotów w podziale token-disjoint oraz chronologicznym na danych LIVE.</div>
+  <div class="wrap"><table id="patternTable"></table></div>
+</div>
+
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct = v => v == null || !isFinite(v) ? '–' : `<span class="${v >= 0 ? 'pos' : 'neg'}">${v >= 0 ? '+' : ''}${(Number(v) * 100).toFixed(2)}%</span>`;
+const pctPlain = v => v == null || !isFinite(v) ? '–' : `${Number(v).toFixed(2)}%`;
+const ratioPct = v => v == null || !isFinite(v) ? '–' : `${(Number(v) * 100).toFixed(1)}%`;
+
+let state = null;
+let regimeFilter = '';
+let horizonFilter = '15';
+
+function regimeBadge(r) {
+  if (r === 'PUMPSWAP_AMM') return '<span class="badge b-amm">PUMPSWAP_AMM</span>';
+  if (r === 'PUMP_NON_STANDARD_CURVE') return '<span class="badge b-ns">NON_STANDARD</span>';
+  return `<span class="badge b-curve">${esc(r)}</span>`;
+}
+
+function renderAll() {
+  document.getElementById('clock').textContent = new Date().toLocaleString('pl-PL');
+  if (!state) {
+    document.getElementById('coverageKpis').innerHTML =
+      '<div class="kpi"><div class="k">Status</div><div class="v warn">Brak dashboard_state.json</div></div>';
+    document.getElementById('timestampKpis').innerHTML = '<div class="kpi"><div class="k">Info</div><div class="v mut">Uruchom: python main.py research --synthetic</div></div>';
+    document.getElementById('regimeKpis').innerHTML = '<div class="kpi"><div class="k">Info</div><div class="v mut">Oczekiwanie na dane</div></div>';
+    document.getElementById('cohortTable').innerHTML = '<tbody><tr><td class="mut">Brak danych kohortowych — uruchom potok badawczy lub wczytaj JSON powyżej.</td></tr></tbody>';
+    document.getElementById('patternTable').innerHTML = '<tbody><tr><td class="mut">Brak wyników hipotez.</td></tr></tbody>';
+    return;
+  }
+
+  const cov = state.coverage || {};
+  const eb = state.empty_bar_ratios || {};
+  const banner = document.getElementById('modeBanner');
+  if (state.dataset_warning) {
+    banner.style.display = 'block';
+    banner.textContent = `OSTRZEŻENIE ŹRÓDŁA (${state.dataset_mode}): ${state.dataset_warning}`;
+  } else {
+    banner.style.display = 'none';
+  }
+
+  const tsViol = Number(cov.backfill_availability_ts_violations || 0);
+  const modeCls = state.dataset_mode === 'LIVE' ? 'h-ok' : 'h-warn';
+  document.getElementById('healthBadges').innerHTML = [
+    `<span class="h-ok">TRADING_ENABLED=${String(Boolean(state.trading_enabled)).toUpperCase()}</span>`,
+    `<span class="h-ok">SIGNING_ENABLED=${String(Boolean(state.signing_enabled)).toUpperCase()}</span>`,
+    `<span class="${modeCls}">TRYB DANYCH: ${esc(state.dataset_mode || 'NIEZNANY')}</span>`,
+    `<span class="${tsViol === 0 ? 'h-ok' : 'h-bad'}">NARUSZENIA BACKFILL avail_ts: ${tsViol}</span>`,
+    `<span class="h-info">WYKLUCZONE NIEKOMPLETNE: ${pctPlain(state.excluded_incomplete_pct)}</span>`,
+    `<span class="h-info">AKTUALIZACJA: ${esc((state.generated_at_utc || '').slice(0, 19))}Z</span>`,
+  ].join('');
+
+  document.getElementById('coverageKpis').innerHTML = [
+    ['Launche (obs. / ref.)', `${cov.observed_launches ?? 0} / ${cov.reference_launches_count ?? '–'}`],
+    ['Pokrycie launchy', pctPlain(cov.launch_coverage_pct)],
+    ['Migracje (obs. / ref.)', `${cov.observed_migrations ?? 0} / ${cov.reference_migrations_count ?? '–'}`],
+    ['Pokrycie migracji', pctPlain(cov.migration_coverage_pct)],
+    ['Luki slotów (missing)', `${cov.gapped_slot_records ?? 0} (${cov.missing_slots_total ?? 0})`],
+    ['LOG_TRUNCATED', `${cov.log_truncated_count ?? 0}`],
+    ['Puste słupki 15s / 1m / 5m', `${ratioPct(eb['15s'])} / ${ratioPct(eb['1m'])} / ${ratioPct(eb['5m'])}`],
+  ].map(([k, v]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+
+  document.getElementById('timestampKpis').innerHTML = [
+    ['Zdarzenia LIVE', `${cov.live_events ?? 0}`],
+    ['LIVE z availability_ts', pctPlain(cov.live_availability_ts_pct)],
+    ['Zdarzenia BACKFILL', `${cov.backfill_events ?? 0}`],
+    ['Zdarzenia MOCK', `${cov.mock_events ?? 0}`],
+  ].map(([k, v]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+
+  document.getElementById('regimeKpis').innerHTML = [
+    ['Swapy Bonding Curve', `${cov.bonding_curve_events ?? 0}`],
+    ['Swapy PumpSwap AMM', `${cov.pumpswap_amm_events ?? 0}`],
+    ['Łącznie swapów', `${cov.observed_swaps ?? 0}`],
+    ['Zakres slotów', cov.min_slot != null ? `${cov.min_slot} – ${cov.max_slot}` : '–'],
+  ].map(([k, v]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+
+  const cohorts = (state.cohort_stats || []).filter(r =>
+    (!regimeFilter || r.market_regime === regimeFilter) &&
+    (!horizonFilter || String(r.horizon_min) === horizonFilter)
+  );
+  document.getElementById('cohortTable').innerHTML = `<thead><tr>
+    <th>Kohorta</th><th>Reżim</th><th>Pasmo krzywej</th><th>Horyzont</th><th>Epizody</th><th>Tokeny</th>
+    <th>Mediana MTM</th><th>Mediana Exec Net</th><th>Mediana MFE</th><th>Mediana MAE</th><th>Mediana Impact</th>
+  </tr></thead><tbody>${cohorts.length ? cohorts.map(r => `<tr>
+    <td><b>${esc(r.cohort_name)}</b></td><td>${regimeBadge(r.market_regime)}</td><td>${esc(r.curve_band)}</td>
+    <td>${r.horizon_min}m</td><td>${r.episode_count}</td><td>${r.distinct_mints}</td>
+    <td>${pct(r.median_mtm_ret)}</td><td>${pct(r.median_exec_net_ret)}</td>
+    <td>${pct(r.median_mfe)}</td><td>${pct(r.median_mae)}</td><td>${ratioPct(r.median_price_impact_pct)}</td>
+  </tr>`).join('') : '<tr><td colspan="11" class="mut">Brak kohort dla wybranego filtra.</td></tr>'}</tbody>`;
+
+  const patterns = (state.pattern_report || []).filter(r => !regimeFilter || r.market_regime === regimeFilter);
+  document.getElementById('patternTable').innerHTML = `<thead><tr>
+    <th>Reżim</th><th>Hipoteza</th><th>Tokeny</th><th>Śr. MTM</th><th>Śr. Exec Net</th>
+    <th>95% CI (Exec Net)</th><th>Baza losowa CI</th><th>Token-disjoint OOS</th><th>Chrono późny</th><th>Werdykt</th>
+  </tr></thead><tbody>${patterns.length ? patterns.map(r => {
+    const vCls = r.verdict === 'EDGE_CANDIDATE_VALIDATED' ? 'pos' : r.verdict === 'INSUFFICIENT_SAMPLE' ? 'warn' : 'mut';
+    const ci = r.exec_ret_ci_low != null ? `[${pct(r.exec_ret_ci_low)}, ${pct(r.exec_ret_ci_high)}]` : '–';
+    const bci = r.baseline_ci_low != null ? `[${pct(r.baseline_ci_low)}, ${pct(r.baseline_ci_high)}]` : '–';
+    return `<tr>
+      <td>${regimeBadge(r.market_regime)}</td><td><b>${esc(r.hypothesis)}</b></td><td>${r.n_mints}</td>
+      <td>${pct(r.mean_mtm_ret)}</td><td>${pct(r.mean_exec_net_ret)}</td><td>${ci}</td><td>${bci}</td>
+      <td>${pct(r.token_disjoint_test_ret)}</td><td>${pct(r.chrono_late_ret)}</td>
+      <td class="${vCls}"><b>${esc(r.verdict)}</b></td>
+    </tr>`;
+  }).join('') : '<tr><td colspan="10" class="mut">Brak wyników walidacji wzorców.</td></tr>'}</tbody>`;
+}
+
+async function fetchDashboardState() {
+  const candidates = ['../data_store/research/dashboard_state.json', './dashboard_state.json'];
+  for (const url of candidates) {
+    try {
+      const resp = await fetch(`${url}?t=${Date.now()}`, { cache: 'no-store' });
+      if (resp.ok) {
+        state = await resp.json();
+        renderAll();
+        return;
+      }
+    } catch {}
+  }
+  renderAll();
+}
+
+document.querySelectorAll('.fbtn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    regimeFilter = btn.dataset.regime || '';
+    document.querySelectorAll('.fbtn').forEach(b => b.classList.toggle('active', b === btn));
+    renderAll();
+  });
+});
+document.getElementById('horizonSel').addEventListener('change', e => {
+  horizonFilter = e.target.value;
+  renderAll();
+});
+document.getElementById('jsonFile').addEventListener('change', async e => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    state = JSON.parse(await file.text());
+    renderAll();
+  } catch {
+    alert('Nieprawidłowy plik JSON.');
+  }
+});
+
+fetchDashboardState();
+setInterval(fetchDashboardState, 15000);
+</script>
+</body>
+</html>
