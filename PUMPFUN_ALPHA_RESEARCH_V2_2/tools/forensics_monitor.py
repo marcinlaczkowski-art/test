@@ -20,10 +20,13 @@ Dwa detektory, wynik w forensics_summary.json (dla dashboardu /forensics.html) +
   python tools/forensics_monitor.py --dir paper_trading
 """
 import argparse
+import base64
 import calendar
+import hashlib
 import json
 import os
 import statistics
+import struct
 import sys
 import threading
 import time
@@ -71,8 +74,36 @@ def token_deltas(tx, mint):
     return d
 
 
+EV_CREATE = hashlib.sha256(b"event:CreateEvent").digest()[:8]
+
+
+def create_meta(tx):
+    """Nazwa / ticker / uri z CreateEvent pump.fun ('Program data:' w logach) -> dict albo {}."""
+    for line in (tx.get("meta") or {}).get("logMessages") or ():
+        if not line.startswith("Program data: "):
+            continue
+        try:
+            raw = base64.b64decode(line[14:])
+        except (ValueError, TypeError):
+            continue
+        if raw[:8] != EV_CREATE:
+            continue
+        out, o = {}, 8
+        try:
+            for k in ("name", "symbol", "uri"):
+                n = struct.unpack_from("<I", raw, o)[0]
+                if n > 512 or o + 4 + n > len(raw):
+                    return {}
+                out[k] = raw[o + 4:o + 4 + n].decode("utf-8", errors="replace")
+                o += 4 + n
+        except struct.error:
+            return {}
+        return out
+    return {}
+
+
 def parse_create(tx):
-    """-> {mint, creator, slot, ts, dev_pct, curve} albo None, gdy to nie jest create pump.fun."""
+    """-> {mint, creator, slot, ts, dev_pct, curve, name, symbol, uri} albo None, gdy to nie jest create pump.fun."""
     if not tx or (tx.get("meta") or {}).get("err"):
         return None
     lg = logs_of(tx)
@@ -87,7 +118,8 @@ def parse_create(tx):
     creator = keys[0]
     curve = max((o for o in d if o != creator), key=lambda o: d[o], default=None)
     return {"mint": mint, "creator": creator, "slot": tx.get("slot"), "ts": tx.get("blockTime"),
-            "dev_pct": round(100 * max(d.get(creator, 0.0), 0) / SUPPLY, 2), "curve": curve}
+            "dev_pct": round(100 * max(d.get(creator, 0.0), 0) / SUPPLY, 2), "curve": curve,
+            **{k: (v or "")[:200] for k, v in create_meta(tx).items()}}
 
 
 def analyze_early(launch, txs):

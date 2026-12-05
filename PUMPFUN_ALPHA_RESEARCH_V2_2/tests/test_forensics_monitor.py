@@ -29,6 +29,23 @@ def test_parse_create():
     assert L["mint"] == MINT and L["creator"] == CREATOR and L["curve"] == CURVE and L["slot"] == 100
     assert abs(L["dev_pct"] - 3.47) < 0.01
     assert parse_create(_tx(CREATOR, 100, [(CURVE, 1e6)])) is None  # zwykly zakup to nie create
+    assert "name" not in L  # brak CreateEvent w logach -> bez nazwy
+
+
+def test_parse_create_reads_name_symbol_uri_from_create_event():
+    import base64
+    import struct
+
+    from tools.forensics_monitor import EV_CREATE
+
+    def s(x):
+        b = x.encode()
+        return struct.pack("<I", len(b)) + b
+    raw = EV_CREATE + s("Dogwif Ąę") + s("WIF") + s("https://ipfs.io/x") + bytes(96)
+    tx = _tx(CREATOR, 100, [(CURVE, 0.9e9), (CREATOR, 0.1e9)],
+             logs=("Instruction: Create", "Program data: " + base64.b64encode(raw).decode()))
+    L = parse_create(tx)
+    assert (L["name"], L["symbol"], L["uri"]) == ("Dogwif Ąę", "WIF", "https://ipfs.io/x")
 
 
 def test_bundle_and_dispersal_like_si():

@@ -39,7 +39,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/pf_proxy.py", "--port", "8095", "--rate", "3", "--burst", "8", "--cooldown-s", "8", "--feed", "http://chainfeed:8096"]
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/pf_proxy.py", "--port", "8095", "--rate", "3", "--burst", "8", "--cooldown-s", "8", "--feed", "http://chainfeed:8096", "--forensics", "/data/paper/forensics_summary.json"]
     restart: unless-stopped
     mem_limit: 128m
     cpus: 0.3
@@ -382,13 +382,13 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
-  # mlmeme: sygnaly memow - kopie startow pump.fun (ten sam ticker / nazwa / obrazek, z chainfeed /new_tokens), postep krzywej
+  # mlmeme: sygnaly memow - kopie startow pump.fun (ten sam ticker / nazwa / obrazek; starty z forensics (lancuch), zapas chainfeed /new_tokens), postep krzywej
   # goracych grup (RPC, ok. 1 zapytanie/min) i listy DexScreener (profile, boosty, CTO, reklamy). Tylko zapis danych.
   mlmeme:
     build:
       context: .
       dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ML/src/data/meme_collector.py", "--out", "/data/ml", "--summary-dir", "/data/paper", "--feed", "http://chainfeed:8096"]
+    command: ["python", "PUMPFUN_ML/src/data/meme_collector.py", "--out", "/data/ml", "--summary-dir", "/data/paper", "--feed", "http://chainfeed:8096", "--forensics", "/data/paper/forensics_summary.json"]
     restart: unless-stopped
     environment:
       - SOLANA_RPC=${SOLANA_RPC:-}
