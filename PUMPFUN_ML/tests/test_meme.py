@@ -158,3 +158,61 @@ def test_forensics_primary_source_dedup_and_coverage(tmp_path):
     assert [x["sym_5m"] for x in r[:4]] == [0, 1, 2, 3]
     assert m.st["coverage_60m"] == {"all": 5, "chain": 4, "pumpportal": 2, "both": 1}
     assert json.loads((tmp_path / "ml_meme_summary.json").read_text(encoding="utf-8"))["coverage_60m"]["chain"] == 4
+
+
+def test_outcomes_horizons_max_and_migration(tmp_path):
+    """Kazdy start: odczyty krzywej, wiersz na horyzont 15m/1h/6h/24h, maksimum miedzy horyzontami, chwila migracji."""
+    clk = Clock(1_796_470_000.0)
+    t0 = clk.t
+    st = {"A": (0.05, False), "B": (0.3, False)}
+
+    def acc(progress, complete):
+        rt = int(INIT_REAL_TOKENS_RAW * (1 - progress))
+        vt, vs = 1_073_000_000 * 10 ** 6, int(30e9 * (1 + 3 * progress))
+        raw = bytes(8) + vt.to_bytes(8, "little") + vs.to_bytes(8, "little") + rt.to_bytes(8, "little") + bytes(16) + bytes([complete]) + bytes(100)
+        return {"data": [base64.b64encode(raw).decode(), "base64"]}
+
+    calls = []
+
+    def rpc(method, params):
+        calls.append(len(params[0]))
+        return {"value": [acc(*st[c]) for c in params[0]]}
+
+    feed = [{"mint": "Apump", "ts": t0, "symbol": "A", "curve": "A"}, {"mint": "Bpump", "ts": t0, "symbol": "B", "curve": "B"}]
+
+    def get(u):
+        if "/new_tokens" in u:
+            since = float(u.split("since=")[1])
+            return {"tokens": [t for t in feed if t["ts"] > since]}
+        return []
+
+    a = parser().parse_args(["--out", str(tmp_path / "ml"), "--summary-dir", str(tmp_path), "--img-rps", "0"])
+    m = Meme(tmp_path / "ml", tmp_path, a, get=get, get_bytes=lambda u: (404, b""), rpc=rpc, clock=clk, sleep=clk.sleep)
+    m.step()
+    assert set(m.watch) == {"Apump", "Bpump"}
+    clk.t = t0 + 600
+    st["B"] = (0.8, False)  # szczyt miedzy horyzontami
+    m.step()
+    clk.t = t0 + 960
+    st["B"] = (0.5, False)
+    m.step()
+    clk.t = t0 + 3700
+    st["B"] = (1.0, True)  # migracja
+    m.step()
+    clk.t = t0 + 5 * 3600
+    n_calls = len(calls)
+    m.step()  # A martwa (< 10%), B zmigrowana - bez probkowania
+    assert len(calls) == n_calls
+    clk.t = t0 + 6 * 3600 + 10
+    m.step()
+    clk.t = t0 + 24 * 3600 + 10
+    m.step()
+    m.flush()
+    assert m.watch == {}
+    r = {(x["mint"], x["horizon"]): x for x in rows(tmp_path / "ml", "meme_outcomes")}
+    assert len(r) == 8
+    b15, b1h, b24 = r[("Bpump", "15m")], r[("Bpump", "1h")], r[("Bpump", "24h")]
+    assert b15["progress"] == 0.5 and b15["max_progress"] == 0.8 and not b15["complete"]
+    assert b1h["complete"] and b1h["complete_ms"] == int((t0 + 3700) * 1000)
+    assert b24["max_progress"] == 1.0 and b24["max_mcap_sol"] > b15["mcap_sol"] > 27
+    assert r[("Apump", "24h")]["max_progress"] == 0.05
