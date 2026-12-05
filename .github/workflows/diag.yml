@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: "status | logs | pfproxy | chainfeed | helius_probe | reset (simulation results of SERVICE, archived)"
+        description: "status | logs | pfproxy | chainfeed | helius_probe | datainv | reset (simulation results of SERVICE, archived)"
         required: true
         default: status
         type: choice
@@ -65,6 +65,16 @@ jobs:
             reset)
               case "$SERVICE" in realpaper|realpump|reallate|real2min|realhub|v3sim|v3sim2|v3sim50|curvesim|curve98|maturedip|maturedip2|matureosc) ;; *) echo "reset not allowed for $SERVICE"; exit 1;; esac
               date +%s > "/opt/pumpfun-data/paper/${SERVICE}_RESET" && echo "reset requested for $SERVICE (results archived by the bot)" ;;
+            datainv)
+              R=/opt/pumpfun-data/paper/research
+              echo "== zasoby"; nproc; free -m | head -2; df -h /opt/pumpfun-data | tail -1
+              for d in migrations migrations_late launch_tapes paths ticks; do
+                echo "== $d (dni: pliki, MB)"; for x in "$R/$d"/*/; do [ -d "$x" ] && echo "$(basename "$x") $(ls "$x" | wc -l) $(du -sm "$x" | cut -f1)"; done
+              done
+              echo "== launches"; for f in "$R"/launches/*.jsonl; do [ -f "$f" ] && echo "$(basename "$f") $(wc -l < "$f")"; done
+              echo "== launches: przyklad"; tail -1 "$(ls "$R"/launches/*.jsonl | tail -1)" | cut -c1-600
+              echo "== launch_tapes: przyklad"; f=$(ls "$R"/launch_tapes/*/*.json.gz 2>/dev/null | tail -1); [ -n "$f" ] && zcat "$f" | python3 -c "import json,sys;j=json.load(sys.stdin);t=j.get('trades') or [];print({k:(v if k!='trades' else len(v)) for k,v in j.items()});print(t[-1] if t else '');print(t[0] if t else '')" | cut -c1-1500
+              echo "== export"; ls -la /opt/pumpfun-data/paper/export 2>/dev/null | tail -5 ;;
             helius_probe)
               docker exec -i pumpfun-v3sim2-1 python - < ops/diag/helius_probe.py ;;
           esac
