@@ -194,16 +194,16 @@ class CoverageRepository:
         row = await self._db.fetchrow(
             """
             UPDATE collector_sessions
-            SET last_slot = COALESCE($2, last_slot),
-                last_signature = COALESCE($3, last_signature),
-                last_event_ts = COALESCE($4, last_event_ts),
-                status = COALESCE($5, status),
-                ended_at = COALESCE($6, ended_at),
-                received_events = received_events + $7,
-                persisted_events = persisted_events + $8,
-                recovered_events = recovered_events + $9,
-                dropped_events = dropped_events + $10
-            WHERE session_id = $1
+            SET last_slot = COALESCE($2::BIGINT, last_slot),
+                last_signature = COALESCE($3::TEXT, last_signature),
+                last_event_ts = COALESCE($4::TIMESTAMPTZ, last_event_ts),
+                status = COALESCE($5::TEXT, status),
+                ended_at = COALESCE($6::TIMESTAMPTZ, ended_at),
+                received_events = received_events + $7::BIGINT,
+                persisted_events = persisted_events + $8::BIGINT,
+                recovered_events = recovered_events + $9::BIGINT,
+                dropped_events = dropped_events + $10::BIGINT
+            WHERE session_id = $1::TEXT
             RETURNING session_id, provider, started_at, ended_at, last_slot,
                       last_signature, last_event_ts, status, received_events,
                       persisted_events, recovered_events, dropped_events;

@@ -81,12 +81,12 @@ async def merge_swap_traders_in_db(
     res = await db.execute(
         """
         UPDATE swap_events
-        SET trader = COALESCE(trader, $2),
-            trader_api = COALESCE(trader_api, $3)
-        WHERE event_key = $1
+        SET trader = COALESCE(trader, $2::TEXT),
+            trader_api = COALESCE(trader_api, $3::TEXT)
+        WHERE event_key = $1::TEXT
           AND (
-                (trader IS NULL AND $2 IS NOT NULL)
-             OR (trader_api IS NULL AND $3 IS NOT NULL)
+                (trader IS NULL AND $2::TEXT IS NOT NULL)
+             OR (trader_api IS NULL AND $3::TEXT IS NOT NULL)
           );
         """,
         event_key,

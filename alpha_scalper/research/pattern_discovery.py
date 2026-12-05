@@ -570,7 +570,7 @@ def _col_mean_float(df: pl.DataFrame, col: str) -> float | None:
     if s.is_empty():
         return None
     val = s.mean()
-    return float(val) if isinstance(val, (int, float)) else None
+    return float(val) if isinstance(val, int | float) else None
 
 
 def evaluate_hypotheses(

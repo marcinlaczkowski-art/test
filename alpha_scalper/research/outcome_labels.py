@@ -129,7 +129,7 @@ def to_epoch_seconds(value: Any) -> float | None:
     """Convert UTC datetime or numeric timestamp into UTC epoch seconds."""
     if value is None:
         return None
-    if isinstance(value, (int, float)):
+    if isinstance(value, int | float):
         fval = float(value)
         if math.isnan(fval) or math.isinf(fval):
             return None
