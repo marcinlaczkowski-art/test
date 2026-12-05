@@ -436,7 +436,47 @@ def test_curve94_no_stop_loss_sell_at_migration(tmp_path):
     ex.out = int(z["open"][0]["live"]["sol_in"] * 0.9)
     run(b, clock, 10)
     assert z["open"] and not z["closed"]
-    assert lq["closed"] and lq["closed"][0]["reason"].startswith("migracja")  # L: sprzedaz przy migracji nawet ze strata
+    assert lq["open"] and not lq["closed"]  # L: migracja to nie wycofanie plynnosci - trzymamy dalej
     ex.out = int(z["open"][0]["live"]["sol_in"] * 1.2)  # pierwszy zysk -> sprzedaz
     run(b, clock, 8)
     assert z["closed"] and z["closed"][0]["reason"].startswith("zysk po migracji")
+
+
+def test_curve94_hold_until_liquidity_withdrawn(tmp_path):
+    clock, ex = Clock(), Ex()
+    (tmp_path / "forensics_summary.json").write_text(json.dumps({"launches": [{"mint": MINT, "ts": T0 - 60, "curve": "CURVE1"}]}))
+    state = {"real": 79.5, "complete": False}
+    INIT_T = 793_100_000 * 10 ** 6
+    dex = {"liq": None}
+
+    def rpc(method, params):
+        sold = int(INIT_T * state["real"] / 85.0)
+        vt = VT0 - sold
+        vs = 30 * L * VT0 // vt
+        data = bytes(8) + vt.to_bytes(8, "little") + vs.to_bytes(8, "little") + (INIT_T - sold).to_bytes(8, "little") \
+            + (vs - 30 * L).to_bytes(8, "little") + bytes(8) + bytes([1 if state["complete"] else 0]) + bytes(157)
+        return {"value": [{"data": [base64.b64encode(data).decode(), "base64"]} for _ in params[0]]}, None
+
+    def get(u):
+        if "dexscreener" in u:
+            return {"pairs": [] if dex["liq"] is None else [{"baseToken": {"address": MINT}, "liquidity": {"usd": dex["liq"]}}]}
+        return {"coins": []}
+    a = parser().parse_args(["--dir", str(tmp_path), "--name", "curve94", "--progress-entry", "94", "--exits", "LN", "--liq-check-s", "0"])
+    b = CurveBot(tmp_path, a, get=get, executor=ex, clock=clock, rpc=rpc)
+    run(b, clock, 6)
+    state["real"] = 80.2
+    run(b, clock, 6)
+    lq = b.st["strategies"]["Q94L"]
+    assert len(lq["open"]) == 1
+    state["complete"] = True  # migracja: L trzyma dalej (bez limitu czasu), DexScreener jeszcze nie widzi puli
+    ex.out = int(lq["open"][0]["live"]["sol_in"] * 0.5)
+    run(b, clock, 20)
+    assert lq["open"]
+    dex["liq"] = 25_000.0
+    clock.t += 7200  # 2 h pozniej - dalej trzymane
+    run(b, clock, 4)
+    assert lq["open"] and lq["open"][0]["liq_max"] == 25_000
+    dex["liq"] = 40.0  # pula oprozniona -> zamkniecie, wynik -100%
+    run(b, clock, 6)
+    c = lq["closed"][0]
+    assert c["reason"].startswith("płynność wycofana") and c["result"] < -0.99

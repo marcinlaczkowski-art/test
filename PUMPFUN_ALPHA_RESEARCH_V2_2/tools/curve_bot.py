@@ -46,8 +46,12 @@ EXITS = {"P": "+50% albo −30% albo 30 min", "T": "ruchomy cel od +20% (−25% 
          "B": "sprzedaż w ciemno po 30 s (bez celu i stop-lossa)",
          "H": "połowa przy +50% (wcześniej −30% = całość), reszta: ruchomy cel −30% od szczytu, najpóźniej 2 h",
          "Z": "sprzedaż po migracji (spalenie LP) przy pierwszym zysku; −30%; bez migracji 30 min; po migracji najpóźniej 30 min",
-         "L": "sprzedaż przy migracji (płynność zdjęta z krzywej), bez stop-lossa; bez migracji najpóźniej 60 min",
-         "N": "po migracji sprzedaż przy pierwszym zysku, bez stop-lossa; po migracji najpóźniej 30 min; bez migracji 60 min"}
+         "L": "trzymanie bez stop-lossa i bez limitu czasu do wycofania płynności (krzywa opróżniona albo pula poniżej progu)",
+         "N": "po migracji sprzedaż przy pierwszym zysku, bez stop-lossa; po migracji najpóźniej 30 min; bez migracji 60 min; "
+              "wcześniej, gdy płynność wycofana"}
+DEX = "https://api.dexscreener.com/latest/dex/tokens/"  # plynnosc pul (bez klucza)
+DEAD_LIQ = 100.0  # pula ponizej tylu USD - pozycji nie da sie sprzedac (wynik -100%)
+CURVE_EMPTY_SOL = 5.0  # krzywa z mniej niz tyle SOL (rownowartosc) - plynnosc wycofana
 NO_MIG_MAX = 3600  # warianty bez stop-lossa: bez migracji najpozniej tyle s
 STRATS = {"K30": (30, "P"), "K45": (45, "P"), "K60": (60, "P"), "K70": (70, "P"),
           "K45T": (45, "T"), "K60T": (60, "T"), "K45M": (45, "M"), "K60M": (60, "M"),
@@ -498,6 +502,52 @@ class CurveBot:
         p["q_val"] = None if not qt else self.checked(p, max(0, int(qt["outAmount"]) - self.a.fee_lamports))
         return p["q_val"]
 
+    def pool_liq(self, mint, now):
+        """Plynnosc USD najwiekszej puli monety (DexScreener, moneta jako baseToken); None = brak danych. Odczyt co --liq-check-s s."""
+        cache = self.__dict__.setdefault("liq_cache", {})
+        hit = cache.get(mint)
+        if hit and now - hit[0] < getattr(self.a, "liq_check_s", 60):
+            return hit[1]
+        j = self.get(DEX + mint)
+        if not isinstance(j, dict):
+            return hit[1] if hit else None
+        liq = 0.0
+        for x in j.get("pairs") or []:
+            if ((x.get("baseToken") or {}).get("address") or "") != mint:
+                continue
+            try:
+                liq = max(liq, float((x.get("liquidity") or {}).get("usd") or 0))
+            except (TypeError, ValueError):
+                continue
+        cache[mint] = (now, liq)
+        return liq
+
+    def liq_gone(self, p, c, now):
+        """Plynnosc wycofana? -> (powod, martwa) albo None. Na krzywej: < CURVE_EMPTY_SOL SOL; po migracji: pula ponizej --exit-liq-usd
+        albo < 10% najwyzszej widzianej (dopiero gdy pula byla juz widoczna - DexScreener pokazuje nowe pule z opoznieniem;
+        bez puli przez 30 min po migracji = martwa)."""
+        cv = c.get("curve")
+        if c.get("complete_ts"):
+            p["mig_ts"] = p.get("mig_ts") or c["complete_ts"]
+        if cv and not cv["complete"] and not p.get("mig_ts"):  # jeszcze na krzywej
+            if cv["real_sol"] < CURVE_EMPTY_SOL:
+                return f"płynność wycofana z krzywej ({cv['real_sol']:.1f} SOL)", False
+            return None
+        if not cv and not p.get("mig_ts") and c.get("kind") != LAUNCHLAB and c:
+            return None
+        mig = p.get("mig_ts") or p["entry_ts"]  # po restarcie bota (brak stanu krzywej) - liczymy od wejscia
+        liq = self.pool_liq(p["mint"], now)
+        if liq is None:
+            return None
+        p["liq"] = round(liq)
+        p["liq_max"] = max(p.get("liq_max") or 0, liq)
+        lim = getattr(self.a, "exit_liq_usd", 3000.0)
+        if p["liq_max"] >= lim and (liq < lim or liq < 0.1 * p["liq_max"]):
+            return f"płynność wycofana: pula ${liq:,.0f} (najwyżej ${p['liq_max']:,.0f})", liq < DEAD_LIQ
+        if p["liq_max"] < lim and now - mig > 1800:
+            return f"brak płynnej puli 30 min po migracji (${liq:,.0f})", liq < DEAD_LIQ
+        return None
+
     def manage(self, now):
         su = self.sol_usd()
         for k, s in self.st["strategies"].items():
@@ -512,6 +562,12 @@ class CurveBot:
                 if e == "B" and held_s >= BLIND_S:  # w ciemno: tylko czas, wynik nie ma znaczenia
                     self.sell(s, p, "w ciemno po 30 s", now)
                     continue
+                if v is None and e in ("L", "N"):
+                    gone = self.liq_gone(p, c, now)
+                    if gone:
+                        p["dead"] = gone[1]
+                        self.sell(s, p, gone[0], now)
+                    continue
                 if v is None:
                     if (mig and now - mig > 600) or held_s > max_hold(e) + 600:  # po migracji brak trasy przez 10 min - nikt nie kupi
                         self.sell(s, p, "brak płynności po migracji", now)
@@ -525,11 +581,13 @@ class CurveBot:
                 p["peak_val"] = max(p["peak_val"], r)
                 if e == "B":
                     continue  # bez celu i stop-lossa
-                if e == "L":  # bez stop-lossa: sprzedaz w chwili migracji (krzywa zamknieta, plynnosc przeniesiona do PumpSwap)
-                    if mig:
-                        self.sell(s, p, f"migracja — płynność zdjęta z krzywej ({r:+.0%})", now)
-                    elif held_s >= NO_MIG_MAX:
-                        self.sell(s, p, "brak migracji w 60 min", now)
+                if e in ("L", "N"):
+                    gone = self.liq_gone(p, c, now)
+                    if gone:
+                        p["dead"] = gone[1]
+                        self.sell(s, p, gone[0], now)
+                        continue
+                if e == "L":  # bez stop-lossa i limitu czasu: tylko wycofanie plynnosci (wyzej)
                     continue
                 if e == "N":  # bez stop-lossa: po migracji pierwszy zysk
                     if mig and r > 0:
@@ -592,7 +650,9 @@ class CurveBot:
         frac = q.get("frac")
         tok = lv["tokens_left"] if not frac else min(lv["tokens_left"], int(lv["tokens"] * frac))
         on_curve = bool(cur and not cur["complete"])
-        if on_curve and cur.get("rate"):
+        if p.get("dead"):  # pula pusta - nikt nie kupi (wynik -100%)
+            on_curve, got = False, 0
+        elif on_curve and cur.get("rate"):
             got = max(0, self.sell_lamports(cur, tok) - self.a.fee_lamports)
         else:
             on_curve = False
@@ -734,6 +794,8 @@ def parser():
     ap.add_argument("--name", default="curvesim", help="nazwa bota (pliki {name}_state/summary.json)")
     ap.add_argument("--progress-entry", type=float, default=0.0,
                     help="wariant: wejscie przy tylu %% postepu krzywej (np. 98) zamiast progow SOL 30/45/60/70")
+    ap.add_argument("--exit-liq-usd", type=float, default=3000.0, help="warianty L/N: pula ponizej tylu USD = plynnosc wycofana")
+    ap.add_argument("--liq-check-s", type=float, default=60.0, help="co ile s odczyt plynnosci puli trzymanej monety")
     ap.add_argument("--exits", default="PTMBH", help="przy --progress-entry: warianty wyjscia (P T M B H Z)")
     ap.add_argument("--all-quotes", action="store_true", help="tez krzywe pump.fun w innej walucie niz SOL (USDC, wBTC, inne monety)")
     ap.add_argument("--launchlab", action="store_true", help="tez monety Raydium LaunchLab z list pump.fun (postep z listy, ceny Jupitera)")
