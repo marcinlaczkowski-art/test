@@ -296,3 +296,78 @@ def test_standard_curve_rejects_other_curve_types():
     assert standard_curve(decode_curve_full(base64.b64decode(acc(79)["data"][0])))
     # krzywa innego typu (np. moneta ...ETCH): 0,02 SOL w krzywej, rezerwy niezgodne z pump.fun
     assert not standard_curve(decode_curve_full(base64.b64decode(acc(0.02, vt=10 ** 12)["data"][0])))
+
+
+USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+VT0, INIT = 1_073_000_000 * 10 ** 6, 793_100_000 * 10 ** 6
+
+
+def acc_q(progress, vs0):
+    """Krzywa pump.fun w innej walucie: vs0 = wirtualna waluta na starcie (najmniejsze jednostki)."""
+    sold = int(INIT * progress)
+    vt, rt = VT0 - sold, INIT - sold
+    vs = vs0 * VT0 // vt
+    data = bytes(8) + vt.to_bytes(8, "little") + vs.to_bytes(8, "little") + rt.to_bytes(8, "little") + (vs - vs0).to_bytes(8, "little") \
+        + bytes(8) + bytes([0]) + bytes(157)
+    return {"data": [base64.b64encode(data).decode(), "base64"]}, vs / vt
+
+
+def make_all(tmp_path, coins, curves):
+    clock, ex = Clock(), Ex()
+    (tmp_path / "forensics_summary.json").write_text(json.dumps({"launches": []}))
+
+    def rpc(method, params):
+        return {"value": [curves.get(a) for a in params[0]]}, None
+    a = parser().parse_args(["--dir", str(tmp_path), "--name", "curve98", "--progress-entry", "98", "--all-quotes", "--launchlab"])
+    b = CurveBot(tmp_path, a, get=lambda u: {"coins": coins} if "/boards/" in u else {"trades": []}, executor=ex, clock=clock, rpc=rpc)
+    return b, clock, ex
+
+
+def test_usdc_curve_entry_at_market_price(tmp_path):
+    from tools.curve_bot import pump_curve
+    coin = {"mint": MINT, "chain_id": "solana:x", "program": "pump", "quote_mint": USDC, "progress_bps": 9700,
+            "created_timestamp": (T0 - 600) * 1000, "symbol": "U"}
+    curves = {}
+    b, clock, ex = make_all(tmp_path, [coin], curves)
+    addr = b.addr(MINT)
+    curves[addr], _ = acc_q(0.97, 3000 * 10 ** 6)  # 3000 USDC = 30 SOL przy 100 $/SOL
+    run(b, clock, 6)
+    assert pump_curve(b.coins[MINT]["curve"]) and abs(b.coins[MINT]["curve"]["real_sol"] - b.coins[MINT]["curve"]["rs"] / 1e8) < 1e-6
+    curves[addr], px = acc_q(0.983, 3000 * 10 ** 6)
+    run(b, clock, 6)
+    p = b.st["strategies"]["Q98"]["open"][0]
+    assert p["live"]["group"] == "pump/USDC" and p["feat"]["quote"] == "USDC"
+    assert 1.0 < p["entry"] / px < 1.03  # cena wejscia w USD = cena z krzywej + oplaty (nie 1000x nizsza)
+
+
+def test_other_quote_rate_from_board_price(tmp_path):
+    q = "Dv6gAZG7kAQhxNmXMWGRDELQ2RJKhrBKrVLcQifepump"
+    coin = {"mint": MINT, "chain_id": "solana:x", "program": "pump", "quote_mint": q, "progress_bps": 9700,
+            "created_timestamp": (T0 - 600) * 1000, "symbol": "Q"}
+    curves = {}
+    b, clock, ex = make_all(tmp_path, [coin], curves)
+    curves[b.addr(MINT)], px_q = acc_q(0.97, 1_500_000_000)
+    coin["price_usd"] = px_q * 1e6 * 2e-6  # waluta krzywej warta 2e-6 $ za najmniejsza jednostke
+    run(b, clock, 4)
+    assert abs(b.qrate(q) - 2e-6 / 100 * 1e9) < 1e-6
+    curves[b.addr(MINT)], px_q = acc_q(0.983, 1_500_000_000)
+    run(b, clock, 6)
+    p = b.st["strategies"]["Q98"]["open"][0]
+    assert 1.0 < p["entry"] / (px_q * 2e-6 * 1e6) < 1.03
+
+
+def test_launchlab_from_board_progress_and_jupiter(tmp_path):
+    coin = {"mint": "LLab111111111111111111111111111111111bonk", "chain_id": "solana:x", "program": "raydium_launchpad",
+            "platform": "bonk", "quote_mint": "So11111111111111111111111111111111111111112", "progress_bps": 9700,
+            "created_timestamp": (T0 - 600) * 1000, "symbol": "BONKY", "base_decimals": 6}
+    b, clock, ex = make_all(tmp_path, [coin], {})
+    run(b, clock, 6)
+    coin["progress_bps"] = 9850
+    ex.out = 1_000_000 * 10 ** 6
+    run(b, clock, 8)
+    p = b.st["strategies"]["Q98B"]["open"][0]
+    assert p["live"]["group"] == "LaunchLab (bonk)" and p["live"]["fills"][0]["venue"] == "Jupiter"
+    ex.out = int(0.06 * L)
+    run(b, clock, 40)
+    c = b.st["strategies"]["Q98B"]["closed"][0]
+    assert c["reason"] == "w ciemno po 30 s" and c["live"]["fills"][-1]["venue"] == "Jupiter"

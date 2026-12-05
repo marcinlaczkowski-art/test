@@ -221,7 +221,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.paper
-    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/curve_bot.py", "--dir", "/data/paper", "--name", "curve98", "--progress-entry", "98"]
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/curve_bot.py", "--dir", "/data/paper", "--name", "curve98", "--progress-entry", "98", "--all-quotes", "--launchlab"]
     restart: unless-stopped
     environment:
       - PF_BASE=http://pfproxy:8095
