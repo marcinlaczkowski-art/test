@@ -7,6 +7,8 @@ z adresami portfeli, zapisywana godzine po zdarzeniu (wtedy wiadomo juz, co sie 
                                                            po migracji (przebieg ceny przez 2,5 h - do testow regul wyjscia)
   {dir}/research/launches/RRRR-MM-DD.jsonl              - kazdy start z monitora forensics (cechy z chwili startu)
   {dir}/research/launch_tapes/RRRR-MM-DD/<mint>.json.gz - probka --launch-sample startow: transakcje z krzywej
+  {dir}/research/migration_curves/RRRR-MM-DD/<mint>.json.gz - kazda migracja: tasma krzywej od startu (wczesni kupujacy udanych monet)
+  {dir}/smart_wallets.json - co --seed-every-s lista smart money z tych tasm (tools/smart_wallets.py)
 Dzieki temu kazdy nowy pomysl mozna sprawdzic na dniu, ktorego nie uzylismy do jego wymyslenia (bez dopasowania do przypadku).
 
   python tools/recorder.py --dir paper_trading
@@ -91,6 +93,8 @@ class Recorder:
                                               "pool_address", "usd_market_cap", "holder_count", "top10_share_bps", "launchpad", "platform",
                                               "program", "twitter", "website")}
                 self.schedule("migration", "m:" + c["mint"], t0, meta)
+                if self.a.curve_delay_s > 0 and c.get("created_timestamp"):
+                    self.schedule("migration_curve", "c:" + c["mint"], t0, meta, self.a.curve_delay_s)
                 if self.a.late_delay_s > self.a.delay_s:
                     self.schedule("migration_late", "n:" + c["mint"], t0, meta, self.a.late_delay_s)
         try:
@@ -122,9 +126,13 @@ class Recorder:
             self.idx["pending"].remove(x)
             mint = x["key"][2:]
             since = x["ts"] + self.a.delay_s - 300 if x["kind"] == "migration_late" else x["ts"] - 300
+            pages = self.a.max_pages
+            if x["kind"] == "migration_curve":  # od startu monety: wszyscy wczesni kupujacy
+                since, pages = (x["meta"].get("created_timestamp") or 0) / 1000 - 60, self.a.curve_max_pages
             try:
-                tr = self.tape(mint, since, self.a.max_pages)
-                sub = {"migration": "migrations", "migration_late": "migrations_late"}.get(x["kind"], "launch_tapes")
+                tr = self.tape(mint, since, pages)
+                sub = {"migration": "migrations", "migration_late": "migrations_late",
+                       "migration_curve": "migration_curves"}.get(x["kind"], "launch_tapes")
                 self.write_gz(self.root / sub / day(x["ts"]) / f"{mint}.json.gz", {"meta": x["meta"], "recorded_at": int(now), "trades": tr})
             except Exception as e:  # noqa: BLE001 - jedna moneta nie blokuje reszty (ponowienie najwyzej raz)
                 log(f"blad tasmy {mint[:8]}..: {type(e).__name__}: {e}")
@@ -136,7 +144,7 @@ class Recorder:
         now = self.clock()
         self.idx["seen"] = {k: t for k, t in self.idx["seen"].items() if now - t < 3 * 86400}
         cutoff = day(now - self.a.keep_days * 86400)
-        for sub in ("migrations", "migrations_late", "launch_tapes"):
+        for sub in ("migrations", "migrations_late", "launch_tapes", "migration_curves"):
             root = self.root / sub
             for dd in root.iterdir() if root.exists() else []:
                 if dd.is_dir() and dd.name < cutoff:
@@ -177,6 +185,24 @@ class Recorder:
         log(f"czarna lista: {seed['dumps']} zrzutow, {seed.get('rigged_launches', 0)} ustawionych startow, {len(seed['bad'])} portfeli, "
             f"{len(seed['bad_creators'])} tworcow")
 
+    def rebuild_smart(self):
+        """Co --seed-every-s: lista smart money (tools/smart_wallets.py) -> {dir}/smart_wallets.json."""
+        now = self.clock()
+        if now - self.idx.get("smart_ts", 0) < self.a.seed_every_s:
+            return
+        self.idx["smart_ts"] = now
+        self.save()
+        from tools.smart_wallets import build, parser as sparser
+        sa = sparser().parse_args(["--sample", str(self.a.launch_sample)])
+        r = build(self.root, self.dir / "smart_wallets.json", sa)
+        summ = {"updated_at_ms": int(now * 1000), "rule": r["rule"], "stats": r["stats"], "validation": r["validation"],
+                "birdeye": r["birdeye"], "n_smart": len(r["smart"]), "smart": r["smart"][:30],
+                "birdeye_smart_traders": r["birdeye_smart_traders"][:30]}
+        p = self.dir / "ml_smart_summary.json"
+        p.with_suffix(".tmp").write_text(json.dumps(summ), encoding="utf-8")
+        os.replace(p.with_suffix(".tmp"), p)
+        log(f"smart money: {len(r['smart'])} portfeli z {r['stats']['coins']} monet, test: {r['validation']}")
+
     def step(self):
         self.collect()
         self.process()
@@ -185,6 +211,10 @@ class Recorder:
             self.rebuild_seed()
         except Exception as e:  # noqa: BLE001
             log(f"blad budowy czarnej listy: {type(e).__name__}: {e}")
+        try:
+            self.rebuild_smart()
+        except Exception as e:  # noqa: BLE001
+            log(f"blad budowy smart money: {type(e).__name__}: {e}")
         self.save()
 
     def run(self):
@@ -204,6 +234,8 @@ def parser():
     ap.add_argument("--late-delay-s", type=float, default=9000.0, help="drugi zapis migracji (dalszy ciag przebiegu) tyle s po migracji; 0 = bez")
     ap.add_argument("--launch-sample", type=float, default=0.10, help="ulamek startow z zapisem tasmy")
     ap.add_argument("--max-pages", type=int, default=150, help="maks. stron po 100 transakcji na monete")
+    ap.add_argument("--curve-delay-s", type=float, default=180.0, help="tasma krzywej zmigrowanej monety tyle s po migracji; 0 = bez")
+    ap.add_argument("--curve-max-pages", type=int, default=80, help="maks. stron tasmy krzywej (100 transakcji)")
     ap.add_argument("--per-cycle", type=int, default=20, help="maks. monet zapisywanych w jednym cyklu")
     ap.add_argument("--keep-days", type=int, default=30)
     ap.add_argument("--seed-days", type=int, default=7, help="z ilu ostatnich dni startow budowac czarna liste")

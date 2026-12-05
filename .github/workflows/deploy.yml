@@ -55,13 +55,21 @@ jobs:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          BIRDEYE_API_KEY: ${{ secrets.BIRDEYE_API_KEY }}
         run: |
-          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "$VPS_USER@$VPS_HOST" "DEPLOY_SHA=$DEPLOY_SHA bash -se" <<'REMOTE'
+          case "$BIRDEYE_API_KEY" in *[!A-Za-z0-9_-]*) echo "BIRDEYE_API_KEY: niedozwolone znaki - pomijam"; BIRDEYE_API_KEY=;; esac
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "$VPS_USER@$VPS_HOST" "DEPLOY_SHA=$DEPLOY_SHA BIRDEYE_API_KEY=$BIRDEYE_API_KEY bash -se" <<'REMOTE'
           set -euo pipefail
           cd /opt/pumpfun
           test -d /opt/pumpfun-data || { echo "ERROR: /opt/pumpfun-data missing (paper-trading state volume)" >&2; exit 1; }
           git fetch origin main
           git checkout -q -B main "$DEPLOY_SHA"
+          # Optional keys from GitHub secrets -> .env (value never printed; only its length).
+          if [ -n "${BIRDEYE_API_KEY:-}" ]; then
+            touch .env; grep -v '^BIRDEYE_API_KEY=' .env > .env.tmp || true
+            echo "BIRDEYE_API_KEY=$BIRDEYE_API_KEY" >> .env.tmp; mv .env.tmp .env; chmod 600 .env
+            echo "BIRDEYE_API_KEY set (${#BIRDEYE_API_KEY} chars)"
+          fi
           # Rebuilds/restarts only services whose image/config changed; the data volume is never touched.
           docker compose up -d --build --remove-orphans
           # Services moved to profile "archive" (stopped bots) are stopped and removed; their results stay in /opt/pumpfun-data.

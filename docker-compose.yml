@@ -315,6 +315,7 @@ services:
     restart: unless-stopped
     environment:
       - PF_BASE=http://pfproxy:8095
+      - BIRDEYE_API_KEY=${BIRDEYE_API_KEY:-}
     volumes:
       - /opt/pumpfun-data:/data
     mem_limit: 384m  # 128m: zabijany przy budowie czarnej listy (restart co ~70 s od 4.12, bez taśm)
