@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "alpha-scalper"
-version = "2.1.0-stage0"
+version = "2.1.0a0"
 description = "ALPHA SCALPER V2.1 Stage 0: Solana Pump.fun & PumpSwap Market Data Foundation & Quant Research Engine (Read-Only)"
 readme = "README.md"
 requires-python = ">=3.11"
