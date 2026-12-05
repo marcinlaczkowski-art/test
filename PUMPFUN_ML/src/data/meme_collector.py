@@ -13,7 +13,12 @@ Memy - sygnaly popularnosci (tylko zapis danych, bez transakcji, bez kluczy):
   * DEXSCREENER (bez klucza, limit 60 zapytan/min): najnowsze profile tokenow, boosty (platna promocja), top boostow, przejecia
     przez spolecznosc (CTO), reklamy - co --dex-every s, tylko Solana, kazdy wpis raz, z czasem pierwszego zobaczenia.
 
-Tabele Parquet ({out}/...): meme_tokens, meme_clusters, dex_events. Podsumowanie dla strony: {summary-dir}/ml_meme_summary.json.
+  * WYNIKI KAZDEGO STARTU (etykiety do analizy): krzywa kazdej monety czytana po 15 min, 1 h, 6 h i 24 h (horyzonty),
+    a w pierwszej godzinie (i pozniej, gdy postep >= --outcome-alive) co --outcome-sample-s s - postep, migracja (complete),
+    kapitalizacja z rezerw wirtualnych, maksimum postepu / kapitalizacji do danej chwili. getMultipleAccounts po 100 kont.
+    Po migracji krzywa juz sie nie zmienia - cena na PumpSwap nie jest tu sledzona (tylko chwila migracji).
+
+Tabele Parquet ({out}/...): meme_tokens, meme_clusters, dex_events, meme_outcomes. Podsumowanie dla strony: {summary-dir}/ml_meme_summary.json.
 
   python PUMPFUN_ML/src/data/meme_collector.py --out /data/ml --summary-dir /data/paper --feed http://chainfeed:8096
 """
@@ -40,6 +45,7 @@ DEX_FEEDS = (("profile", "/token-profiles/latest/v1"), ("boost", "/token-boosts/
 IMG = "https://images.pump.fun/coin-image/{mint}?variant=86x86"  # miniatura ok. 3 KB (ipfs.io odpowiada 429)
 INIT_REAL_TOKENS_RAW = 793_100_000 * 10 ** 6
 WINDOWS = (("5m", 300_000), ("30m", 1_800_000), ("60m", 3_600_000))
+HORIZONS = (("15m", 900), ("1h", 3600), ("6h", 21600), ("24h", 86400))
 UA = {"User-Agent": "research-client", "accept": "application/json"}
 
 
@@ -57,7 +63,10 @@ def schemas():
                      ("n_complete", i64), ("n_read", i64)])
     dex = pa.schema([("recv_ms", i64), ("feed", s), ("mint", s), ("amount", f64), ("total_amount", f64), ("impressions", f64),
                      ("claim_date", s), ("ad_date", s), ("cto", b), ("pump", b), ("seen_start", b), ("url", s)])
-    return tok, clu, dex
+    out = pa.schema([("ts_ms", i64), ("mint", s), ("start_ms", i64), ("horizon", s), ("progress", f64), ("complete", b),
+                     ("mcap_sol", f64), ("max_progress", f64), ("max_mcap_sol", f64), ("max_ms", i64), ("complete_ms", i64),
+                     ("n_reads", i64), ("status", s)])
+    return tok, clu, dex, out
 
 
 def norm(text):
@@ -150,9 +159,15 @@ class Meme:
         self.get_bytes = get_bytes or http_bytes
         self.rpc_url = os.environ.get("SOLANA_RPC") or ""
         self.rpc = rpc or self._rpc
-        t, c, d = schemas()
+        t, c, d, o = schemas()
         self.w = {"tokens": PartWriter(out, "meme_tokens", t, clock), "clusters": PartWriter(out, "meme_clusters", c, clock),
-                  "dex": PartWriter(out, "dex_events", d, clock)}
+                  "dex": PartWriter(out, "dex_events", d, clock), "outcomes": PartWriter(out, "meme_outcomes", o, clock)}
+        self.watch = {}  # mint -> stan sledzenia wyniku (krzywa, horyzonty, maksima)
+        self.watch_path = self.out / "meme_watch.json"
+        try:
+            self.watch = json.loads(self.watch_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
         self.sym, self.name = Counter(), Counter()
         self.img = collections.deque()  # (recv_ms, hash, mint, root) - ostatnie --img-keep-h h
         self.img_root_first = {}  # root mint -> pierwszy start z tym obrazkiem
@@ -165,9 +180,10 @@ class Meme:
         self.since = 0.0
         self.src = {}  # mint -> [recv_ms, maska zrodel: 1 = lancuch (forensics), 2 = PumpPortal]
         self.fz_mtime = 0.0
-        self.last = {"dex": 0.0, "curve": 0.0, "flush": clock()}
+        self.last = {"dex": 0.0, "curve": 0.0, "flush": clock(), "outcome": 0.0}
         self.st = {"started": int(clock()), "tokens": 0, "img_ok": 0, "img_fail": 0, "img_dropped": 0, "dex_new": 0,
-                   "feed_errors": 0, "fz_errors": 0, "rpc_calls": 0, "errors": 0, "coverage_60m": {}}
+                   "feed_errors": 0, "fz_errors": 0, "rpc_calls": 0, "errors": 0, "coverage_60m": {}, "outcome_rows": 0,
+                   "outcome_rpc": 0, "watching": 0}
         self.hot = []
         self.dex_last = collections.deque(maxlen=30)
 
@@ -229,6 +245,9 @@ class Meme:
                "sol": num(t.get("sol")), "mcap_sol": num(t.get("mcap_sol")),
                "sym_5m": cs["5m"], "sym_30m": cs["30m"], "sym_60m": cs["60m"], "name_5m": cn["5m"], "name_30m": cn["30m"],
                "name_60m": cn["60m"], "sym_first_ms": fs, "name_first_ms": fn}
+        if t.get("curve"):
+            self.watch[mint] = {"curve": t["curve"], "start_ms": recv_ms, "h": 0, "last_ms": 0, "max_p": 0.0, "max_mc": 0.0,
+                                "max_ms": None, "complete_ms": None, "n": 0}
         info = {"curve": t.get("curve"), "symbol": row["symbol"], "recv_ms": recv_ms}
         for kind, key, label in (("sym", sk, row["symbol"]), ("name", nk, row["name"])):
             if key:
@@ -334,6 +353,54 @@ class Meme:
             out.append(row)
         self.hot = out
 
+    # ---------------------------------------------------------------- wyniki startow
+    def outcomes(self):
+        now = self.clock()
+        if now - self.last["outcome"] < self.a.outcome_every:
+            return
+        self.last["outcome"] = now
+        now_ms = int(now * 1000)
+        due = []
+        for m, w in self.watch.items():
+            age_s = (now_ms - w["start_ms"]) / 1000
+            horizon_due = w["h"] < len(HORIZONS) and age_s >= HORIZONS[w["h"]][1]
+            alive = w["complete_ms"] is None and (age_s < 3600 or w["max_p"] >= self.a.outcome_alive)
+            sample_due = alive and now_ms - w["last_ms"] >= self.a.outcome_sample_s * 1000
+            if horizon_due or sample_due:
+                due.append(m)
+        for i in range(0, len(due), 100):
+            part = due[i:i + 100]
+            res = self.rpc("getMultipleAccounts", [[self.watch[m]["curve"] for m in part], {"encoding": "base64"}])
+            self.st["outcome_rpc"] += 1
+            if not isinstance(res, dict):
+                continue  # blad RPC - sprobujemy w nastepnym cyklu
+            for m, acc in zip(part, res.get("value") or []):
+                self.outcome_read(m, decode_curve(acc), now_ms)
+        for m in [m for m, w in self.watch.items() if w["h"] >= len(HORIZONS) or now_ms - w["start_ms"] > 90_000_000]:
+            del self.watch[m]
+        self.st["watching"] = len(self.watch)
+
+    def outcome_read(self, mint, cv, now_ms):
+        w = self.watch[mint]
+        w["last_ms"], w["n"] = now_ms, w["n"] + 1
+        if cv:
+            if cv["progress"] > w["max_p"]:
+                w["max_p"] = cv["progress"]
+            if cv["mcap_sol"] is not None and cv["mcap_sol"] > w["max_mc"]:
+                w["max_mc"], w["max_ms"] = cv["mcap_sol"], now_ms
+            if cv["complete"] and w["complete_ms"] is None:
+                w["complete_ms"] = now_ms
+        age_s = (now_ms - w["start_ms"]) / 1000
+        while w["h"] < len(HORIZONS) and age_s >= HORIZONS[w["h"]][1]:
+            name = HORIZONS[w["h"]][0]
+            w["h"] += 1
+            self.w["outcomes"].add({"ts_ms": now_ms, "mint": mint, "start_ms": w["start_ms"], "horizon": name,
+                                    "progress": round(cv["progress"], 4) if cv else None, "complete": cv["complete"] if cv else None,
+                                    "mcap_sol": cv["mcap_sol"] if cv else None, "max_progress": round(w["max_p"], 4),
+                                    "max_mcap_sol": w["max_mc"] or None, "max_ms": w["max_ms"], "complete_ms": w["complete_ms"],
+                                    "n_reads": w["n"], "status": "ok" if cv else "missing"})
+            self.st["outcome_rows"] += 1
+
     @staticmethod
     def members_curve(mint, hot):
         for _k, mem, _n, _f in hot:
@@ -377,6 +444,7 @@ class Meme:
         self.poll_starts()
         self.images()
         self.clusters()
+        self.outcomes()
         self.dex()
         now = self.clock()
         if now - self.last["flush"] >= self.a.flush_s:
@@ -403,6 +471,15 @@ class Meme:
         prune_days(self.out / "meme_tokens", self.a.keep_days, now)
         prune_days(self.out / "meme_clusters", self.a.keep_days, now)
         prune_days(self.out / "dex_events", self.a.keep_days, now)
+        prune_days(self.out / "meme_outcomes", self.a.keep_days, now)
+        try:
+            self.out.mkdir(parents=True, exist_ok=True)
+            tmp = self.watch_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.watch), encoding="utf-8")
+            os.replace(tmp, self.watch_path)
+        except OSError as e:
+            self.st["errors"] += 1
+            print(f"meme_collector: zapis sledzenia: {e}", flush=True)
         if self.summary_dir:
             write_summary(self.summary_dir, "meme", {**self.st, "pending_img": len(self.pending), "hot": self.hot[:20],
                                                      "dex_last": list(self.dex_last)[:20], "disk": disk_usage(self.out)})
@@ -421,6 +498,17 @@ class Meme:
                 self.st["errors"] += 1
                 print(f"meme_collector: {type(e).__name__}: {e}", flush=True)
             self.sleep(self.a.interval)
+
+
+def decode_curve(acc):
+    """Konto krzywej pump.fun -> postep, complete i kapitalizacja (w walucie krzywej, zwykle SOL) z rezerw wirtualnych."""
+    p = decode_progress(acc)
+    if not p:
+        return None
+    raw = base64.b64decode(acc["data"][0])
+    vt, vs = int.from_bytes(raw[8:16], "little"), int.from_bytes(raw[16:24], "little")
+    p["mcap_sol"] = round(vs / 1e9 / (vt / 1e6) * 1e9, 3) if vt else None
+    return p
 
 
 def decode_progress(acc):
@@ -452,6 +540,9 @@ def parser():
     ap.add_argument("--hot-max", type=int, default=50)
     ap.add_argument("--max-curves", type=int, default=300)
     ap.add_argument("--curve-every", type=float, default=60.0)
+    ap.add_argument("--outcome-every", type=float, default=60.0, help="co ile s sprawdzac, ktore krzywe odczytac")
+    ap.add_argument("--outcome-sample-s", type=float, default=300.0, help="odczyt zywych monet co tyle s (pierwsza godzina)")
+    ap.add_argument("--outcome-alive", type=float, default=0.1, help="po 1 h probkujemy dalej tylko monety z postepem >= tyle")
     ap.add_argument("--dex-every", type=float, default=60.0, help="co ile s 5 list DexScreener (limit 60 zapytan/min)")
     ap.add_argument("--keep-days", type=int, default=60)
     return ap
