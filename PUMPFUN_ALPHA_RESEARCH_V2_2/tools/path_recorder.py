@@ -29,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from tools.hold_bot import log  # noqa: E402
 from tools.live_exec import WSOL, Executor  # noqa: E402
 
-BOTS = ("livepart", "realpaper", "realpaper2", "realpaper3", "realhub", "realpump", "reallate", "real2min", "v3sim", "v3sim2", "v3sim50", "curvesim", "curve98")
+BOTS = ("livepart", "realpaper", "realpaper2", "realpaper3", "realhub", "realpump", "reallate", "real2min", "v3sim", "v3sim2", "v3sim50", "curvesim", "curve98", "curve99")
 SOL_PREFIX = "solana"
 LAMPORTS = 10 ** 9
 EARLY_S = 1800

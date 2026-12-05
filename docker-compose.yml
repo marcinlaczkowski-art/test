@@ -21,6 +21,7 @@
 # - signalhub + realhub (OFF since 4.12): shared signal list and a realpaper copy on it - tools/signal_hub.py, --hub-file.
 # - curvesim (OFF since 5.12 - API load / losses; code kept): bonding-curve simulation - entries when a pump.fun curve crosses 30/45/60/70 SOL.
 # - curve98: the same bonding-curve simulation, entry when the curve crosses 98% progress (just before migration).
+# - curve99: entry at 99% progress; Z = sell after migration (LP burned) at the first profit; M and B for comparison.
 # - recorder: research data (all migrations + launch sample, full tapes with wallets; second tape up to 2.5 h after migration).
 # - pathrec: bot decisions + Jupiter executable prices of assessed coins + daily export pack (/live/export/).
 # - pricestream: per-second prices of watched Solana coins from a Solana node (push, no polling) + tick recording for replay.
@@ -222,6 +223,24 @@ services:
       context: .
       dockerfile: Dockerfile.paper
     command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/curve_bot.py", "--dir", "/data/paper", "--name", "curve98", "--progress-entry", "98", "--all-quotes", "--launchlab"]
+    restart: unless-stopped
+    environment:
+      - PF_BASE=http://pfproxy:8095
+      - SOLANA_RPC=${SOLANA_RPC:-}
+      - JUP_API_KEY=${JUP_API_KEY:-}
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 192m
+    cpus: 0.3
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  curve99:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ALPHA_RESEARCH_V2_2/tools/curve_bot.py", "--dir", "/data/paper", "--name", "curve99", "--progress-entry", "99", "--exits", "ZMB", "--all-quotes", "--launchlab"]
     restart: unless-stopped
     environment:
       - PF_BASE=http://pfproxy:8095
