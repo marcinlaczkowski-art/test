@@ -87,6 +87,18 @@
 </div>
 
 <div class="panel">
+  <h3 style="margin-top:0">Memy — kopie startów pump.fun i DexScreener (mlmeme)</h3>
+  <div class="sub">Gdy mem zaczyna krążyć, w ciągu minut powstaje wiele monet z tym samym tickerem, nazwą albo obrazkiem.
+    Liczymy takie kopie (tylko wcześniejsze starty — bez zaglądania w przyszłość) i sprawdzamy, która kopia prowadzi na krzywej.
+    Z DexScreenera: nowe profile, płatne boosty, przejęcia przez społeczność (CTO) i reklamy. Tylko zbieranie danych, bez sygnałów kupna.</div>
+  <div class="kpis" id="meme"></div>
+  <h3>Gorące grupy (≥ 3 kopie w 30 min)</h3>
+  <div class="wrap"><table id="memeHot"></table></div>
+  <h3>Ostatnie wpisy DexScreener (Solana)</h3>
+  <div class="wrap"><table id="memeDex"></table></div>
+</div>
+
+<div class="panel">
   <h3 style="margin-top:0">Metadane i social (mlsocial)</h3>
   <div class="kpis" id="social"></div>
 </div>
@@ -106,10 +118,10 @@ async function get(name) {
   catch (e) { return null; }
 }
 async function load() {
-  const [L, M, S] = await Promise.all([get('live'), get('market'), get('social')]);
+  const [L, M, S, E] = await Promise.all([get('live'), get('market'), get('social'), get('meme')]);
   document.getElementById('clock').textContent = new Date().toLocaleString('pl-PL');
   const on = x => x && Date.now() / 1000 - x.updated < 900;
-  document.getElementById('st1').innerHTML = [['transakcje', L], ['listy', M], ['metadane', S]]
+  document.getElementById('st1').innerHTML = [['transakcje', L], ['listy', M], ['memy', E], ['metadane', S]]
     .map(([n, x]) => `${n}: ${on(x) ? '<span class="pos">działa</span>' : x ? '<span class="warn">brak odczytu</span>' : '<span class="mut">nie uruchomione</span>'}`).join(' · ');
   if (L) {
     document.getElementById('live').innerHTML = [
@@ -128,6 +140,25 @@ async function load() {
     document.getElementById('pop').innerHTML = '<tr><th>Kiedy</th><th>Moneta</th></tr>' + (M.popular_last || []).map(p =>
       `<tr><td>${new Date(p.ts * 1000).toLocaleString('pl-PL')}</td><td><a href="https://pump.fun/coin/${esc(p.mint)}" target="_blank" rel="noopener">${esc(p.mint)}</a></td></tr>`).join('');
   }
+  if (E) {
+    const KIND = { sym: 'ticker', name: 'nazwa', img: 'obrazek' };
+    const FEED = { profile: 'profil', boost: 'boost', boost_top: 'top boost', cto: 'przejęcie (CTO)', ad: 'reklama' };
+    document.getElementById('meme').innerHTML = [
+      kpi('Starty odebrane', fmt(E.tokens)), kpi('Obrazki (skrót)', fmt(E.img_ok)), kpi('Obrazki — brak', fmt((E.img_fail || 0) + (E.img_dropped || 0))),
+      kpi('Kolejka obrazków', fmt(E.pending_img)), kpi('Gorące grupy teraz', fmt((E.hot || []).length)), kpi('Wpisy DexScreener', fmt(E.dex_new)),
+      kpi('Błędy', fmt((E.errors || 0) + (E.feed_errors || 0))), kpi('Odczyt', ago(E.updated))].join('');
+    document.getElementById('memeHot').innerHTML = '<tr><th>Rodzaj</th><th>Grupa</th><th>5 min</th><th>30 min</th><th>60 min</th><th>Razem (24 h)</th><th>Pierwsza kopia</th><th>Prowadzi</th><th>Postęp krzywej</th><th>Zmigrowane</th></tr>' +
+      ((E.hot || []).map(h => `<tr><td>${KIND[h.kind] || esc(h.kind)}</td><td>${esc(h.label || h.key)}</td><td>${h.n_5m}</td><td><b>${h.n_30m}</b></td><td>${h.n_60m}</td><td>${h.n_total}</td>` +
+        `<td>${h.first_ms ? new Date(h.first_ms).toLocaleTimeString('pl-PL') : '—'}</td>` +
+        `<td>${h.leader_mint ? `<a href="https://pump.fun/coin/${esc(h.leader_mint)}" target="_blank" rel="noopener">${esc(h.leader_symbol || h.leader_mint.slice(0, 6))}</a>` : '—'}</td>` +
+        `<td>${h.leader_progress != null ? fmt(h.leader_progress * 100, 1) + '%' : '—'}</td><td>${h.n_complete} / ${h.n_read}</td></tr>`).join('') || '<tr><td colspan="10" class="mut">brak</td></tr>');
+    document.getElementById('memeDex').innerHTML = '<tr><th>Kiedy</th><th>Lista</th><th>Moneta</th><th>Kwota / wyświetlenia</th><th>Start widziany</th></tr>' +
+      ((E.dex_last || []).map(d => `<tr><td>${new Date(d.recv_ms).toLocaleTimeString('pl-PL')}</td><td>${FEED[d.feed] || esc(d.feed)}</td>` +
+        `<td><a href="https://dexscreener.com/solana/${esc(d.mint)}" target="_blank" rel="noopener">${esc(d.mint.slice(0, 6))}…${d.pump ? ' <span class="mut">pump</span>' : ''}</a></td>` +
+        `<td>${d.total_amount != null ? fmt(d.total_amount) : d.impressions != null ? fmt(d.impressions) + ' wyśw.' : '—'}</td><td>${d.seen_start ? 'tak' : '—'}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">brak</td></tr>');
+  } else {
+    document.getElementById('meme').innerHTML = '<div class="mut">Nie uruchomione.</div>';
+  }
   if (S) {
     document.getElementById('social').innerHTML = [
       kpi('Metadane OK', fmt(S.meta_ok)), kpi('Metadane — błąd', fmt(S.meta_fail)), kpi('Pominięte (zaległe)', fmt(S.skipped_old)),
@@ -135,7 +166,7 @@ async function load() {
   } else {
     document.getElementById('social').innerHTML = '<div class="mut">Nie uruchomione (startuje razem z transakcjami z węzła).</div>';
   }
-  const disk = Object.assign({}, (L || {}).disk, (M || {}).disk);
+  const disk = Object.assign({}, (L || {}).disk, (M || {}).disk, (E || {}).disk);
   document.getElementById('disk').innerHTML = '<tr><th>Tabela</th><th>Dni</th><th>Pliki</th><th>MB</th></tr>' +
     Object.entries(disk).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.days}</td><td>${fmt(v.files)}</td><td>${fmt(v.mb, 1)}</td></tr>`).join('');
 }

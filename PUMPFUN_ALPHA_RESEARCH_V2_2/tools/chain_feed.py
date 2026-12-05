@@ -89,6 +89,7 @@ class Feed:
         self.sol_usd = 0.0
         self.reseed_s = 900.0  # ponowne pobranie historii (kontrola zgodnosci) - rzadko, zeby nie obciazac pump.fun
         self.recent = collections.deque(maxlen=200)
+        self.new_tokens = collections.deque(maxlen=20000)  # starty z PumpPortal (subscribeNewToken): nazwa, ticker, uri - dla mlmeme
         self.migrations = collections.deque(maxlen=500)  # migracje z PumpPortal: {"mint", "ts", "sig"} - dla Bota V3 (okno 2-8 s)  # ostatnie porownania z API (1 = zgodna) - o zaufaniu decyduje biezaca zgodnosc
         self.st = {"requests": 0, "served": 0, "seeded": 0, "events": 0, "trades": 0, "unknown_pool": 0, "migrations": 0,
                    "reconnects": 0, "match_ok": 0, "match_n": 0, "mismatch_by": {}, "mismatch": [], "since": int(clock())}
@@ -322,12 +323,21 @@ class Feed:
             try:
                 ws = WS(PUMPPORTAL)
                 ws.send({"method": "subscribeMigration"})
+                ws.send({"method": "subscribeNewToken"})  # to samo polaczenie (PumpPortal: jedno polaczenie na klienta)
                 while not (stop and stop.is_set()):
                     m = ws.recv(1.0)
                     if not m:
                         continue
                     j = json.loads(m)
                     mint = j.get("mint")
+                    if mint and j.get("txType") == "create":  # start (ma tez pole pool = "pump" - to nie migracja)
+                        self.st["new_tokens"] = self.st.get("new_tokens", 0) + 1
+                        with self.lock:
+                            self.new_tokens.append({"mint": mint, "ts": round(self.clock(), 3), "name": j.get("name"), "symbol": j.get("symbol"),
+                                                    "uri": j.get("uri"), "creator": j.get("traderPublicKey"), "curve": j.get("bondingCurveKey"),
+                                                    "sol": j.get("solAmount"), "mcap_sol": j.get("marketCapSol"), "pool": j.get("pool"),
+                                                    "sig": j.get("signature")})
+                        continue
                     if mint and j.get("txType") == "migrate" or (mint and j.get("pool")):
                         self.st["migrations"] += 1
                         self.ensure(mint, until=self.clock() + self.mig_s)
@@ -362,6 +372,13 @@ def handler(feed):
                     since = 0.0
                 with feed.lock:
                     code, obj = 200, {"migrations": [m for m in feed.migrations if m["ts"] > since]}
+            elif u.path == "/new_tokens":
+                try:
+                    since = float(dict(urllib.parse.parse_qsl(u.query)).get("since", 0))
+                except ValueError:
+                    since = 0.0
+                with feed.lock:
+                    code, obj = 200, {"tokens": [t for t in feed.new_tokens if t["ts"] > since][:5000]}
             elif len(parts) == 3 and parts[0] == "trades" and parts[1] == CHAIN:
                 q = dict(urllib.parse.parse_qsl(u.query))
                 try:

@@ -382,6 +382,24 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
+  # mlmeme: sygnaly memow - kopie startow pump.fun (ten sam ticker / nazwa / obrazek, z chainfeed /new_tokens), postep krzywej
+  # goracych grup (RPC, ok. 1 zapytanie/min) i listy DexScreener (profile, boosty, CTO, reklamy). Tylko zapis danych.
+  mlmeme:
+    build:
+      context: .
+      dockerfile: Dockerfile.paper
+    command: ["python", "PUMPFUN_ML/src/data/meme_collector.py", "--out", "/data/ml", "--summary-dir", "/data/paper", "--feed", "http://chainfeed:8096"]
+    restart: unless-stopped
+    environment:
+      - SOLANA_RPC=${SOLANA_RPC:-}
+    volumes:
+      - /opt/pumpfun-data:/data
+    mem_limit: 192m
+    cpus: 0.3
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
   # mlcollect: kazda transakcja i start na krzywej pump.fun (Helius logsSubscribe na programie). Profil "ml" - wlaczany dopiero po
   # pomiarze strumienia (diag: mlprobe), bo caly program to duzy strumien danych z wezla.
   mlcollect:
