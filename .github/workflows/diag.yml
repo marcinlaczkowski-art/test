@@ -92,7 +92,7 @@ jobs:
               done ;;
             findmint)  # tylko odczyt: co boty widzialy dla monety
               [ -n "$MINT" ] || { echo "brak mint"; exit 1; }
-              for f in $(ls -d /opt/pumpfun-data/paper/research/paths/*/ | tail -2); do ls -la "$f"; grep -h "$MINT" "$f"decisions.jsonl* || sudo -n grep -h "$MINT" "$f"decisions.jsonl*; done 2>&1 | grep -v '"eval"' | cut -c1-500 | head -80 ;;
+              for f in $(ls -d /opt/pumpfun-data/paper/research/paths/*/ | tail -2); do grep -h "$MINT" "$f"decisions.jsonl </dev/null; done 2>&1 | grep -v '"eval"' | cut -c1-500 | head -80 ;;
             helius_probe)
               docker exec -i pumpfun-v3sim2-1 python - < ops/diag/helius_probe.py ;;
           esac
