@@ -143,12 +143,20 @@ def main():
     ap.add_argument("--rpc", default="https://solana-rpc.publicnode.com")
     ap.add_argument("--tx", type=int, default=80, help="ile ostatnich udanych transakcji czytac na portfel")
     ap.add_argument("--rps", type=float, default=4.0)
+    ap.add_argument("--all", action="store_true", help="sprawdz wszystkie od nowa")
     a = ap.parse_args()
     src = json.load(open(a.wallets, encoding="utf-8"))
     rpc, now, res = Rpc(a.rpc, a.rps), time.time(), []
+    try:  # juz sprawdzone portfele zostawiamy (dopisujemy tylko nowe), chyba ze --all
+        old = {} if a.all else {v["wallet"]: v for v in json.load(open(a.out, encoding="utf-8"))["results"]}
+    except (OSError, ValueError, KeyError):
+        old = {}
     for i, w in enumerate(src["wallets"]):
+        if w["address"] in old:
+            res.append({**old[w["address"]], "label": w.get("label"), "sources": w.get("sources")})
+            continue
         v = verify(rpc, w["address"], a.tx)
-        v.update(label=w.get("label"), sources=w.get("sources"), verdict=verdict(v, now))
+        v.update(label=w.get("label"), sources=w.get("sources"), verdict=verdict(v, now), checked_at=int(now))
         res.append(v)
         print(f"{i + 1}/{len(src['wallets'])} {w.get('label')}: {v['verdict']} | zamkn. {v.get('closed')} wynik {v.get('realized_sol')} SOL "
               f"trafn. {v.get('win_rate')} tx/d {v.get('tx_per_day')} pump {v.get('pump_share')}", flush=True)

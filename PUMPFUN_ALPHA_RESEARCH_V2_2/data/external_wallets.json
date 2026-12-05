@@ -1,6 +1,6 @@
 {
  "found_at": "2026-12-05",
- "note": "Portfele polecane publicznie (rankingi KOL, boty kopiujace). Adresy z linkow stron; wyniki ze stron nie sa weryfikacja.",
+ "note": "Portfele polecane publicznie (rankingi KOL, boty kopiujace). Adresy z linkow stron; wyniki ze stron nie sa weryfikacja. 5.12: dopisane top 25 tabeli wynikow pump.fun (dzien/tydzien/miesiac) i kolscan (tydzien/miesiac).",
  "wallets": [
   {
    "address": "ApRnQN2HkbCn7W2WWiT2FEKvuKJp9LugRyAE1a9Hdz1",
@@ -9,6 +9,14 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #1 (zakladka dzienna), +335.40 SOL"
+    },
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #2: 326 SOL (zrealizowany 326, niezrealizowany 0)"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #11: +173.24 SOL"
     }
    ]
   },
@@ -29,6 +37,10 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #3 (zakladka dzienna), +108.81 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #7: +919.37 SOL"
     }
    ]
   },
@@ -39,6 +51,10 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #4 (zakladka dzienna), +106.11 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #25: +84.28 SOL"
     }
    ]
   },
@@ -49,6 +65,14 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #5 (zakladka dzienna), +97.48 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #3: +488.97 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #12: +523.79 SOL"
     }
    ]
   },
@@ -59,6 +83,10 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #6 (zakladka dzienna), +88.59 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #10: +184.4 SOL"
     }
    ]
   },
@@ -69,6 +97,22 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #7 (zakladka dzienna), +72.88 SOL"
+    },
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #20: 435 SOL (zrealizowany 429, niezrealizowany 6)"
+    },
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #5: 2143 SOL (zrealizowany 2138, niezrealizowany 5)"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #6: +360.89 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #2: +1615.79 SOL"
     }
    ]
   },
@@ -89,6 +133,10 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #9 (zakladka dzienna), +65.20 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #23: +299.04 SOL"
     }
    ]
   },
@@ -123,6 +171,14 @@
     {
      "url": "https://madeonsol.com/kol-tracker",
      "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #16: +125.42 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #10: +594.48 SOL"
     }
    ]
   },
@@ -143,6 +199,10 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #14 (zakladka dzienna), +35.04 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #12: +160.58 SOL"
     }
    ]
   },
@@ -153,6 +213,14 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #15 (zakladka dzienna), +33.84 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #19: +109.16 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #16: +401.08 SOL"
     }
    ]
   },
@@ -193,6 +261,10 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #19 (zakladka dzienna), +29.43 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #24: +85.34 SOL"
     }
    ]
   },
@@ -213,6 +285,18 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #21 (zakladka dzienna), +22.62 SOL"
+    },
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #6: 2142 SOL (zrealizowany 2113, niezrealizowany 29)"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #13: +141.26 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #1: +1626.42 SOL"
     }
    ]
   },
@@ -237,6 +321,14 @@
     {
      "url": "https://madeonsol.com/kol-tracker",
      "note": "madeonsol KOL tracker (lista KOL, bez wynikow)"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #23: +91.09 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #20: +326.6 SOL"
     }
    ]
   },
@@ -287,6 +379,18 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #28 (zakladka dzienna), +14.72 SOL"
+    },
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #10: 1907 SOL (zrealizowany 1875, niezrealizowany 32)"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #21: +98.72 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #4: +1415.16 SOL"
     }
    ]
   },
@@ -327,6 +431,14 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #32 (zakladka dzienna), +13.73 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #17: +111.86 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #11: +591.14 SOL"
     }
    ]
   },
@@ -357,6 +469,10 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #35 (zakladka dzienna), +12.26 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #22: +96.29 SOL"
     }
    ]
   },
@@ -397,6 +513,10 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #39 (zakladka dzienna), +9.93 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #14: +431.59 SOL"
     }
    ]
   },
@@ -407,6 +527,14 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #40 (zakladka dzienna), +9.13 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #9: +208.59 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #15: +406.0 SOL"
     }
    ]
   },
@@ -457,6 +585,10 @@
     {
      "url": "https://kolscan.io/leaderboard",
      "note": "kolscan ranking #45 (zakladka dzienna), +6.59 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #22: +319.88 SOL"
     }
    ]
   },
@@ -637,6 +769,848 @@
     {
      "url": "https://raw.githubusercontent.com/keidev-sol/Pumpfun-Copy-Trading-Bot/main/data.json",
      "note": "jedyny wpis w data.json bota kopiujacego (cel nieopisany)"
+    }
+   ]
+  },
+  {
+   "address": "6hcX7fVMzeRpW3d7XhFsxYw2CuePfgSMmouZxSiNLj1U",
+   "label": "6hcX7f",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #1: 426 SOL (zrealizowany 0, niezrealizowany 426)"
+    }
+   ]
+  },
+  {
+   "address": "FJfUxf6diCUj9ky2ksA4DLQgbGRWGaYJcgZ2Yrd72xTq",
+   "label": "FJfUxf",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #3: 282 SOL (zrealizowany -16, niezrealizowany 298)"
+    },
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #22: 419 SOL (zrealizowany 105, niezrealizowany 314)"
+    }
+   ]
+  },
+  {
+   "address": "4xbeoxDPTUeiaAvt5afxNtLHPYqUW7Xb3X4sK8sMvCqQ",
+   "label": "4xbeox",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #4: 265 SOL (zrealizowany 231, niezrealizowany 34)"
+    },
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #25: 389 SOL (zrealizowany 354, niezrealizowany 35)"
+    }
+   ]
+  },
+  {
+   "address": "FH8xnCwgoQgk3nXuePEdxYB5SZDTWSZav27smVcHjN1q",
+   "label": "FH8xnC",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #5: 218 SOL (zrealizowany -52, niezrealizowany 270)"
+    }
+   ]
+  },
+  {
+   "address": "Aes9YfCTTk5r4rK7zTeHogdxTZwkV5pDJW8K5BJX2irC",
+   "label": "Aes9Yf",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #6: 171 SOL (zrealizowany -8, niezrealizowany 179)"
+    }
+   ]
+  },
+  {
+   "address": "7iRo63BzGA3BoXyNhrhR3WNzBzRN1WP4bDik4Q5t9fDR",
+   "label": "7iRo63",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #7: 163 SOL (zrealizowany -6, niezrealizowany 170)"
+    }
+   ]
+  },
+  {
+   "address": "8NVkytV1CtoNBXGFtwXwh4KQdbgVcA6hFmym1gMuRHru",
+   "label": "8NVkyt",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #8: 159 SOL (zrealizowany 159, niezrealizowany 0)"
+    }
+   ]
+  },
+  {
+   "address": "8bWe7V8J5fyizory2irysXCSaDUg6ytcWwpvpe8iY1Yt",
+   "label": "8bWe7V",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #9: 148 SOL (zrealizowany -52, niezrealizowany 200)"
+    }
+   ]
+  },
+  {
+   "address": "J6ZhTV2x43ngbngoi7nHMVqznuJ8rJbPgW4QDVJptZrQ",
+   "label": "J6ZhTV",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #10: 147 SOL (zrealizowany 147, niezrealizowany 0)"
+    }
+   ]
+  },
+  {
+   "address": "5vg7he5HibvsAW86wfiuP6jw7VwKmUAnP6P93mVCdpJu",
+   "label": "5vg7he",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #11: 144 SOL (zrealizowany 144, niezrealizowany 0)"
+    }
+   ]
+  },
+  {
+   "address": "985sqazousgFWXYTMnoLHBsdUfWJfHoCcPCYhkYBhVdZ",
+   "label": "985sqa",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #12: 137 SOL (zrealizowany 137, niezrealizowany 0)"
+    }
+   ]
+  },
+  {
+   "address": "8Rmbtyp628qL4stB4H5SdXX5NjS7ysvX8cjf4BaWN92d",
+   "label": "8Rmbty",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #13: 134 SOL (zrealizowany 0, niezrealizowany 134)"
+    }
+   ]
+  },
+  {
+   "address": "AdSbk6TK6yNNzTrJ9JY29GZ3hnZBo933JX15ZJ8EqdTD",
+   "label": "AdSbk6",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #14: 124 SOL (zrealizowany -7, niezrealizowany 130)"
+    }
+   ]
+  },
+  {
+   "address": "8ZN71XTdVo8yRovnGLmNgW3Tgniw6A4J3JGLvPD686FP",
+   "label": "8ZN71X",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #15: 114 SOL (zrealizowany 114, niezrealizowany 0)"
+    },
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #8: 721 SOL (zrealizowany 721, niezrealizowany 0)"
+    },
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #4: 2583 SOL (zrealizowany 2583, niezrealizowany 0)"
+    }
+   ]
+  },
+  {
+   "address": "6rTxozVUs4RUhdTgLa8d5Hhm27HQdsdW4xWxtF4h9tW5",
+   "label": "6rTxoz",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #16: 103 SOL (zrealizowany -3, niezrealizowany 107)"
+    }
+   ]
+  },
+  {
+   "address": "GQ7os7QBBFMnMi9JRQeqrLehAGLKrqzWnPHLTByo3t6s",
+   "label": "GQ7os7",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #17: 100 SOL (zrealizowany 100, niezrealizowany 0)"
+    }
+   ]
+  },
+  {
+   "address": "FjGr8LrceBxCP5cjno9z1PRHVV1JwzsqWo2ocTZBRh1R",
+   "label": "FjGr8L",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #18: 93 SOL (zrealizowany 0, niezrealizowany 93)"
+    }
+   ]
+  },
+  {
+   "address": "3TrezHRLuD1Whxcuhr89TZueQo2wtvHxcKDizqEDgkLD",
+   "label": "3TrezH",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #19: 93 SOL (zrealizowany 85, niezrealizowany 8)"
+    }
+   ]
+  },
+  {
+   "address": "9BvPQTeipmg7UZvBtknQkadPdgZ5ekyWVPg1LrSbTYP8",
+   "label": "9BvPQT",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #20: 92 SOL (zrealizowany 84, niezrealizowany 8)"
+    }
+   ]
+  },
+  {
+   "address": "FM1YCKED2KaqB8Uat8aB1nsffR1vezr7s6FAEieXJgke",
+   "label": "FM1YCK",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #21: 85 SOL (zrealizowany 97, niezrealizowany -12)"
+    }
+   ]
+  },
+  {
+   "address": "7gAKiGycmoSKtKWwVeSwqWxfmf9qVUtiyXKi6amTRTM6",
+   "label": "7gAKiG",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #22: 83 SOL (zrealizowany -4, niezrealizowany 86)"
+    }
+   ]
+  },
+  {
+   "address": "7rub7XPEpg2rZceWNmFsBkhijXuFHCyR9QWq3fEyK8mm",
+   "label": "7rub7X",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #23: 79 SOL (zrealizowany -3, niezrealizowany 82)"
+    }
+   ]
+  },
+  {
+   "address": "BTUTSZiiGRUHrLEkNxNt917P7MHSA2eZWgTpErinDjbH",
+   "label": "BTUTSZ",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #24: 78 SOL (zrealizowany 78, niezrealizowany 0)"
+    }
+   ]
+  },
+  {
+   "address": "4ceopHPgw9wATNvAMnDdekQoLtRxs4ELvq4FAdMA8UQq",
+   "label": "4ceopH",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow daily #25: 76 SOL (zrealizowany 60, niezrealizowany 16)"
+    }
+   ]
+  },
+  {
+   "address": "4UrFSCrGxgoCtCUBAEZq7ZmPK3Pczkxx7PwYnkBMi1KR",
+   "label": "4UrFSC",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #1: 2231 SOL (zrealizowany -64, niezrealizowany 2295)"
+    }
+   ]
+  },
+  {
+   "address": "Bmi9zf27MNN5pjCtyv2Y15TDQoYgcbcmPTxvEoQ6UwWs",
+   "label": "Bmi9zf",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #2: 2072 SOL (zrealizowany 40, niezrealizowany 2031)"
+    }
+   ]
+  },
+  {
+   "address": "49MHZz9c1mE1ePTcLxBWPjf7KKzt3Ntd25JnspKvV8vL",
+   "label": "49MHZz",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #3: 1295 SOL (zrealizowany 0, niezrealizowany 1295)"
+    }
+   ]
+  },
+  {
+   "address": "95TWoKkvv2z85EXBzd2z6NwbxH2f54AvwuCA9x3NoKep",
+   "label": "Killua",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #4: 1198 SOL (zrealizowany -55, niezrealizowany 1253)"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #2: +1317.73 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #3: +1576.63 SOL"
+    }
+   ]
+  },
+  {
+   "address": "GNK5wwYHzBUUpJPzPbZJ8owZVgEy6pmtfkd2QwM27PG6",
+   "label": "GNK5ww",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #5: 1032 SOL (zrealizowany 988, niezrealizowany 44)"
+    }
+   ]
+  },
+  {
+   "address": "EjhX8RakDRQzxg8YHAPDvVNPp2eog8bWX26KDmhivBhf",
+   "label": "EjhX8R",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #6: 854 SOL (zrealizowany 69, niezrealizowany 785)"
+    }
+   ]
+  },
+  {
+   "address": "3ctCh8gMEGJyMJ4LJVE4ba4TJhxsz66XojUUBRdVc7Lu",
+   "label": "3ctCh8",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #7: 831 SOL (zrealizowany 60, niezrealizowany 771)"
+    }
+   ]
+  },
+  {
+   "address": "8GHk7X8oCAkNco5eXiGFCzS2wV91UiX2roiCQmHpUJYM",
+   "label": "8GHk7X",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #9: 696 SOL (zrealizowany 696, niezrealizowany 0)"
+    }
+   ]
+  },
+  {
+   "address": "834ZWiqnaK9Byucxq2yWRK59qwjtUvP4pjYK2Zj1SZjS",
+   "label": "834ZWi",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #10: 682 SOL (zrealizowany -64, niezrealizowany 746)"
+    }
+   ]
+  },
+  {
+   "address": "AV7PjXHL5JXZ1YoYRoN9Dsstg1x2UciBupMCXcJP8gUz",
+   "label": "AV7PjX",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #11: 656 SOL (zrealizowany 656, niezrealizowany 0)"
+    },
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #13: 1764 SOL (zrealizowany 1764, niezrealizowany 0)"
+    }
+   ]
+  },
+  {
+   "address": "2NA3p8Dvo8qWzYyJ7rwTaVZD66EH2eq2NSyFCScsbhHW",
+   "label": "2NA3p8",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #12: 621 SOL (zrealizowany 619, niezrealizowany 2)"
+    }
+   ]
+  },
+  {
+   "address": "2QefNUdC4y6MBMbu7VDPaR8G7bwEaF9g9nfd7GvBkNm2",
+   "label": "2QefNU",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #13: 615 SOL (zrealizowany 0, niezrealizowany 615)"
+    }
+   ]
+  },
+  {
+   "address": "4hSXPtxZgXFpo6Vxq9yqxNjcBoqWN3VoaPJWonUtupzD",
+   "label": "4hSXPt",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #14: 596 SOL (zrealizowany -133, niezrealizowany 729)"
+    }
+   ]
+  },
+  {
+   "address": "GeUnv1jmtviRbR7Gu1JnXSGkUMUgFVBHuEVQVpTaUX1W",
+   "label": "GeUnv1",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #15: 588 SOL (zrealizowany 563, niezrealizowany 25)"
+    },
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #7: 2133 SOL (zrealizowany 2108, niezrealizowany 25)"
+    }
+   ]
+  },
+  {
+   "address": "ZK9wkZYz5fk8XyqZPEV87V2tDz1B8HWAd6M4P1DT1dT",
+   "label": "ZK9wkZ",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #16: 555 SOL (zrealizowany 543, niezrealizowany 12)"
+    }
+   ]
+  },
+  {
+   "address": "8FmXRd19jE9FEsE6PD4s39cBYRcTn3gvCTHDt1tfzp8w",
+   "label": "8FmXRd",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #17: 538 SOL (zrealizowany 9, niezrealizowany 529)"
+    }
+   ]
+  },
+  {
+   "address": "4n6XhGZV4itbUwg6yU7xWTqmtH3mzAuQBBD7KK8LFn5s",
+   "label": "4n6XhG",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #18: 493 SOL (zrealizowany 493, niezrealizowany 0)"
+    }
+   ]
+  },
+  {
+   "address": "7r7ehzyhwDYbffC3dDxpwb6Si1mf1K9g6XcaiBJZb3ne",
+   "label": "7r7ehz",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #19: 480 SOL (zrealizowany 279, niezrealizowany 200)"
+    }
+   ]
+  },
+  {
+   "address": "FniZYxox48b6FPfJC9XZVAdVT3fQ6dUiXzQ5ZBjUCyz6",
+   "label": "FniZYx",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #21: 424 SOL (zrealizowany -214, niezrealizowany 639)"
+    }
+   ]
+  },
+  {
+   "address": "4pDvrvbiv9znnUdZ6MuBMq72693Fzr76P97kVpphmyBJ",
+   "label": "4pDvrv",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #23: 399 SOL (zrealizowany 196, niezrealizowany 203)"
+    }
+   ]
+  },
+  {
+   "address": "F34Pd6DgZKE6iRDe5CRLauHSaonkqxZHv9dSjsR7syJd",
+   "label": "F34Pd6",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow weekly #24: 390 SOL (zrealizowany 390, niezrealizowany 0)"
+    }
+   ]
+  },
+  {
+   "address": "23cKMyD5BLnSyy7riTCjgbNj4sTbPQrC1Ei69X6HuAea",
+   "label": "23cKMy",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #1: 4209 SOL (zrealizowany 4210, niezrealizowany -1)"
+    }
+   ]
+  },
+  {
+   "address": "BSWzqnWrir5s54Fa94GEwBi1CSAR1q6Nio9JGsPGFcy1",
+   "label": "BSWzqn",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #2: 3251 SOL (zrealizowany 3256, niezrealizowany -5)"
+    }
+   ]
+  },
+  {
+   "address": "DADDY96nGXz3unXJhBzWRFgmB5kwGkEi6e7VEodneZoy",
+   "label": "DADDY9",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #3: 2919 SOL (zrealizowany 2891, niezrealizowany 28)"
+    }
+   ]
+  },
+  {
+   "address": "D9gQ6RhKEpnobPBUdWY5bPQt2p3zGk3iVz6ChpUi2ArA",
+   "label": "D9gQ6R",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #8: 2103 SOL (zrealizowany 2104, niezrealizowany -1)"
+    }
+   ]
+  },
+  {
+   "address": "E5KPzhc3NdWztE6qg1juWfZKTUHLdhD3efFCzBZUXWka",
+   "label": "E5KPzh",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #9: 1987 SOL (zrealizowany 1687, niezrealizowany 300)"
+    }
+   ]
+  },
+  {
+   "address": "3VUNtVtjjx5ckUojT7UocJ5fbuAJRsNUXNfTBnPte9vC",
+   "label": "3VUNtV",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #11: 1842 SOL (zrealizowany 1842, niezrealizowany 0)"
+    }
+   ]
+  },
+  {
+   "address": "81cyWDnEL5PoSEkdeHcbEwBvgCPTs3Lq4RXtrTC2FpS4",
+   "label": "81cyWD",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #12: 1775 SOL (zrealizowany 1956, niezrealizowany -181)"
+    }
+   ]
+  },
+  {
+   "address": "6DQAGJT7VZPVBsuG4kn3AvpyHCEi7B2RFFvMZdbqQqqP",
+   "label": "6DQAGJ",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #14: 1510 SOL (zrealizowany 2423, niezrealizowany -913)"
+    }
+   ]
+  },
+  {
+   "address": "EFmDSnRbFCHkUz3z9vVMahma725xe8zXoT1ru7ymwAgz",
+   "label": "EFmDSn",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #15: 1499 SOL (zrealizowany 1868, niezrealizowany -370)"
+    }
+   ]
+  },
+  {
+   "address": "Befk9anf2aVqSUtTMNjm1EQS6x6cnNryBn21g5wAKmt6",
+   "label": "Befk9a",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #16: 1453 SOL (zrealizowany 1483, niezrealizowany -29)"
+    }
+   ]
+  },
+  {
+   "address": "EH8g23C4YagFVWTie7znRPn5tEMXg3x2E5E4wFV9WcGN",
+   "label": "EH8g23",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #17: 1445 SOL (zrealizowany 1248, niezrealizowany 197)"
+    }
+   ]
+  },
+  {
+   "address": "4B84JPcX9D7VX2jmq9nMvGoSmL3GVaxUYCqnuo2ZiTVp",
+   "label": "4B84JP",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #18: 1401 SOL (zrealizowany 1234, niezrealizowany 168)"
+    }
+   ]
+  },
+  {
+   "address": "4EsYuWFZAt1PfNJq8Jr7monip43gNqrQ7k2Kne1npqJx",
+   "label": "4EsYuW",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #19: 1388 SOL (zrealizowany 1382, niezrealizowany 6)"
+    }
+   ]
+  },
+  {
+   "address": "4261EzsHGSwiFUS1g68bcykDBZZEWNBAj8WPhLJEeHuy",
+   "label": "4261Ez",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #20: 1329 SOL (zrealizowany 1318, niezrealizowany 11)"
+    }
+   ]
+  },
+  {
+   "address": "2ce9tZ9h6oeuMpgNbGejRTCP7J7xGPkoRY3rLPvHPb9b",
+   "label": "2ce9tZ",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #21: 1312 SOL (zrealizowany 1312, niezrealizowany -1)"
+    }
+   ]
+  },
+  {
+   "address": "CguBnF3RViub8x4QARUhiYdc1dBi8GGCbUshrkdWv3mF",
+   "label": "CguBnF",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #22: 1225 SOL (zrealizowany 1413, niezrealizowany -188)"
+    }
+   ]
+  },
+  {
+   "address": "7moqFjvm2MwAiMtCZoqYoTAPzRBxxMRT2ddyHThQuWjr",
+   "label": "7moqFj",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #23: 1219 SOL (zrealizowany 1219, niezrealizowany 0)"
+    }
+   ]
+  },
+  {
+   "address": "5dzH7gh5FjtrxUwtfBufJyTBA4fyCUGheZsdYQsE9vag",
+   "label": "Hermes",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #24: 1132 SOL (zrealizowany 1132, niezrealizowany 0)"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #8: +906.43 SOL"
+    }
+   ]
+  },
+  {
+   "address": "AhGqJVLtm7ij9SX4a7mCdiLaaWf7R31dTRvhjzYtUvfB",
+   "label": "AhGqJV",
+   "sources": [
+    {
+     "url": "https://pump.fun/leaderboard",
+     "note": "pump.fun tabela wynikow monthly #25: 1121 SOL (zrealizowany 1004, niezrealizowany 117)"
+    }
+   ]
+  },
+  {
+   "address": "5YRgrP3mjGzrzirYYN5HAQH19cTYREYwGxW6XRJQUzij",
+   "label": "slingoor",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #1: +3758.86 SOL"
+    }
+   ]
+  },
+  {
+   "address": "6HJetMbdHBuk3mLUainxAPpBpWzDgYbHGTS2TqDAUSX2",
+   "label": "LJC",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #4: +406.92 SOL"
+    }
+   ]
+  },
+  {
+   "address": "DNfuF1L62WWyW3pNakVkyGGFzVVhj4Yr52jSmdTyeBHm",
+   "label": "Gake",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #5: +394.01 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #19: +339.16 SOL"
+    }
+   ]
+  },
+  {
+   "address": "862TYSvRYoiHAK3F3WwTRYAfuGiQaGdxedN9AGvRGWo2",
+   "label": "Wugi",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #7: +245.1 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #5: +1122.46 SOL"
+    }
+   ]
+  },
+  {
+   "address": "BQVz7fQ1WsQmSTMY3umdPEPPTm1sdcBcX9sP7o6kPRmB",
+   "label": "Limfork.eth",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #8: +226.42 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #21: +325.98 SOL"
+    }
+   ]
+  },
+  {
+   "address": "2X4H5Y9C4Fy6Pf3wpq8Q4gMvLcWvfrrwDv2bdR8AAwQv",
+   "label": "Orange",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #14: +137.24 SOL"
+    }
+   ]
+  },
+  {
+   "address": "6S8GezkxYUfZy9JPtYnanbcZTMB87Wjt1qx3c6ELajKC",
+   "label": "Nyhrox",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #15: +129.32 SOL"
+    },
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #25: +263.27 SOL"
+    }
+   ]
+  },
+  {
+   "address": "PMJA8UQDyWTFw2Smhyp9jGA6aTaP7jKHR7BPudrgyYN",
+   "label": "chester",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #18: +110.06 SOL"
+    }
+   ]
+  },
+  {
+   "address": "DfMxre4cKmvogbLrPigxmibVTTQDuzjdXojWzjCXXhzj",
+   "label": "Euris",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan weekly #20: +102.27 SOL"
+    }
+   ]
+  },
+  {
+   "address": "JDd3hy3gQn2V982mi1zqhNqUw1GfV2UL6g76STojCJPN",
+   "label": "West",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #6: +942.71 SOL"
+    }
+   ]
+  },
+  {
+   "address": "J23qr98GjGJJqKq9CBEnyRhHbmkaVxtTJNNxKu597wsA",
+   "label": "gr3g",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #9: +733.29 SOL"
+    }
+   ]
+  },
+  {
+   "address": "DYAn4XpAkN5mhiXkRB7dGq4Jadnx6XYgu8L5b3WGhbrt",
+   "label": "The Doc",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #13: +469.21 SOL"
+    }
+   ]
+  },
+  {
+   "address": "sAdNbe1cKNMDqDsa4npB3TfL62T14uAo2MsUQfLvzLT",
+   "label": "Ethan Prosper",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #17: +392.77 SOL"
+    }
+   ]
+  },
+  {
+   "address": "B3wagQZiZU2hKa5pUCj6rrdhWsX3Q6WfTTnki9PjwzMh",
+   "label": "xander",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #18: +367.34 SOL"
+    }
+   ]
+  },
+  {
+   "address": "6FWhUybWmnjsQ933v2r6o7bhEG5yH9g9XsV7NVWKj5EW",
+   "label": "WheresLodo",
+   "sources": [
+    {
+     "url": "https://kolscan.io/leaderboard",
+     "note": "kolscan monthly #24: +293.08 SOL"
     }
    ]
   }
