@@ -12,9 +12,9 @@ on:
         type: choice
         options: [status, logs, pfproxy, chainfeed, helius_probe, datainv, mlprobe, mlprobe_pub, findmint, reset]
       service:
-        description: "service for logs (e.g. v3sim2, realpaper)"
+        description: "service for logs (e.g. pathrec, recorder, forensics)"
         required: false
-        default: v3sim2
+        default: pathrec
       mint:
         description: "findmint: adres monety (base58) - wpisy z decyzji botow (paths/decisions.jsonl, 2 ostatnie dni)"
         required: false
@@ -65,9 +65,9 @@ jobs:
             logs)
               docker compose logs --tail 80 --no-color "$SERVICE" ;;
             pfproxy)
-              docker exec pumpfun-v3sim2-1 python -c "import urllib.request;print(urllib.request.urlopen('http://pfproxy:8095/_stats',timeout=10).read().decode())" ;;
+              docker exec pumpfun-pathrec-1 python -c "import urllib.request;print(urllib.request.urlopen('http://pfproxy:8095/_stats',timeout=10).read().decode())" ;;
             chainfeed)
-              docker exec pumpfun-v3sim2-1 python -c "import urllib.request;print(urllib.request.urlopen('http://chainfeed:8096/_stats',timeout=10).read().decode())" ;;
+              docker exec pumpfun-pathrec-1 python -c "import urllib.request;print(urllib.request.urlopen('http://chainfeed:8096/_stats',timeout=10).read().decode())" ;;
             reset)
               case "$SERVICE" in realpaper|realpump|reallate|real2min|realhub|v3sim|v3sim2|v3sim50|curvesim|curve98|curve99|curve94|maturedip|maturedip2|matureosc) ;; *) echo "reset not allowed for $SERVICE"; exit 1;; esac
               date +%s > "/opt/pumpfun-data/paper/${SERVICE}_RESET" && echo "reset requested for $SERVICE (results archived by the bot)" ;;
@@ -82,18 +82,18 @@ jobs:
               echo "== launch_tapes: przyklad"; f=$(ls "$R"/launch_tapes/*/*.json.gz 2>/dev/null | tail -1); [ -n "$f" ] && zcat "$f" | python3 -c "import json,sys;j=json.load(sys.stdin);t=j.get('trades') or [];print({k:(v if k!='trades' else len(v)) for k,v in j.items()});print(t[-1] if t else '');print(t[0] if t else '')" | cut -c1-1500
               echo "== export"; ls -la /opt/pumpfun-data/paper/export 2>/dev/null | tail -5 ;;
             mlprobe)  # 60 s pomiaru strumienia programu pump.fun z wezla (bez zapisu, bez klucza na ekranie)
-              docker exec pumpfun-v3sim2-1 python PUMPFUN_ML/src/data/live_collector.py --probe-s 60 2>&1 | tail -5
+              docker exec pumpfun-pathrec-1 python PUMPFUN_ML/src/data/live_collector.py --probe-s 60 2>&1 | tail -5
               docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' | sort | head -30
               free -m | head -2 ;;
             mlprobe_pub)  # ten sam pomiar na darmowych publicznych wezlach (bez kredytow Helius)
               for U in wss://api.mainnet-beta.solana.com wss://solana-rpc.publicnode.com; do
                 echo "== $U"
-                docker exec pumpfun-v3sim2-1 env SOLANA_WS="$U" SOLANA_RPC= python PUMPFUN_ML/src/data/live_collector.py --probe-s 60 </dev/null 2>&1 | tail -3 || echo "kod: $?"
+                docker exec pumpfun-pathrec-1 env SOLANA_WS="$U" SOLANA_RPC= python PUMPFUN_ML/src/data/live_collector.py --probe-s 60 </dev/null 2>&1 | tail -3 || echo "kod: $?"
               done ;;
             findmint)  # tylko odczyt: co boty widzialy dla monety
               [ -n "$MINT" ] || { echo "brak mint"; exit 1; }
               for f in $(ls -d /opt/pumpfun-data/paper/research/paths/*/ | tail -2); do grep -h "$MINT" "$f"decisions.jsonl </dev/null; done 2>&1 | grep -v '"eval"' | cut -c1-500 | head -80 ;;
             helius_probe)
-              docker exec -i pumpfun-v3sim2-1 python - < ops/diag/helius_probe.py ;;
+              docker exec -i pumpfun-pathrec-1 python - < ops/diag/helius_probe.py ;;
           esac
           REMOTE
