@@ -96,3 +96,15 @@ def test_recorder_curve_tape_for_every_migration(tmp_path):
     r.step()
     f = list((tmp_path / "research" / "migration_curves").rglob("Mpump.json.gz"))[0]
     assert json.load(gzip.open(f, "rt", encoding="utf-8"))["trades"][0]["trader"] == "W"
+
+
+def test_external_wallets_checked_on_our_tapes(tmp_path):
+    root = tmp_path / "research"
+    put(root, "migration_curves", "2026-12-03", "Wpump", {"created_timestamp": T0 * 1000, "creator": "C"}, [tr(T0 + 10, "buy", "pump", "KOL", 0.5)])
+    put(root, "launch_tapes", "2026-12-03", "Lpump", {"ts": T0, "creator": "C"}, [tr(T0 + 10, "buy", "pump", "KOL", 0.5)])
+    ext = tmp_path / "ext.json"
+    ext.write_text(json.dumps({"wallets": [{"address": "KOL", "label": "k"}, {"address": "NONE", "label": "n"}]}), encoding="utf-8")
+    r = build(root, tmp_path / "s.json", parser().parse_args(["--external", str(ext)]))
+    e = {x["wallet"]: x for x in r["external"]}
+    assert e["KOL"]["hits"] == 1 and e["KOL"]["miss_sample"] == 1 and e["KOL"]["hit_rate"] == round(1 / 11, 4)
+    assert e["NONE"]["early_buys"] == 0 and e["NONE"]["hit_rate"] is None

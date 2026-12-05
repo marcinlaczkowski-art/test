@@ -106,6 +106,11 @@
     Tylko zbieranie danych, bez sygnałów kupna. Przebudowa co 6 h.</div>
   <div class="kpis" id="smart"></div>
   <div class="wrap"><table id="smartT"></table></div>
+  <h3>Portfele polecane publicznie (rankingi KOL, boty kopiujące) — weryfikacja</h3>
+  <div class="sub">Źródła: kolscan.io (ranking dzienny), madeonsol.com (lista KOL), przykłady z botów kopiujących na GitHubie — lista w repo
+    (data/external_wallets.json, ze źródłami). „Z łańcucha”: ostatnie ~120 udanych transakcji portfela (publiczny RPC) — to próba z kilku dni,
+    nie pełna historia. „U nas”: wczesne zakupy w monetach z naszych taśm i ile z nich zmigrowało.</div>
+  <div class="wrap"><table id="extT"></table></div>
 </div>
 
 <div class="panel">
@@ -142,6 +147,11 @@ async function load() {
         `<td>${x.hits}</td><td>${x.miss_est}</td><td>${pct(x.hit_rate)}</td><td>${pct(x.wilson_lb)}</td><td>${x.pnl_sol}</td>` +
         `<td>${x.median_delay_s != null ? Math.round(x.median_delay_s) + ' s' : '–'}</td><td>${x.birdeye_smart_trader ? 'smart_trader' : '—'}</td></tr>`).join('')
         || '<tr><td colspan="8" class="mut">jeszcze za mało danych</td></tr>');
+    document.getElementById('extT').innerHTML = '<tr><th>Portfel</th><th>Ocena (z łańcucha)</th><th>Zamknięte</th><th>Wynik SOL</th><th>Trafność</th><th>Mediana trzymania</th><th>Tx/dzień</th><th>U nas: wczesne zakupy</th><th>U nas: zmigrowały</th></tr>' +
+      ((W.external || []).map(x => `<tr><td><a href="https://solscan.io/account/${esc(x.wallet)}" target="_blank" rel="noopener">${esc(x.label || '')} ${esc(x.wallet.slice(0, 4))}…</a></td>` +
+        `<td>${esc(x.verdict || '–')}</td><td>${x.closed ?? '–'}</td><td>${x.realized_sol ?? '–'}</td><td>${x.win_rate != null ? pct(x.win_rate) : '–'}</td>` +
+        `<td>${x.median_hold_s != null ? Math.round(x.median_hold_s / 60) + ' min' : '–'}</td><td>${x.tx_per_day ?? '–'}</td><td>${x.early_buys}</td><td>${x.hits}</td></tr>`).join('')
+        || '<tr><td colspan="9" class="mut">brak</td></tr>');
   } else {
     document.getElementById('smart').innerHTML = '<div class="mut">Pierwsza przebudowa w ciągu 6 h od wdrożenia.</div>';
   }

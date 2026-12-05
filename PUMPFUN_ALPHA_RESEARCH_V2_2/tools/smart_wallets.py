@@ -184,11 +184,39 @@ def birdeye_enrich(state, mints, key, max_calls, get=None, sleep=time.sleep):
     return calls
 
 
+def external_check(coins, path, a):
+    """Portfele polecane publicznie (data/external_wallets.json): jak wypadaja w NASZYCH danych (wczesne zakupy, migracje)."""
+    try:
+        ext = {w["address"]: w.get("label") for w in json.loads(Path(path).read_text(encoding="utf-8"))["wallets"]}
+    except (OSError, ValueError, KeyError):
+        return []
+    st = {w: {"wallet": w, "label": l, "early_buys": 0, "hits": 0, "miss_sample": 0} for w, l in ext.items()}
+    for c in coins:
+        for w in ext.keys() & c["early"].keys():
+            st[w]["early_buys"] += 1
+            if c["migrated"]:
+                st[w]["hits"] += 1
+            elif "launch_tapes" in c["src"]:
+                st[w]["miss_sample"] += 1
+    for x in st.values():
+        n = x["hits"] + x["miss_sample"] / a.sample
+        x["hit_rate"] = round(x["hits"] / n, 4) if n else None
+    try:  # wynik weryfikacji z lancucha (tools/verify_wallets.py), jesli jest
+        ver = {v["wallet"]: v for v in json.loads(Path(path).with_name("external_wallets_verified.json").read_text(encoding="utf-8"))["results"]}
+    except (OSError, ValueError, KeyError):
+        ver = {}
+    for w, x in st.items():
+        v = ver.get(w) or {}
+        x.update({k: v.get(k) for k in ("verdict", "closed", "realized_sol", "win_rate", "median_hold_s", "tx_per_day", "pump_share")})
+    return sorted(st.values(), key=lambda x: (-x["hits"], -x["early_buys"]))
+
+
 def build(research, out, a, get=None, sleep=time.sleep):
     coins = scan(research, a)
     smart, stats = score(coins, a)
     res = {"generated": int(time.time()), "rule": {k: getattr(a, k) for k in ("early_s", "min_buy", "sample", "min_hits", "lift", "bot_share")},
-           "stats": stats, "validation": validate(research, a), "smart": smart[: a.top]}
+           "stats": stats, "validation": validate(research, a), "smart": smart[: a.top],
+           "external": external_check(coins, a.external, a)}
     key = os.environ.get("BIRDEYE_API_KEY") or ""
     bpath = Path(out).with_name("birdeye_traders.json")
     try:
@@ -226,6 +254,8 @@ def parser():
     ap.add_argument("--lift", type=float, default=3.0, help="dolna granica skutecznosci >= tyle x bazowy odsetek migracji")
     ap.add_argument("--bot-share", type=float, default=0.05, help="pomijamy portfele obecne w > tylu monet probki")
     ap.add_argument("--top", type=int, default=300)
+    ap.add_argument("--external", default=str(Path(__file__).resolve().parent.parent / "data" / "external_wallets.json"),
+                    help="portfele polecane publicznie - sprawdzane na naszych danych")
     ap.add_argument("--birdeye-max-calls", type=int, default=200, help="maks. zapytan Birdeye na przebudowe")
     return ap
 
